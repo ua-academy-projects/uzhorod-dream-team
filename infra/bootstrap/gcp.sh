@@ -9,13 +9,14 @@ readonly SERVICE_ACCOUNT_NAME=terraform
 readonly IAM_ATTEMPTS=6
 readonly IAM_RETRY_SECONDS=2
 readonly MAX_RETRY_SECONDS=16
-readonly TERRAFORM_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-readonly ANSIBLE_DIR=$(cd "$TERRAFORM_DIR/../ansible" && pwd)
-readonly PROJECT_DIR=$(cd "$TERRAFORM_DIR/../.." && pwd)
+readonly INFRA_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+readonly TERRAFORM_DIR=$INFRA_DIR/terraform
+readonly ANSIBLE_DIR=$INFRA_DIR/ansible
+readonly PROJECT_DIR=$(cd "$INFRA_DIR/.." && pwd)
 
 usage() {
   cat <<'EOF'
-Usage: bootstrap.sh [--no-interactive] [--help]
+Usage: gcp.sh [--no-interactive] [--help]
 
 Interactive by default. --no-interactive reads the environment without prompting.
 

@@ -5,7 +5,7 @@ scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 project=$(cd "$scripts/../../.." && pwd)
 config=${DEPLOYMENT_CONFIG:-${TF_VAR_config_path:-}}
 if [[ -z "$config" ]]; then
-  echo "Missing env var: set DEPLOYMENT_CONFIG or TF_VAR_config_path (exported by the env.sh that bootstrap.sh generates) to the deployment.json path." >&2
+  echo "Missing env var: set DEPLOYMENT_CONFIG or TF_VAR_config_path (exported by the env.sh that bootstrap/gcp.sh generates) to the deployment.json path." >&2
   exit 1
 fi
 if [[ ! -f "$config" ]]; then
