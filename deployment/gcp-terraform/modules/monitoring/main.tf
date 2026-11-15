@@ -47,21 +47,26 @@ locals {
   chart_widgets = {
     for id, w in local.widgets : id => {
       title = w.title
-      xyChart = {
+      xyChart = merge({
         dataSets = [merge(
           {
             timeSeriesQuery    = local.queries[id]
             plotType           = w.plot_type
             minAlignmentPeriod = "${w.period_s}s"
+            targetAxis         = "Y1"
           },
           w.legend == null ? {} : { legendTemplate = w.legend }
         )]
-        thresholds = [for t in w.thresholds : merge(
-          { value = t.value, targetAxis = "Y1" },
-          t.label == null ? {} : { label = t.label }
-        )]
         yAxis = { scale = "LINEAR" }
-      }
+        },
+        length(w.thresholds) == 0 ? {} : {
+          thresholds = [for t in w.thresholds : merge(
+            t.value == 0 ? {} : { value = t.value },
+            { targetAxis = "Y1" },
+            t.label == null ? {} : { label = t.label }
+          )]
+        }
+      )
     } if w.type == "chart"
   }
 
@@ -72,9 +77,10 @@ locals {
         scorecard = merge(
           {
             timeSeriesQuery = local.queries[id]
-            thresholds = [for t in w.thresholds : {
-              value = t.value, color = t.color, direction = t.direction
-            }]
+            thresholds = [for t in w.thresholds : merge(
+              t.value == 0 ? {} : { value = t.value },
+              { color = t.color, direction = t.direction }
+            )]
           },
           w.spark ? { sparkChartView = { sparkChartType = "SPARK_LINE" } } : {}
         )
@@ -83,13 +89,15 @@ locals {
   }
 
   dashboard_tiles = [
-    for id, w in local.widgets : {
-      xPos   = w.layout.x * local.grid_unit
-      yPos   = w.layout.y * local.grid_unit
-      width  = w.layout.width * local.grid_unit
-      height = w.layout.height * local.grid_unit
-      widget = w.type == "chart" ? local.chart_widgets[id] : local.scorecard_widgets[id]
-    }
+    for id, w in local.widgets : merge(
+      w.layout.x == 0 ? {} : { xPos = w.layout.x * local.grid_unit },
+      w.layout.y == 0 ? {} : { yPos = w.layout.y * local.grid_unit },
+      {
+        width  = w.layout.width * local.grid_unit
+        height = w.layout.height * local.grid_unit
+        widget = w.type == "chart" ? local.chart_widgets[id] : local.scorecard_widgets[id]
+      }
+    )
   ]
 }
 
