@@ -11,5 +11,5 @@ output "vms" {
 }
 
 output "cloud_sql" {
-  value = one(module.cloud_sql)
+  value = one(module.managed_sql)
 }

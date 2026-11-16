@@ -134,9 +134,9 @@ BOOTSTRAP_CONFIG_DIR=$(cd "$BOOTSTRAP_CONFIG_DIR" && pwd)
 BOOTSTRAP_OUTPUT_DIR=$(cd "$BOOTSTRAP_OUTPUT_DIR" && pwd)
 
 readonly CONFIG_FILE=$(realpath "$DEPLOYMENT_CONFIG")
-readonly BACKEND_FILE=$BOOTSTRAP_OUTPUT_DIR/backend.ini
-readonly KEY_FILE=$BOOTSTRAP_OUTPUT_DIR/terraform-key.json
-readonly ENV_FILE=$BOOTSTRAP_OUTPUT_DIR/env.sh
+readonly BACKEND_FILE=$BOOTSTRAP_OUTPUT_DIR/gcp-backend.ini
+readonly KEY_FILE=$BOOTSTRAP_OUTPUT_DIR/gcp-terraform-key.json
+readonly ENV_FILE=$BOOTSTRAP_OUTPUT_DIR/gcp.sh
 readonly ACCOUNT=$SERVICE_ACCOUNT_NAME@$BOOTSTRAP_PROJECT_ID.iam.gserviceaccount.com
 
 jq -e 'type == "object"' "$CONFIG_FILE" >/dev/null || die "Expected a JSON object in $CONFIG_FILE."

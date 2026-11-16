@@ -3,6 +3,6 @@
     that:
       - connection_user | length > 0
       - connection_key is file
-    fail_msg: Set ANSIBLE_REMOTE_USER and point ANSIBLE_PRIVATE_KEY_FILE at an existing key. Source env.sh.
+    fail_msg: Set ANSIBLE_REMOTE_USER and point ANSIBLE_PRIVATE_KEY_FILE at an existing key. Source gcp.sh.
     quiet: true
   tags: [always]

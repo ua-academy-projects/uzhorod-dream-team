@@ -25,8 +25,8 @@ module "secrets" {
   payloads         = var.secret_payloads
 }
 
-module "cloud_sql" {
-  source = "./modules/cloud-sql"
+module "managed_sql" {
+  source = "./modules/managed-sql"
   count  = local.cfg.modes.cloud_sql ? 1 : 0
 
   cfg              = local.cfg
@@ -50,4 +50,9 @@ module "monitoring" {
 
   cfg         = local.cfg
   alert_email = var.alert_email
+}
+
+moved {
+  from = module.cloud_sql
+  to   = module.managed_sql
 }
