@@ -102,7 +102,7 @@ locals {
 }
 
 resource "google_monitoring_dashboard" "overview" {
-  project = var.cfg.google.project_id
+  project = var.cfg.gcp.project_id
 
   dashboard_json = jsonencode({
     displayName = local.monitoring.dashboard_name

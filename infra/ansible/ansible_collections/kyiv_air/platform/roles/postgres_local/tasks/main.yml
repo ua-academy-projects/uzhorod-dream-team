@@ -4,10 +4,10 @@
   vars:
     container_name: "{{ postgres_local_container }}"
     container_state: absent
-  when: config_json.modes.cloud_sql
+  when: config_json.modes.managed_sql
 
 - name: Run PostgreSQL on this VM
-  when: not config_json.modes.cloud_sql
+  when: not config_json.modes.managed_sql
   block:
     - name: Prepare the PostgreSQL data directory
       community.docker.docker_container:

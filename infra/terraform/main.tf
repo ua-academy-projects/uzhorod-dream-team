@@ -27,7 +27,7 @@ module "secrets" {
 
 module "managed_sql" {
   source = "./modules/managed-sql"
-  count  = local.cfg.modes.cloud_sql ? 1 : 0
+  count  = local.cfg.modes.managed_sql ? 1 : 0
 
   cfg              = local.cfg
   network          = module.network

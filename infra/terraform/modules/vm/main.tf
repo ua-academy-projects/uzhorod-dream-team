@@ -1,11 +1,11 @@
 resource "google_compute_instance" "vms" {
   for_each = var.cfg.vm.deploy ? local.vms : {}
 
-  project                   = local.google.project_id
+  project                   = local.gcp.project_id
   name                      = "${var.cfg.vm.name_prefix}-${each.key}"
-  zone                      = local.google.zone
-  machine_type              = each.value.machine_type
-  tags                      = each.value.tags
+  zone                      = local.gcp.zone
+  machine_type              = each.value.size
+  tags                      = each.value.groups
   allow_stopping_for_update = true
 
   boot_disk {
@@ -34,7 +34,7 @@ resource "google_compute_instance" "vms" {
       for_each = contains(keys(var.network.public_ips), each.key) ? [1] : []
       content {
         nat_ip       = var.network.public_ips[each.key]
-        network_tier = var.cfg.network.public_tier
+        network_tier = var.cfg.gcp.network_tier
       }
     }
   }

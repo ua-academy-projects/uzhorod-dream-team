@@ -55,19 +55,19 @@
 
     - name: Check that the zone belongs to the region
       assert:
-        that: config_json.google.zone.startswith(config_json.google.region ~ '-')
-        fail_msg: "Zone {{ config_json.google.zone }} is not in region {{ config_json.google.region }}"
+        that: config_json.gcp.zone.startswith(config_json.gcp.region ~ '-')
+        fail_msg: "Zone {{ config_json.gcp.zone }} is not in region {{ config_json.gcp.region }}"
         quiet: true
 
-    - name: Check that firewall rules reference existing VM tags
+    - name: Check that firewall rules reference existing VM groups
       assert:
-        that: validate_unknown_tags | length == 0
-        fail_msg: "Firewall rules use tags that no VM has: {{ validate_unknown_tags }}"
+        that: validate_unknown_groups | length == 0
+        fail_msg: "Firewall rules use groups that no VM has: {{ validate_unknown_groups }}"
         quiet: true
       vars:
         validate_rules: "{{ config_json.network.firewall_rules.values() | list }}"
-        validate_rule_tags: >-
-          {{ (validate_rules | map(attribute='target_tags') | flatten)
-             + (validate_rules | map(attribute='source_tags', default=[]) | flatten) }}
-        validate_vm_tags: "{{ validate_vms | map(attribute='tags') | flatten }}"
-        validate_unknown_tags: "{{ validate_rule_tags | unique | difference(validate_vm_tags) }}"
+        validate_rule_groups: >-
+          {{ (validate_rules | map(attribute='target_groups') | flatten)
+             + (validate_rules | map(attribute='source_groups', default=[]) | flatten) }}
+        validate_vm_groups: "{{ validate_vms | map(attribute='groups') | flatten }}"
+        validate_unknown_groups: "{{ validate_rule_groups | unique | difference(validate_vm_groups) }}"

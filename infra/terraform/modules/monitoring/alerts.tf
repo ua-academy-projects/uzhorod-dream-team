@@ -21,7 +21,7 @@ locals {
 resource "google_monitoring_alert_policy" "alert" {
   for_each = local.alerts
 
-  project      = var.cfg.google.project_id
+  project      = var.cfg.gcp.project_id
   display_name = coalesce(each.value.display_name, "Kyiv Air ${each.key}")
   combiner     = "OR"
   severity     = each.value.severity

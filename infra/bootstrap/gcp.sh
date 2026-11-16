@@ -281,7 +281,7 @@ retry_iam gcloud storage buckets add-iam-policy-binding "gs://$BOOTSTRAP_BUCKET"
 # Saving new config
 config_temp=$(mktemp "${CONFIG_FILE}.XXXXXX")
 jq --arg project "$BOOTSTRAP_PROJECT_ID" --arg region "$BOOTSTRAP_REGION" --arg zone "$BOOTSTRAP_ZONE" '
-  .google.project_id = $project | .google.region = $region | .google.zone = $zone
+  .provider = "gcp" | .gcp.project_id = $project | .gcp.region = $region | .gcp.zone = $zone
 ' "$CONFIG_FILE" > "$config_temp"
 chmod --reference="$CONFIG_FILE" "$config_temp"
 mv "$config_temp" "$CONFIG_FILE"

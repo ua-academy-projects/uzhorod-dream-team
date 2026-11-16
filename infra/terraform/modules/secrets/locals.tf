@@ -1,5 +1,5 @@
 locals {
-  project_id = var.cfg.google.project_id
+  project_id = var.cfg.gcp.project_id
   vm_access = {
     for name, account in var.service_accounts : name => {
       email   = account.email

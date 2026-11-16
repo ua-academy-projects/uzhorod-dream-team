@@ -14,7 +14,7 @@ resource "google_project_iam_member" "ops_agent" {
     "${pair[0]}-${pair[1]}" => { name = pair[0], role = pair[1] }
   }
 
-  project = local.cfg.google.project_id
+  project = local.cfg.gcp.project_id
   role    = each.value.role
   member  = "serviceAccount:${google_service_account.vm[each.value.name].email}"
 }

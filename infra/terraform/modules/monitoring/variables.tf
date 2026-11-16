@@ -1,6 +1,6 @@
 variable "cfg" {
   type = object({
-    google = object({
+    gcp = object({
       project_id = string
     })
     cloudflare = object({

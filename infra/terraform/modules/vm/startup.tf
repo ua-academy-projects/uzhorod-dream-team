@@ -1,6 +1,6 @@
 locals {
-  google       = var.cfg.google
-  deploy_db_vm = !(var.cfg.modes.cloud_sql && var.cfg.modes.postgres_only)
+  gcp          = var.cfg.gcp
+  deploy_db_vm = !(var.cfg.modes.managed_sql && var.cfg.modes.postgres_only)
   vms          = { for name, vm in var.cfg.vm.instances : name => vm if name != "db" || local.deploy_db_vm }
 
   bastion_startup_script = templatefile("${path.module}/templates/startup.sh.tftpl", {

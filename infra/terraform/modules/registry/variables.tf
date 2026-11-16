@@ -1,10 +1,10 @@
 variable "cfg" {
   type = object({
     registry = object({
-      id          = optional(string, "kyiv-air")
+      name        = optional(string, "kyiv-air")
       description = optional(string, "Kyiv Air container images")
     })
-    google = object({
+    gcp = object({
       project_id = string
       region     = optional(string, "us-central1")
     })

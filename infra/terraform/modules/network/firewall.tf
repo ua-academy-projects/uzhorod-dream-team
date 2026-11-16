@@ -1,13 +1,13 @@
 locals {
-  vm_tags       = { for name, vm in var.cfg.vm.instances : name => vm.tags }
+  vm_tags       = { for name, vm in var.cfg.vm.instances : name => vm.groups }
   bastion_port  = tostring(var.cfg.vm.ssh_port)
   internal_port = "22"
   bastion_tags  = toset(["bastion"])
-  internal_tags = toset(flatten([for vm in var.cfg.vm.instances : vm.tags if !contains(vm.tags, "bastion")]))
+  internal_tags = toset(flatten([for vm in var.cfg.vm.instances : vm.groups if !contains(vm.groups, "bastion")]))
 }
 
 resource "google_compute_firewall" "ssh_public" {
-  project   = var.cfg.google.project_id
+  project   = var.cfg.gcp.project_id
   name      = "${var.cfg.network.name}-ssh-public"
   network   = google_compute_network.main.id
   direction = "INGRESS"
@@ -22,7 +22,7 @@ resource "google_compute_firewall" "ssh_public" {
 }
 
 resource "google_compute_firewall" "ssh_bastion" {
-  project   = var.cfg.google.project_id
+  project   = var.cfg.gcp.project_id
   name      = "${var.cfg.network.name}-ssh-bastion"
   network   = google_compute_network.main.id
   direction = "INGRESS"
@@ -41,7 +41,7 @@ data "cloudflare_ip_ranges" "proxy" {}
 resource "google_compute_firewall" "ingress" {
   for_each = var.cfg.network.firewall_rules
 
-  project   = var.cfg.google.project_id
+  project   = var.cfg.gcp.project_id
   name      = "${var.cfg.network.name}-${each.key}"
   network   = google_compute_network.main.id
   direction = "INGRESS"
@@ -51,8 +51,8 @@ resource "google_compute_firewall" "ingress" {
     : length(each.value.source_ranges) > 0 ? sort(tolist(each.value.source_ranges))
     : null
   )
-  source_tags = length(each.value.source_tags) > 0 ? sort(tolist(each.value.source_tags)) : null
-  target_tags = sort(tolist(each.value.target_tags))
+  source_tags = length(each.value.source_groups) > 0 ? sort(tolist(each.value.source_groups)) : null
+  target_tags = sort(tolist(each.value.target_groups))
 
   allow {
     protocol = "tcp"

@@ -1,9 +1,10 @@
 variable "cfg" {
   type = object({
-    google = object({
-      project_id = string
-      region     = string
-      zone       = string
+    gcp = object({
+      project_id   = string
+      region       = string
+      zone         = string
+      network_tier = optional(string, "STANDARD")
     })
     vm = object({
       name_prefix = optional(string, "kyiv-air")
@@ -11,9 +12,9 @@ variable "cfg" {
       ssh_port    = optional(number, 222)
       bastion_ssh = optional(bool, false)
       instances = map(object({
-        machine_type = optional(string, "e2-micro")
-        private_ip   = string
-        tags         = set(string)
+        size       = optional(string, "e2-micro")
+        private_ip = string
+        groups     = set(string)
         boot_disk = object({
           image   = optional(string, "ubuntu-os-cloud/ubuntu-minimal-2604-lts-amd64")
           size_gb = number
@@ -26,12 +27,9 @@ variable "cfg" {
         }))
       }))
     })
-    network = object({
-      public_tier = optional(string, "STANDARD")
-    })
     modes = object({
       postgres_only = bool
-      cloud_sql     = bool
+      managed_sql   = bool
     })
   })
 }

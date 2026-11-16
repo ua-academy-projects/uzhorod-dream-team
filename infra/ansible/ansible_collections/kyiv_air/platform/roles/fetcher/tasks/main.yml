@@ -2,7 +2,7 @@
   ansible.builtin.include_role:
     name: kyiv_air.platform.sql_proxy
   vars:
-    sql_proxy_enabled: "{{ config_json.modes.cloud_sql and config_json.modes.postgres_only }}"
+    sql_proxy_enabled: "{{ config_json.modes.managed_sql and config_json.modes.postgres_only }}"
 
 - name: Validate the OpenAQ API key
   ansible.builtin.assert:

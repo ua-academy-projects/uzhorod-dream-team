@@ -1,7 +1,7 @@
 resource "google_logging_metric" "counter" {
   for_each = var.cfg.monitoring.log_metrics
 
-  project     = var.cfg.google.project_id
+  project     = var.cfg.gcp.project_id
   name        = each.key
   description = each.value.description
   filter      = join("\n", each.value.filter)

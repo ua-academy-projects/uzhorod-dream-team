@@ -1,11 +1,11 @@
 variable "cfg" {
   type = object({
-    google   = object({ project_id = string, region = string, zone = string })
+    gcp      = object({ project_id = string, region = string, zone = string })
     database = object({ name = string })
     modes    = object({ postgres_only = bool })
-    cloud_sql = optional(object({
+    managed_sql = optional(object({
       name                = optional(string, "kyiv-air-postgres")
-      tier                = optional(string, "db-f1-micro")
+      size                = optional(string, "db-f1-micro")
       disk_size_gb        = optional(number, 10)
       deletion_protection = optional(bool, true)
     }), {})

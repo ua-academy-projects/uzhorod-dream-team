@@ -1,7 +1,7 @@
 resource "google_monitoring_uptime_check_config" "ui" {
   count = local.monitoring.uptime_check == null ? 0 : 1
 
-  project      = var.cfg.google.project_id
+  project      = var.cfg.gcp.project_id
   display_name = local.monitoring.uptime_check.display_name
   period       = "${local.monitoring.uptime_check.period_s}s"
   timeout      = "${local.monitoring.uptime_check.timeout_s}s"
@@ -21,7 +21,7 @@ resource "google_monitoring_uptime_check_config" "ui" {
   monitored_resource {
     type = "uptime_url"
     labels = {
-      project_id = var.cfg.google.project_id
+      project_id = var.cfg.gcp.project_id
       host       = coalesce(local.monitoring.uptime_check.host, var.cfg.cloudflare.domain)
     }
   }

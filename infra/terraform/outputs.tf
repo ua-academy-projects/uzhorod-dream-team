@@ -10,6 +10,6 @@ output "vms" {
   }
 }
 
-output "cloud_sql" {
+output "managed_sql" {
   value = one(module.managed_sql)
 }
