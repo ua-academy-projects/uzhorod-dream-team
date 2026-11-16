@@ -4,16 +4,16 @@ resource "google_compute_instance" "vms" {
   project                   = local.gcp.project_id
   name                      = "${var.cfg.vm.name_prefix}-${each.key}"
   zone                      = local.gcp.zone
-  machine_type              = each.value.size
+  machine_type              = local.machine_types[each.value.size]
   tags                      = each.value.groups
   allow_stopping_for_update = true
 
   boot_disk {
     auto_delete = true
     initialize_params {
-      image = each.value.boot_disk.image
+      image = local.images[each.value.boot_disk.image]
       size  = each.value.boot_disk.size_gb
-      type  = each.value.boot_disk.type
+      type  = local.disk_types[each.value.boot_disk.type]
     }
   }
 
@@ -21,7 +21,7 @@ resource "google_compute_instance" "vms" {
     for_each = each.value.data_disk == null ? [] : [each.value.data_disk]
     content {
       source      = google_compute_disk.data[each.key].id
-      device_name = attached_disk.value.device_name
+      device_name = "${var.cfg.vm.name_prefix}-${attached_disk.value.name}"
       mode        = "READ_WRITE"
     }
   }

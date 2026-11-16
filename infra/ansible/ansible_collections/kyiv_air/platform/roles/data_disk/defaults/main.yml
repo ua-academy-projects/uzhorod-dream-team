@@ -1,2 +1,4 @@
-data_disk_device: "/dev/disk/by-id/google-{{ database_vm.data_disk.device_name }}"
+data_disk_devices:
+  gcp: "/dev/disk/by-id/google-{{ config_json.vm.name_prefix | default('kyiv-air') }}-{{ database_vm.data_disk.name }}"
+data_disk_device: "{{ data_disk_devices[config_json.provider] }}"
 data_disk_mount: "{{ database_data_mount }}"

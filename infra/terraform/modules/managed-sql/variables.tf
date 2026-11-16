@@ -5,7 +5,7 @@ variable "cfg" {
     modes    = object({ postgres_only = bool })
     managed_sql = optional(object({
       name                = optional(string, "kyiv-air-postgres")
-      size                = optional(string, "db-f1-micro")
+      size                = optional(string, "micro")
       disk_size_gb        = optional(number, 10)
       deletion_protection = optional(bool, true)
     }), {})

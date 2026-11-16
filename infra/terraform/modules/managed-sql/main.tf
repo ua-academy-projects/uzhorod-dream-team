@@ -6,7 +6,7 @@ resource "google_sql_database_instance" "main" {
 
   settings {
     edition                     = "ENTERPRISE"
-    tier                        = var.cfg.managed_sql.size
+    tier                        = local.tiers[var.cfg.managed_sql.size]
     availability_type           = "ZONAL"
     disk_type                   = "PD_SSD"
     disk_size                   = var.cfg.managed_sql.disk_size_gb

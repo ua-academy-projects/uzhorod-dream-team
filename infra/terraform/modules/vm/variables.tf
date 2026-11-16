@@ -12,18 +12,18 @@ variable "cfg" {
       ssh_port    = optional(number, 222)
       bastion_ssh = optional(bool, false)
       instances = map(object({
-        size       = optional(string, "e2-micro")
+        size       = optional(string, "micro")
         private_ip = string
         groups     = set(string)
         boot_disk = object({
-          image   = optional(string, "ubuntu-os-cloud/ubuntu-minimal-2604-lts-amd64")
+          image   = optional(string, "ubuntu-26.04-minimal")
           size_gb = number
-          type    = optional(string, "pd-balanced")
+          type    = optional(string, "balanced")
         })
         data_disk = optional(object({
-          size_gb     = number
-          type        = string
-          device_name = string
+          size_gb = number
+          type    = string
+          name    = string
         }))
       }))
     })
