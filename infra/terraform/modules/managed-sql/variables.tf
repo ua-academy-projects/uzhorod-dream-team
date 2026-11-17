@@ -1,5 +1,10 @@
 variable "cfg" {
   type = object({
+    mappings = object({
+      gcp = object({
+        sql_sizes = map(string)
+      })
+    })
     gcp      = object({ project_id = string, region = string, zone = string })
     database = object({ name = string })
     modes    = object({ postgres_only = bool })

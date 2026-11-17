@@ -4,16 +4,16 @@ resource "google_compute_instance" "vms" {
   project                   = local.gcp.project_id
   name                      = "${var.cfg.vm.name_prefix}-${each.key}"
   zone                      = local.gcp.zone
-  machine_type              = local.machine_types[each.value.size]
+  machine_type              = local.mappings.vm_sizes[each.value.size]
   tags                      = each.value.groups
   allow_stopping_for_update = true
 
   boot_disk {
     auto_delete = true
     initialize_params {
-      image = local.images[each.value.boot_disk.image]
+      image = local.mappings.images[each.value.boot_disk.image]
       size  = each.value.boot_disk.size_gb
-      type  = local.disk_types[each.value.boot_disk.type]
+      type  = local.mappings.disk_types[each.value.boot_disk.type]
     }
   }
 

@@ -1,5 +1,12 @@
 variable "cfg" {
   type = object({
+    mappings = object({
+      gcp = object({
+        vm_sizes   = map(string)
+        disk_types = map(string)
+        images     = map(string)
+      })
+    })
     gcp = object({
       project_id   = string
       region       = string

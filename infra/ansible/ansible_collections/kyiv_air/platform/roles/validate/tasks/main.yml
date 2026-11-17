@@ -59,6 +59,32 @@
         fail_msg: "Zone {{ config_json.gcp.zone }} is not in region {{ config_json.gcp.region }}"
         quiet: true
 
+    - name: Check that every neutral value has a mapping for the provider
+      assert:
+        that: item.unmapped | length == 0
+        fail_msg: "mappings.{{ config_json.provider }}.{{ item.name }} has no entry for: {{ item.unmapped | join(', ') }}"
+        quiet: true
+      loop:
+        - name: vm_sizes
+          unmapped: "{{ validate_vms | map(attribute='size', default='micro') | difference(validate_mappings.vm_sizes | list) }}"
+        - name: images
+          unmapped: >-
+            {{ validate_vms | map(attribute='boot_disk') | map(attribute='image', default='ubuntu-26.04-minimal')
+               | difference(validate_mappings.images | list) }}
+        - name: disk_types
+          unmapped: >-
+            {{ ((validate_vms | map(attribute='boot_disk') | map(attribute='type', default='balanced') | list)
+                + (validate_vms | selectattr('data_disk', 'defined') | map(attribute='data_disk') | map(attribute='type') | list))
+               | difference(validate_mappings.disk_types | list) }}
+        - name: sql_sizes
+          unmapped: >-
+            {{ ([(config_json.managed_sql | default({})).size | default('micro')] if config_json.modes.managed_sql else [])
+               | difference(validate_mappings.sql_sizes | list) }}
+      loop_control:
+        label: "{{ item.name }}"
+      vars:
+        validate_mappings: "{{ config_json.mappings[config_json.provider] }}"
+
     - name: Check that firewall rules reference existing VM groups
       assert:
         that: validate_unknown_groups | length == 0
