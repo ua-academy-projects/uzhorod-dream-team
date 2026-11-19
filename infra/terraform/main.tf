@@ -2,46 +2,52 @@ locals {
   cfg = jsondecode(file(var.config_path))
 }
 
+module "iam" {
+  source = "./modules/iam"
+
+  cfg = local.cfg
+}
+
 module "network" {
-  source = "./modules/network/"
+  source = "./modules/network"
 
   cfg      = local.cfg
   admin_ip = var.admin_ip
 }
 
 module "registry" {
-  source = "./modules/registry/"
+  source = "./modules/registry"
 
   cfg     = local.cfg
-  readers = google_service_account.vm
+  readers = module.iam.identities
 }
 
 module "secrets" {
-  source = "./modules/secrets/"
+  source = "./modules/secrets"
 
-  cfg              = local.cfg
-  service_accounts = google_service_account.vm
-  revisions        = var.secret_revisions
-  payloads         = var.secret_payloads
+  cfg        = local.cfg
+  identities = module.iam.identities
+  revisions  = var.secret_revisions
+  payloads   = var.secret_payloads
 }
 
 module "managed_sql" {
   source = "./modules/managed-sql"
   count  = local.cfg.modes.managed_sql ? 1 : 0
 
-  cfg              = local.cfg
-  network          = module.network
-  service_accounts = google_service_account.vm
-  secrets          = module.secrets
-  revisions        = var.secret_revisions
+  cfg        = local.cfg
+  network    = module.network
+  secrets    = module.secrets
+  identities = module.iam.identities
+  revisions  = var.secret_revisions
 }
 
 module "vm" {
   source = "./modules/vm"
 
-  cfg              = local.cfg
-  service_accounts = google_service_account.vm
-  network          = module.network
+  cfg        = local.cfg
+  identities = module.iam.identities
+  network    = module.network
 }
 
 module "monitoring" {
@@ -50,9 +56,5 @@ module "monitoring" {
 
   cfg         = local.cfg
   alert_email = var.alert_email
-}
-
-moved {
-  from = module.cloud_sql
-  to   = module.managed_sql
+  identities  = module.iam.identities
 }

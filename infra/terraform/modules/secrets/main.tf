@@ -1,9 +1,9 @@
-resource "google_secret_manager_secret" "secret" {
-  for_each = local.names
+module "gcp" {
+  source = "./gcp"
+  count  = var.cfg.provider == "gcp" ? 1 : 0
 
-  project   = local.project_id
-  secret_id = each.value
-  replication {
-    auto {}
-  }
+  cfg              = var.cfg
+  service_accounts = var.identities
+  payloads         = var.payloads
+  revisions        = var.revisions
 }

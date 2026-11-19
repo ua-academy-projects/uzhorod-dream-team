@@ -1,4 +1,4 @@
-registry_host: "{{ config_json.gcp.region }}-docker.pkg.dev"
+registry_host: "{{ config_json.mappings.gcp.regions[config_json.region] }}-docker.pkg.dev"
 registry_url: "{{ registry_host }}/{{ config_json.gcp.project_id }}/{{ config_json.registry.name | default('kyiv-air') }}"
 registry_source_dir: "{{ lookup('env', 'KYIV_AIR_SOURCE_DIR') }}"
 registry_source_paths: [fetcher, history, ui]

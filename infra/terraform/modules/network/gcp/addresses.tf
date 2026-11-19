@@ -3,7 +3,7 @@ resource "google_compute_address" "private" {
 
   project      = var.cfg.gcp.project_id
   name         = "${var.cfg.network.name}-${each.key}-private"
-  region       = var.cfg.gcp.region
+  region       = local.region
   address_type = "INTERNAL"
   subnetwork   = google_compute_subnetwork.private.id
   address      = each.value.private_ip
@@ -14,7 +14,7 @@ resource "google_compute_address" "public" {
 
   project      = var.cfg.gcp.project_id
   name         = "${var.cfg.network.name}-${each.key}-public"
-  region       = var.cfg.gcp.region
+  region       = local.region
   address_type = "EXTERNAL"
   network_tier = var.cfg.gcp.network_tier
 }

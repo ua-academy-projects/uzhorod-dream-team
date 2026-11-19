@@ -1,6 +1,6 @@
 locals {
   vm_tags       = { for name, vm in var.cfg.vm.instances : name => vm.groups }
-  bastion_port  = tostring(var.cfg.vm.ssh_port)
+  bastion_port  = tostring(var.cfg.vm.bastion_ssh_port)
   internal_port = "22"
   bastion_tags  = toset(["bastion"])
   internal_tags = toset(flatten([for vm in var.cfg.vm.instances : vm.groups if !contains(vm.groups, "bastion")]))

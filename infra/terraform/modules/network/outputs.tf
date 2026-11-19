@@ -1,11 +1,11 @@
 output "network_id" {
-  value = google_compute_network.main.id
+  value = one(module.gcp[*].network_id)
 }
 
 output "subnetwork_id" {
-  value = google_compute_subnetwork.private.id
+  value = one(module.gcp[*].subnetwork_id)
 }
 
 output "public_ips" {
-  value = { for name, address in google_compute_address.public : name => address.address }
+  value = one(module.gcp[*].public_ips)
 }

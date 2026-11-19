@@ -53,27 +53,25 @@
         fail_msg: "Two VMs share a private IP: {{ validate_vms | map(attribute='private_ip') | list }}"
         quiet: true
 
-    - name: Check that the zone belongs to the region
-      assert:
-        that: config_json.gcp.zone.startswith(config_json.gcp.region ~ '-')
-        fail_msg: "Zone {{ config_json.gcp.zone }} is not in region {{ config_json.gcp.region }}"
-        quiet: true
-
     - name: Check that every neutral value has a mapping for the provider
       assert:
         that: item.unmapped | length == 0
         fail_msg: "mappings.{{ config_json.provider }}.{{ item.name }} has no entry for: {{ item.unmapped | join(', ') }}"
         quiet: true
       loop:
+        - name: regions
+          unmapped: "{{ [config_json.region] | difference(validate_mappings.regions | list) }}"
+        - name: zones
+          unmapped: "{{ [config_json.zone] | difference(validate_mappings.zones | list) }}"
         - name: vm_sizes
-          unmapped: "{{ validate_vms | map(attribute='size', default='micro') | difference(validate_mappings.vm_sizes | list) }}"
+          unmapped: "{{ validate_vms | map(attribute='size', default=validate_defaults.size) | difference(validate_mappings.vm_sizes | list) }}"
         - name: images
           unmapped: >-
-            {{ validate_vms | map(attribute='boot_disk') | map(attribute='image', default='ubuntu-26.04-minimal')
+            {{ validate_vms | map(attribute='boot_disk', default={}) | map(attribute='image', default=validate_defaults.boot_disk.image)
                | difference(validate_mappings.images | list) }}
         - name: disk_types
           unmapped: >-
-            {{ ((validate_vms | map(attribute='boot_disk') | map(attribute='type', default='balanced') | list)
+            {{ ((validate_vms | map(attribute='boot_disk', default={}) | map(attribute='type', default=validate_defaults.boot_disk.type) | list)
                 + (validate_vms | selectattr('data_disk', 'defined') | map(attribute='data_disk') | map(attribute='type') | list))
                | difference(validate_mappings.disk_types | list) }}
         - name: sql_sizes
@@ -84,6 +82,16 @@
         label: "{{ item.name }}"
       vars:
         validate_mappings: "{{ config_json.mappings[config_json.provider] }}"
+        validate_defaults: "{{ config_json.vm.defaults }}"
+
+    - name: Check that the zone belongs to the region
+      assert:
+        that: validate_zone.startswith(validate_region)
+        fail_msg: "Zone {{ validate_zone }} is not in region {{ validate_region }}"
+        quiet: true
+      vars:
+        validate_region: "{{ config_json.mappings[config_json.provider].regions[config_json.region] }}"
+        validate_zone: "{{ config_json.mappings[config_json.provider].zones[config_json.zone] }}"
 
     - name: Check that firewall rules reference existing VM groups
       assert:

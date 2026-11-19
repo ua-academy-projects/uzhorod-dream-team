@@ -16,9 +16,9 @@ terraform {
 }
 
 provider "google" {
-  project = local.cfg.gcp.project_id
-  region  = local.cfg.gcp.region
-  zone    = local.cfg.gcp.zone
+  project = try(local.cfg.gcp.project_id, null)
+  region  = try(local.cfg.mappings.gcp.regions[local.cfg.region], null)
+  zone    = try(local.cfg.mappings.gcp.zones[local.cfg.zone], null)
 }
 
 variable "cloudflare_api_token" {

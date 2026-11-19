@@ -1,22 +1,11 @@
 variable "cfg" {
-  type = object({
-    gcp = object({
-      project_id = string
-    })
-    secrets = object({
-      passwords = optional(set(string), [])
-    })
-    vm = object({
-      instances = map(object({
-        secrets = optional(set(string), [])
-      }))
-    })
-  })
+  type        = any
+  description = "Deployment config"
 }
 
-variable "service_accounts" {
-  type        = map(object({ email = string }))
-  description = "VM service accounts used to grant secret access"
+variable "identities" {
+  type        = any
+  description = "Workload identities by VM name, from the iam module"
   default     = {}
 }
 

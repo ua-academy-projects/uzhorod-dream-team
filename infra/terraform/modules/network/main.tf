@@ -1,15 +1,7 @@
-resource "google_compute_network" "main" {
-  project                 = var.cfg.gcp.project_id
-  name                    = var.cfg.network.name
-  auto_create_subnetworks = false
-  routing_mode            = "REGIONAL"
-}
+module "gcp" {
+  source = "./gcp"
+  count  = var.cfg.provider == "gcp" ? 1 : 0
 
-resource "google_compute_subnetwork" "private" {
-  project                  = var.cfg.gcp.project_id
-  name                     = "${var.cfg.network.name}-private"
-  region                   = var.cfg.gcp.region
-  network                  = google_compute_network.main.id
-  ip_cidr_range            = var.cfg.network.subnet_cidr
-  private_ip_google_access = true
+  cfg      = var.cfg
+  admin_ip = var.admin_ip
 }

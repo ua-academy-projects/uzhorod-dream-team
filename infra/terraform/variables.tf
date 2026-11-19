@@ -27,7 +27,7 @@ variable "secret_revisions" {
 
 variable "alert_email" {
   type        = string
-  description = "Email address for monitoring alerts. Set by bootstrap/gcp.sh as TF_VAR_alert_email. Leave unset to create alerts without a notification channel."
+  description = "Email address for monitoring alerts. Set as TF_VAR_alert_email. Leave unset to create alerts without a notification channel."
   sensitive   = true
   default     = null
 }

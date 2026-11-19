@@ -3,7 +3,7 @@ resource "google_compute_router" "main" {
 
   project = var.cfg.gcp.project_id
   name    = "${var.cfg.network.name}-router"
-  region  = var.cfg.gcp.region
+  region  = local.region
   network = google_compute_network.main.id
 }
 
@@ -12,7 +12,7 @@ resource "google_compute_router_nat" "main" {
 
   project                            = var.cfg.gcp.project_id
   name                               = "${var.cfg.network.name}-nat"
-  region                             = var.cfg.gcp.region
+  region                             = local.region
   router                             = google_compute_router.main[0].name
   nat_ip_allocate_option             = "AUTO_ONLY"
   source_subnetwork_ip_ranges_to_nat = "LIST_OF_SUBNETWORKS"
