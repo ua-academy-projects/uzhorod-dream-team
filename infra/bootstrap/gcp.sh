@@ -18,6 +18,7 @@ readonly SERVICES=(
   sqladmin.googleapis.com
   dns.googleapis.com
   monitoring.googleapis.com
+  iap.googleapis.com
 )
 readonly ROLES=(
   roles/compute.admin
@@ -37,6 +38,7 @@ readonly ROLES=(
 readonly CALLER_ROLES=(
   roles/compute.osAdminLogin
   roles/iam.serviceAccountUser
+  roles/iap.tunnelResourceAccessor
 )
 IAM_RETRY_PATTERN='does not exist|not found|NOT_FOUND|concurrent policy|Please retry'
 
@@ -98,7 +100,7 @@ for role in "${ROLES[@]}"; do
     --member="serviceAccount:$ACCOUNT" --role="$role" --condition=None --quiet
 done
 
-# Granting the caller SSH access through OS Login
+# Granting the caller SSH access through OS Login and IAP
 case "$caller" in
   *.gserviceaccount.com) caller_member=serviceAccount:$caller ;;
   *) caller_member=user:$caller ;;

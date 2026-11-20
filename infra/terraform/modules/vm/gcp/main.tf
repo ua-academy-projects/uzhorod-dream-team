@@ -4,16 +4,16 @@ resource "google_compute_instance" "vms" {
   project                   = var.cfg.gcp.project_id
   name                      = "${var.cfg.vm.name_prefix}-${each.key}"
   zone                      = local.zone
-  machine_type              = local.mappings.vm_sizes[coalesce(each.value.size, var.cfg.vm.defaults.size)]
+  machine_type              = local.mappings.vm_sizes[each.value.size]
   tags                      = each.value.groups
   allow_stopping_for_update = true
 
   boot_disk {
     auto_delete = true
     initialize_params {
-      image = local.mappings.images[coalesce(each.value.boot_disk.image, var.cfg.vm.defaults.boot_disk.image)]
-      size  = coalesce(each.value.boot_disk.size_gb, var.cfg.vm.defaults.boot_disk.size_gb)
-      type  = local.mappings.disk_types[coalesce(each.value.boot_disk.type, var.cfg.vm.defaults.boot_disk.type)]
+      image = local.mappings.images[each.value.boot_disk.image]
+      size  = each.value.boot_disk.size_gb
+      type  = local.mappings.disk_types[each.value.boot_disk.type]
     }
   }
 
@@ -27,13 +27,13 @@ resource "google_compute_instance" "vms" {
   }
 
   network_interface {
-    subnetwork = var.network.subnetwork_ids[coalesce(each.value.subnet, var.cfg.vm.defaults.subnet)]
+    subnetwork = var.network.subnetwork_ids[each.value.subnet]
     network_ip = each.value.private_ip
 
     dynamic "access_config" {
-      for_each = contains(keys(var.network.public_ips), each.key) ? [1] : []
+      for_each = each.value.public_ip == "none" ? [] : [each.value.public_ip]
       content {
-        nat_ip       = var.network.public_ips[each.key]
+        nat_ip       = access_config.value == "static" ? var.network.public_ips[each.key] : null
         network_tier = var.cfg.gcp.network_tier
       }
     }
@@ -47,11 +47,8 @@ resource "google_compute_instance" "vms" {
     }
   }
 
-  metadata = merge(
-    {
-      enable-oslogin         = "TRUE"
-      block-project-ssh-keys = "TRUE"
-    },
-    each.key == "bastion" ? { startup-script = local.bastion_startup_script } : {}
-  )
+  metadata = {
+    enable-oslogin         = "TRUE"
+    block-project-ssh-keys = "TRUE"
+  }
 }

@@ -1,5 +1,5 @@
 locals {
-  nat_subnets = { for name, subnet in google_compute_subnetwork.subnets : name => subnet if var.cfg.network.subnets.gcp[name].egress == "nat" }
+  nat_subnets = { for name, subnet in google_compute_subnetwork.subnets : name => subnet if var.cfg.network.subnets.gcp[name].nat }
 }
 
 resource "google_compute_router" "main" {

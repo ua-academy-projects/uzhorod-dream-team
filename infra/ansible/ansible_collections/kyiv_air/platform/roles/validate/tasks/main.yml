@@ -62,43 +62,60 @@
         quiet: true
       loop: "{{ validate_subnets | map(attribute='value') | map(attribute='cidr') | combinations(2) | list }}"
 
-    - name: Check that every VM's subnet exists for its provider
-      assert:
-        that: validate_subnet_name in validate_provider_subnets
-        fail_msg: "VM {{ item.key }}: subnet {{ validate_subnet_name }} is not defined in network.subnets.{{ validate_provider }}"
-        quiet: true
+    - name: Resolve every VM's settings from vm.defaults and vm.defaults.<provider>
+      set_fact:
+        validate_resolved: "{{ validate_resolved | default({}) | combine({item.key: validate_vm}) }}"
       loop: "{{ config_json.vm.instances | dict2items }}"
       loop_control:
         label: "{{ item.key }}"
       vars:
         validate_provider: "{{ item.value.provider | default(config_json.provider) }}"
-        validate_provider_subnets: "{{ config_json.network.subnets[validate_provider] | default({}) }}"
-        validate_subnet_name: "{{ item.value.subnet | default(config_json.vm.defaults.subnet) }}"
+        validate_vm: >-
+          {{ {'public_ip': 'none'}
+             | combine(validate_base_defaults, config_json.vm.defaults[validate_provider] | default({}), item.value,
+                       {'provider': validate_provider}, recursive=True) }}
+
+    - name: Check that every VM's subnet exists for its provider
+      assert:
+        that: item.value.subnet in (config_json.network.subnets[item.value.provider] | default({}))
+        fail_msg: "VM {{ item.key }}: subnet {{ item.value.subnet }} is not defined in network.subnets.{{ item.value.provider }}"
+        quiet: true
+      loop: "{{ validate_resolved | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
 
     - name: Check that every VM's private IP lies in its subnet
       assert:
         that: validate_subnet.cidr | ansible.utils.network_in_usable(item.value.private_ip)
         fail_msg: "VM {{ item.key }}: private IP {{ item.value.private_ip }} is not a usable address of {{ validate_subnet.cidr }}"
         quiet: true
-      loop: "{{ config_json.vm.instances | dict2items }}"
+      loop: "{{ validate_resolved | dict2items }}"
       loop_control:
         label: "{{ item.key }}"
       vars:
-        validate_subnet: >-
-          {{ config_json.network.subnets[item.value.provider | default(config_json.provider)][item.value.subnet | default(config_json.vm.defaults.subnet)] }}
+        validate_subnet: "{{ config_json.network.subnets[item.value.provider][item.value.subnet] }}"
 
-    - name: Check that AWS VMs with a public IP are in a public subnet
+    - name: Check that AWS VMs with a public IP are not in a NAT subnet
       assert:
-        that: validate_subnet.egress == 'public'
-        fail_msg: "VM {{ item.key }} has public_ip set, but AWS subnet {{ validate_subnet_name }} has egress {{ validate_subnet.egress }}"
+        that: not (config_json.network.subnets.aws[item.value.subnet].nat | default(false))
+        fail_msg: "VM {{ item.key }} has public_ip {{ item.value.public_ip }}, but AWS subnet {{ item.value.subnet }} uses NAT"
         quiet: true
-      loop: "{{ config_json.vm.instances | dict2items | selectattr('value.public_ip', 'defined') | selectattr('value.public_ip') }}"
-      when: (item.value.provider | default(config_json.provider)) == 'aws'
+      loop: "{{ validate_resolved | dict2items | selectattr('value.provider', 'eq', 'aws') | rejectattr('value.public_ip', 'eq', 'none') }}"
       loop_control:
         label: "{{ item.key }}"
+
+    - name: Check that the bastion subnet exists in every cloud in use
+      assert:
+        that:
+          - validate_bastion_subnet in config_json.network.subnets[item]
+          - item != 'aws' or not (config_json.network.subnets[item][validate_bastion_subnet].nat | default(false))
+        fail_msg: "The bastion subnet {{ validate_bastion_subnet }} must exist in network.subnets.{{ item }}{{ ' without NAT' if item == 'aws' else '' }}"
+        quiet: true
+      loop: "{{ validate_providers }}"
       vars:
-        validate_subnet_name: "{{ item.value.subnet | default(config_json.vm.defaults.subnet) }}"
-        validate_subnet: "{{ config_json.network.subnets.aws[validate_subnet_name] }}"
+        validate_bastion_subnet: >-
+          {{ (config_json.bastion | default({})).subnet
+             | default((config_json.vm.defaults[item] | default({})).subnet | default(config_json.vm.defaults.subnet)) }}
 
     - name: Check that the managed SQL subnet exists
       assert:
@@ -107,9 +124,27 @@
         quiet: true
       when: config_json.modes.managed_sql
       vars:
-        validate_sql_subnet: "{{ (config_json.managed_sql | default({})).subnet | default(config_json.vm.defaults.subnet) }}"
+        validate_sql_subnet: >-
+          {{ (config_json.managed_sql | default({})).subnet
+             | default((config_json.vm.defaults[config_json.provider] | default({})).subnet | default(config_json.vm.defaults.subnet)) }}
 
-    - name: Check that every neutral value has a mapping for the provider
+    - name: Check that every VM's neutral values have mappings for its provider
+      assert:
+        that: validate_unmapped | length == 0
+        fail_msg: "VM {{ item.key }}: mappings.{{ item.value.provider }} has no entry for {{ validate_unmapped | join(', ') }}"
+        quiet: true
+      loop: "{{ validate_resolved | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      vars:
+        validate_mappings: "{{ config_json.mappings[item.value.provider] }}"
+        validate_disk_types: "{{ [item.value.boot_disk.type] + ([item.value.data_disk.type] if item.value.data_disk is defined else []) }}"
+        validate_unmapped: >-
+          {{ ([] if item.value.size in validate_mappings.vm_sizes else ['vm_sizes.' ~ item.value.size])
+             + ([] if item.value.boot_disk.image in validate_mappings.images else ['images.' ~ item.value.boot_disk.image])
+             + (validate_disk_types | difference(validate_mappings.disk_types | list) | map('regex_replace', '^', 'disk_types.') | list) }}
+
+    - name: Check that the region, zone and SQL size have mappings for the provider
       assert:
         that: item.unmapped | length == 0
         fail_msg: "mappings.{{ config_json.provider }}.{{ item.name }} has no entry for: {{ item.unmapped | join(', ') }}"
@@ -119,17 +154,6 @@
           unmapped: "{{ [config_json.region] | difference(validate_mappings.regions | list) }}"
         - name: zones
           unmapped: "{{ [config_json.zone] | difference(validate_mappings.zones | list) }}"
-        - name: vm_sizes
-          unmapped: "{{ validate_vms | map(attribute='size', default=validate_defaults.size) | difference(validate_mappings.vm_sizes | list) }}"
-        - name: images
-          unmapped: >-
-            {{ validate_vms | map(attribute='boot_disk', default={}) | map(attribute='image', default=validate_defaults.boot_disk.image)
-               | difference(validate_mappings.images | list) }}
-        - name: disk_types
-          unmapped: >-
-            {{ ((validate_vms | map(attribute='boot_disk', default={}) | map(attribute='type', default=validate_defaults.boot_disk.type) | list)
-                + (validate_vms | selectattr('data_disk', 'defined') | map(attribute='data_disk') | map(attribute='type') | list))
-               | difference(validate_mappings.disk_types | list) }}
         - name: sql_sizes
           unmapped: >-
             {{ ([(config_json.managed_sql | default({})).size | default('micro')] if config_json.modes.managed_sql else [])
@@ -138,7 +162,6 @@
         label: "{{ item.name }}"
       vars:
         validate_mappings: "{{ config_json.mappings[config_json.provider] }}"
-        validate_defaults: "{{ config_json.vm.defaults }}"
 
     - name: Check that the zone belongs to the region
       assert:
@@ -159,5 +182,5 @@
         validate_rule_groups: >-
           {{ (validate_rules | map(attribute='target_groups') | flatten)
              + (validate_rules | map(attribute='source_groups', default=[]) | flatten) }}
-        validate_vm_groups: "{{ validate_vms | map(attribute='groups') | flatten }}"
+        validate_vm_groups: "{{ (validate_vms | map(attribute='groups') | flatten) + ['bastion'] }}"
         validate_unknown_groups: "{{ validate_rule_groups | unique | difference(validate_vm_groups) }}"

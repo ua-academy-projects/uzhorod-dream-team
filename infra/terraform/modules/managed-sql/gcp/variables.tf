@@ -9,8 +9,13 @@ variable "cfg" {
         sql_sizes = map(string)
       })
     })
-    gcp      = object({ project_id = string })
-    vm       = object({ defaults = object({ subnet = string }) })
+    gcp = object({ project_id = string })
+    vm = object({
+      defaults = object({
+        subnet = string
+        gcp    = optional(object({ subnet = optional(string) }), {})
+      })
+    })
     database = object({ name = string })
     modes    = object({ postgres_only = bool })
     managed_sql = optional(object({

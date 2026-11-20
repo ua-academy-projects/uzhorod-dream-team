@@ -12,6 +12,10 @@ terraform {
       source  = "cloudflare/cloudflare"
       version = "~> 5.28.1"
     }
+    tailscale = {
+      source  = "tailscale/tailscale"
+      version = "~> 0.30.0"
+    }
   }
 }
 
@@ -29,4 +33,8 @@ variable "cloudflare_api_token" {
 
 provider "cloudflare" {
   api_token = var.cloudflare_api_token
+}
+
+provider "tailscale" {
+  scopes = ["policy_file"]
 }

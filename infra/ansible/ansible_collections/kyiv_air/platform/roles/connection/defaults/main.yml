@@ -1,20 +1,23 @@
-connection_bastion_port: "{{ config_json.vm.bastion_ssh_port | default(222) }}"
-
-ansible_port: "{{ connection_bastion_port if 'bastion' in group_names else 22 }}"
+ansible_port: 22
 ansible_become: true
 ansible_pipelining: true
 
 connection_user: "{{ lookup('env', 'ANSIBLE_REMOTE_USER') }}"
 connection_key: "{{ lookup('env', 'ANSIBLE_PRIVATE_KEY_FILE') }}"
-connection_bastion: "{{ groups['bastion'][0] }}"
+
+connection_bastion_hostname: "{{ config_json.vm.name_prefix | default('kyiv-air') }}-{{ kyiv_air_provider }}-router"
+connection_tailnet: "{{ lookup('pipe', 'tailscale status --json 2>/dev/null || echo {}') | from_json }}"
+connection_bastion_ip: >-
+  {{ (connection_tailnet.Peer | default({})).values()
+     | selectattr('HostName', 'eq', connection_bastion_hostname) | selectattr('Online')
+     | map(attribute='TailscaleIPs') | map('first') | first | default('') }}
 connection_jump: >-
   ssh -W %h:%p
-  -p {{ connection_bastion_port }}
   -l {{ connection_user }}
   -i {{ connection_key }}
   -o IdentitiesOnly=yes
   -o StrictHostKeyChecking=accept-new
-  {{ hostvars[connection_bastion].ansible_host }}
+  {{ connection_bastion_ip }}
 
 ansible_ssh_common_args: >-
   -o StrictHostKeyChecking=accept-new

@@ -1,7 +1,8 @@
 variable "cfg" {
   type = object({
-    region = string
-    zone   = string
+    provider = string
+    region   = string
+    zone     = string
     mappings = object({
       gcp = object({
         regions    = map(string)
@@ -15,21 +16,52 @@ variable "cfg" {
       project_id   = string
       network_tier = optional(string, "STANDARD")
     })
+    network = object({
+      name = string
+      subnets = map(map(object({
+        cidr = string
+      })))
+    })
+    tailscale = object({
+      router_tag      = string
+      auth_key_secret = string
+    })
+    bastion = optional(object({
+      size   = optional(string)
+      subnet = optional(string)
+      boot_disk = optional(object({
+        image   = optional(string)
+        size_gb = optional(number)
+        type    = optional(string)
+      }), {})
+    }), {})
     vm = object({
-      name_prefix      = optional(string, "kyiv-air")
-      bastion_ssh_port = optional(number, 222)
+      name_prefix = optional(string, "kyiv-air")
       defaults = object({
-        size   = string
-        subnet = string
+        size      = string
+        subnet    = string
+        public_ip = optional(string, "none")
         boot_disk = object({
           image   = string
           size_gb = number
           type    = string
         })
+        gcp = optional(object({
+          size      = optional(string)
+          subnet    = optional(string)
+          public_ip = optional(string)
+          boot_disk = optional(object({
+            image   = optional(string)
+            size_gb = optional(number)
+            type    = optional(string)
+          }), {})
+        }), {})
       })
       instances = map(object({
+        provider   = optional(string)
         size       = optional(string)
         subnet     = optional(string)
+        public_ip  = optional(string)
         private_ip = string
         groups     = set(string)
         boot_disk = optional(object({
@@ -60,6 +92,7 @@ variable "service_accounts" {
 
 variable "network" {
   type = object({
+    network_id     = string
     subnetwork_ids = map(string)
     public_ips     = optional(map(string), null)
   })

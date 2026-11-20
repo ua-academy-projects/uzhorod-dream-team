@@ -3,6 +3,21 @@
     that:
       - connection_user | length > 0
       - connection_key is file
-    fail_msg: Set ANSIBLE_REMOTE_USER and point ANSIBLE_PRIVATE_KEY_FILE at an existing key. Source gcp.sh.
+    fail_msg: Set ANSIBLE_REMOTE_USER and point ANSIBLE_PRIVATE_KEY_FILE at an existing key. Source env.sh from bootstrap.
     quiet: true
+  tags: [always]
+
+- name: Find the cloud's bastion on the tailnet
+  assert:
+    that: connection_bastion_ip | length > 0
+    fail_msg: >-
+      No online tailnet peer named {{ connection_bastion_hostname }}.
+      Join this machine to the tailnet with tailscale up and check that the {{ kyiv_air_provider }} bastion is running.
+    quiet: true
+  tags: [always]
+
+- name: Connect to the bastion over the tailnet
+  set_fact:
+    ansible_host: "{{ connection_bastion_ip }}"
+  when: "'bastion' in group_names"
   tags: [always]

@@ -1,53 +1,28 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-: "${SSH_PORT:?Set SSH_PORT in the startup environment.}"
-[[ "$SSH_PORT" =~ ^[0-9]+$ ]] || { echo "Invalid SSH_PORT" >&2; exit 1; }
+: "${PROJECT_ID:?Set PROJECT_ID in the startup environment.}"
+: "${AUTH_KEY_SECRET:?Set AUTH_KEY_SECRET in the startup environment.}"
+: "${ROUTER_TAG:?Set ROUTER_TAG in the startup environment.}"
+: "${ROUTER_HOSTNAME:?Set ROUTER_HOSTNAME in the startup environment.}"
+: "${ADVERTISE_ROUTES:?Set ADVERTISE_ROUTES in the startup environment.}"
+: "${PERMIT_OPEN:?Set PERMIT_OPEN in the startup environment.}"
+
+readonly METADATA=http://metadata.google.internal/computeMetadata/v1
+readonly SECRET_URL=https://secretmanager.googleapis.com/v1/projects/$PROJECT_ID/secrets/$AUTH_KEY_SECRET/versions/latest:access
+readonly KEY_ATTEMPTS=30
+readonly KEY_RETRY_SECONDS=10
 
 fail() { echo "$*" >&2; exit 1; }
 
-configure_ssh() {
-  install -d -m 0755 /etc/ssh/sshd_config.d
-  sed -i -E '/^[[:space:]]*Port[[:space:]]+/d' /etc/ssh/sshd_config
-  local snippet
-  for snippet in /etc/ssh/sshd_config.d/*.conf; do
-    [[ -f "$snippet" ]] || continue
-    sed -i -E '/^[[:space:]]*Port[[:space:]]+/d' "$snippet"
-  done
-  printf 'Port %s\n' "$SSH_PORT" > /etc/ssh/sshd_config.d/00-kyiv-air-port.conf
-  chmod 0644 /etc/ssh/sshd_config.d/00-kyiv-air-port.conf
-  /usr/sbin/sshd -t
-  systemctl daemon-reload
-  if systemctl is-active --quiet ssh.socket || systemctl is-enabled --quiet ssh.socket; then
-    systemctl restart ssh.socket
-  fi
-  systemctl restart ssh.service
+read_auth_key() {
+  local token
+  token=$(curl -fsS -H 'Metadata-Flavor: Google' "$METADATA/instance/service-accounts/default/token" | jq -er '.access_token')
+  printf 'Authorization: Bearer %s\n' "$token" | curl -fsS -H @- "$SECRET_URL" | jq -er '.payload.data' | base64 -d
 }
 
-(( EUID == 0 )) || fail "Run this script with sudo."
-
-: "${PRIVATE_IP:?Set PRIVATE_IP in the startup environment.}"
-DB_IP=${DB_IP:-}
-: "${FETCHER_IP:?Set FETCHER_IP in the startup environment.}"
-: "${HISTORY_IP:?Set HISTORY_IP in the startup environment.}"
-: "${UI_IP:?Set UI_IP in the startup environment.}"
-
-sed -i '/^# BEGIN KYIV-AIR SSH TARGETS$/,/^# END KYIV-AIR SSH TARGETS$/d' /etc/hosts
-cat >> /etc/hosts <<HOSTS
-# BEGIN KYIV-AIR SSH TARGETS
-${DB_IP:+$DB_IP kyiv-air-db}
-$FETCHER_IP kyiv-air-fetcher
-$HISTORY_IP kyiv-air-history
-$UI_IP kyiv-air-ui
-# END KYIV-AIR SSH TARGETS
-HOSTS
-
-targets=(kyiv-air-fetcher "$FETCHER_IP" kyiv-air-history "$HISTORY_IP" kyiv-air-ui "$UI_IP")
-[[ -z "$DB_IP" ]] || targets+=(kyiv-air-db "$DB_IP")
-permit_open=
-for target in "${targets[@]}"; do permit_open+="$target:22 "; done
-
-cat > /etc/ssh/sshd_config.d/00-kyiv-air-bastion.conf <<SSH
+configure_ssh() {
+  cat > /etc/ssh/sshd_config.d/00-kyiv-air-bastion.conf <<SSH
 PubkeyAuthentication yes
 PasswordAuthentication no
 KbdInteractiveAuthentication no
@@ -55,19 +30,46 @@ PermitRootLogin no
 AllowAgentForwarding no
 X11Forwarding no
 AllowTcpForwarding local
-PermitOpen ${permit_open% }
+PermitOpen $PERMIT_OPEN
 PermitTunnel no
 GatewayPorts no
 SSH
+  chmod 0644 /etc/ssh/sshd_config.d/00-kyiv-air-bastion.conf
+  /usr/sbin/sshd -t
+  systemctl try-reload-or-restart ssh.service
+}
 
-chmod 0644 /etc/ssh/sshd_config.d/00-kyiv-air-bastion.conf
-sed -i '\|^Include /etc/ssh/kyiv-air-bastion-public.conf$|d' /etc/ssh/sshd_config
+tailscale_running() {
+  tailscale status --json 2>/dev/null | jq -e '.BackendState == "Running"' >/dev/null
+}
 
-cat > /etc/ssh/kyiv-air-bastion-public.conf <<SSH
-Match LocalAddress $PRIVATE_IP
-    MaxSessions 0
-SSH
-chmod 0644 /etc/ssh/kyiv-air-bastion-public.conf
-printf '\nInclude /etc/ssh/kyiv-air-bastion-public.conf\n' >> /etc/ssh/sshd_config
+(( EUID == 0 )) || fail "Run this script as root."
 
 configure_ssh
+
+cat > /etc/sysctl.d/99-tailscale.conf <<EOF
+net.ipv4.ip_forward = 1
+net.ipv6.conf.all.forwarding = 1
+EOF
+
+sysctl -p /etc/sysctl.d/99-tailscale.conf
+
+if ! command -v jq >/dev/null; then
+  apt-get update
+  apt-get install -y jq
+fi
+
+command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh
+systemctl enable --now tailscaled
+
+if ! tailscale_running; then
+  key_file=$(mktemp)
+  trap 'rm -f "$key_file"' EXIT
+  for (( attempt=1; attempt<=KEY_ATTEMPTS; attempt++ )); do
+    read_auth_key > "$key_file" && [[ -s "$key_file" ]] && break
+    (( attempt < KEY_ATTEMPTS )) || fail "Cannot read secret $AUTH_KEY_SECRET."
+    sleep "$KEY_RETRY_SECONDS"
+  done
+  tailscale up --auth-key="file:$key_file" --hostname="$ROUTER_HOSTNAME" --advertise-tags="tag:$ROUTER_TAG" \
+    --advertise-routes="$ADVERTISE_ROUTES" --accept-routes --snat-subnet-routes=false
+fi

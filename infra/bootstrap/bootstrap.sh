@@ -20,28 +20,16 @@ Usage: bootstrap.sh [--no-interactive] [--help]
 
 Bootstraps every cloud provider the config uses and writes a single env.sh.
 Providers are the config's default provider plus any vm.instances.<name>.provider override.
-Runs setup-backend.sh first (Terraform state always lives in GCS), then gcp.sh and/or aws.sh.
+Runs setup-backend.sh first (Terraform state always lives in GCS), then gcp.sh and/or aws.sh, then tailscale.sh.
 Interactive by default. --no-interactive reads the environment without prompting.
 
 DEPLOYMENT_CONFIG     Default: <config-dir>/deployment.json
 BOOTSTRAP_CONFIG_DIR  Default: ~/.config/kyiv-air
 BOOTSTRAP_OUTPUT_DIR  Required directory for credentials, backend config and env.sh
 BOOTSTRAP_SSH_KEY     Default: ~/.ssh/id_ed25519 (private key; <path>.pub is registered with every provider)
-BOOTSTRAP_ADMIN_IP    Public IP or CIDR allowed to SSH to the bastion (exported as TF_VAR_admin_ip). Default: detected via Google DNS (requires dig)
 
-Each provider script also reads its own variables; see setup-backend.sh, gcp.sh and aws.sh --help.
+Each script also reads its own variables; see setup-backend.sh, gcp.sh, aws.sh and tailscale.sh --help.
 EOF
-}
-
-read_admin_ip() {
-  BOOTSTRAP_ADMIN_IP=${BOOTSTRAP_ADMIN_IP:-}
-  if [[ -z "$BOOTSTRAP_ADMIN_IP" ]]; then
-    BOOTSTRAP_ADMIN_IP=$(dig +short +time=5 +tries=1 TXT o-o.myaddr.l.google.com @ns1.google.com 2>/dev/null | tr -d '"' || true)
-    [[ "$BOOTSTRAP_ADMIN_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || BOOTSTRAP_ADMIN_IP=
-  fi
-  prompt_all BOOTSTRAP_ADMIN_IP
-  [[ "$BOOTSTRAP_ADMIN_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?$ ]] \
-    || die 'BOOTSTRAP_ADMIN_IP must be an IPv4 address or CIDR (e.g. 203.0.113.7).'
 }
 
 read_providers() {
@@ -61,7 +49,6 @@ write_env_file() {
     cat "$BOOTSTRAP_OUTPUT_DIR/backend.env"
     for provider in "${providers[@]}"; do cat "$BOOTSTRAP_OUTPUT_DIR/$provider.env"; done
     printf 'export TF_VAR_config_path=%q\n' "$CONFIG_FILE"
-    printf 'export TF_VAR_admin_ip=%q\n' "$BOOTSTRAP_ADMIN_IP"
     printf 'export DEPLOYMENT_CONFIG=%q\n' "$CONFIG_FILE"
     printf 'export ANSIBLE_COLLECTIONS_PATH=%q\n' "$ANSIBLE_DIR"
     printf 'export ANSIBLE_INVENTORY=%q\n' "$(IFS=,; printf '%s' "${inventories[*]}")"
@@ -79,7 +66,6 @@ parse_options "$@"
 require_commands jq
 read_paths
 read_ssh_key "$DEFAULT_SSH_KEY"
-read_admin_ip
 require_vars DEPLOYMENT_CONFIG BOOTSTRAP_OUTPUT_DIR
 
 prepare_dirs
@@ -98,9 +84,12 @@ for provider in "${providers[@]}"; do
   printf '\n== %s ==\n' "$provider"
   "$SCRIPT_DIR/$provider.sh" "${child_args[@]}"
 done
+printf '\n== tailscale ==\n'
+"$SCRIPT_DIR/tailscale.sh" "${child_args[@]}"
 
 # Saving sourceable environment and initialization commands
 write_env_file "$ENV_FILE"
 
 printf '\nBootstrap complete. Source this file to set the environment and initialize Terraform:\n\n'
 printf 'source %q\n' "$ENV_FILE"
+printf '\nAnsible reaches each bastion over the tailnet and the VMs through it. Join this machine with: sudo tailscale up\n'

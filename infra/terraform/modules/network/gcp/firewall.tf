@@ -1,23 +1,16 @@
 locals {
-  vm_tags       = { for name, vm in var.cfg.vm.instances : name => vm.groups }
-  bastion_port  = tostring(var.cfg.vm.bastion_ssh_port)
-  internal_port = "22"
-  bastion_tags  = toset(["bastion"])
-  internal_tags = toset(flatten([for vm in var.cfg.vm.instances : vm.groups if !contains(vm.groups, "bastion")]))
-}
+  iap_cidr     = "35.235.240.0/20"
+  service_tags = sort(distinct(flatten([for vm in values(local.vms) : tolist(vm.groups)])))
 
-resource "google_compute_firewall" "ssh_public" {
-  project   = var.cfg.gcp.project_id
-  name      = "${var.cfg.network.name}-ssh-public"
-  network   = google_compute_network.main.id
-  direction = "INGRESS"
+  local_cidrs  = sort([for subnet in var.cfg.network.subnets.gcp : subnet.cidr])
+  remote_cidrs = flatten([for provider, subnets in var.cfg.network.subnets : [for subnet in values(subnets) : subnet.cidr] if provider != "gcp"])
 
-  source_ranges = [strcontains(var.admin_ip, "/") ? var.admin_ip : "${var.admin_ip}/32"]
-  target_tags   = sort(tolist(local.bastion_tags))
+  remote_vms = { for name, vm in var.cfg.vm.instances : name => vm if coalesce(vm.provider, var.cfg.provider) != "gcp" }
 
-  allow {
-    protocol = "tcp"
-    ports    = [local.bastion_port]
+  remote_sources = {
+    for rule_name, rule in var.cfg.network.firewall_rules : rule_name => sort([
+      for vm in local.remote_vms : "${vm.private_ip}/32" if length(setintersection(vm.groups, rule.source_groups)) > 0
+    ])
   }
 }
 
@@ -27,12 +20,59 @@ resource "google_compute_firewall" "ssh_bastion" {
   network   = google_compute_network.main.id
   direction = "INGRESS"
 
-  source_tags = sort(tolist(local.bastion_tags))
-  target_tags = sort(tolist(local.internal_tags))
+  source_tags = ["bastion"]
+  target_tags = local.service_tags
 
   allow {
     protocol = "tcp"
-    ports    = [local.internal_port]
+    ports    = ["22"]
+  }
+}
+
+resource "google_compute_firewall" "ssh_iap" {
+  project   = var.cfg.gcp.project_id
+  name      = "${var.cfg.network.name}-ssh-iap"
+  network   = google_compute_network.main.id
+  direction = "INGRESS"
+
+  source_ranges = [local.iap_cidr]
+  target_tags   = ["bastion"]
+
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
+  }
+}
+
+resource "google_compute_firewall" "tailscale_direct" {
+  project   = var.cfg.gcp.project_id
+  name      = "${var.cfg.network.name}-tailscale-direct"
+  network   = google_compute_network.main.id
+  direction = "INGRESS"
+
+  source_ranges = ["0.0.0.0/0"]
+  target_tags   = ["bastion"]
+
+  allow {
+    protocol = "udp"
+    ports    = ["41641"]
+  }
+}
+
+resource "google_compute_firewall" "bastion_forward" {
+  count = length(local.remote_cidrs) > 0 ? 1 : 0
+
+  project   = var.cfg.gcp.project_id
+  name      = "${var.cfg.network.name}-bastion-forward"
+  network   = google_compute_network.main.id
+  direction = "INGRESS"
+
+  source_ranges      = local.local_cidrs
+  destination_ranges = sort(local.remote_cidrs)
+  target_tags        = ["bastion"]
+
+  allow {
+    protocol = "all"
   }
 }
 
@@ -48,7 +88,7 @@ resource "google_compute_firewall" "ingress" {
 
   source_ranges = (
     each.value.cloudflare_only ? sort(data.cloudflare_ip_ranges.proxy.ipv4_cidrs)
-    : length(each.value.source_ranges) > 0 ? sort(tolist(each.value.source_ranges))
+    : length(each.value.source_ranges) + length(local.remote_sources[each.key]) > 0 ? sort(concat(tolist(each.value.source_ranges), local.remote_sources[each.key]))
     : null
   )
   source_tags = length(each.value.source_groups) > 0 ? sort(tolist(each.value.source_groups)) : null

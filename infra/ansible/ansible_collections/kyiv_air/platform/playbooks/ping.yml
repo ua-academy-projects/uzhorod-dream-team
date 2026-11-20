@@ -5,8 +5,8 @@
   roles:
     - role: kyiv_air.platform.validate
 
-- name: Check connectivity to the VMs behind the bastion
-  hosts: internal
+- name: Check connectivity to the bastions and, through them, the VMs
+  hosts: all
   gather_facts: false
   roles:
     - role: kyiv_air.platform.connection

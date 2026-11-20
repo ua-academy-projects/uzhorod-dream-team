@@ -13,3 +13,7 @@ output "vms" {
 output "managed_sql" {
   value = one(module.managed_sql)
 }
+
+output "bastions" {
+  value = module.vm.bastions
+}

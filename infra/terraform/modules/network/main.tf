@@ -2,6 +2,5 @@ module "gcp" {
   source = "./gcp"
   count  = var.cfg.provider == "gcp" ? 1 : 0
 
-  cfg      = var.cfg
-  admin_ip = var.admin_ip
+  cfg = var.cfg
 }

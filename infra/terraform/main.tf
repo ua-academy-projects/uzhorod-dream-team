@@ -11,8 +11,7 @@ module "iam" {
 module "network" {
   source = "./modules/network"
 
-  cfg      = local.cfg
-  admin_ip = var.admin_ip
+  cfg = local.cfg
 }
 
 module "registry" {
@@ -30,6 +29,13 @@ module "secrets" {
   revisions  = var.secret_revisions
   payloads   = var.secret_payloads
 }
+
+module "tailscale" {
+  source = "./modules/tailscale"
+
+  cfg = local.cfg
+}
+
 
 module "managed_sql" {
   source = "./modules/managed-sql"

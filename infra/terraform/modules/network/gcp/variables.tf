@@ -1,6 +1,7 @@
 variable "cfg" {
   type = object({
-    region = string
+    provider = string
+    region   = string
     mappings = object({
       gcp = object({
         regions = map(string)
@@ -12,12 +13,10 @@ variable "cfg" {
     })
     network = object({
       name = string
-      subnets = object({
-        gcp = map(object({
-          cidr   = string
-          egress = string
-        }))
-      })
+      subnets = map(map(object({
+        cidr = string
+        nat  = optional(bool, false)
+      })))
       firewall_rules = map(object({
         source_groups   = optional(set(string), [])
         source_ranges   = optional(set(string), [])
@@ -27,24 +26,21 @@ variable "cfg" {
       }))
     })
     vm = object({
-      bastion_ssh_port = optional(number, 222)
       defaults = object({
-        subnet = string
+        subnet    = string
+        public_ip = optional(string, "none")
+        gcp = optional(object({
+          subnet    = optional(string)
+          public_ip = optional(string)
+        }), {})
       })
       instances = map(object({
+        provider   = optional(string)
         subnet     = optional(string)
+        public_ip  = optional(string)
         private_ip = string
         groups     = set(string)
-        public_ip  = optional(bool, false)
       }))
     })
   })
-}
-
-
-variable "admin_ip" {
-  type        = string
-  description = "Public IP address or CIDR allowed to reach the bastion over SSH"
-  sensitive   = true
-  nullable    = false
 }
