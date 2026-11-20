@@ -10,19 +10,21 @@ variable "cfg" {
       })
     })
     gcp      = object({ project_id = string })
+    vm       = object({ defaults = object({ subnet = string }) })
     database = object({ name = string })
     modes    = object({ postgres_only = bool })
     managed_sql = optional(object({
       name                = optional(string, "kyiv-air-postgres")
       size                = optional(string, "micro")
       disk_size_gb        = optional(number, 10)
+      subnet              = optional(string)
       deletion_protection = optional(bool, true)
     }), {})
   })
 }
 
 variable "network" {
-  type = object({ network_id = string, subnetwork_id = string })
+  type = object({ network_id = string, subnetwork_ids = map(string) })
 }
 
 variable "secrets" {

@@ -1,5 +1,9 @@
+locals {
+  nat_subnets = { for name, subnet in google_compute_subnetwork.subnets : name => subnet if var.cfg.network.subnets.gcp[name].egress == "nat" }
+}
+
 resource "google_compute_router" "main" {
-  count = var.cfg.network.enable_nat ? 1 : 0
+  count = length(local.nat_subnets) > 0 ? 1 : 0
 
   project = var.cfg.gcp.project_id
   name    = "${var.cfg.network.name}-router"
@@ -8,7 +12,7 @@ resource "google_compute_router" "main" {
 }
 
 resource "google_compute_router_nat" "main" {
-  count = var.cfg.network.enable_nat ? 1 : 0
+  count = length(local.nat_subnets) > 0 ? 1 : 0
 
   project                            = var.cfg.gcp.project_id
   name                               = "${var.cfg.network.name}-nat"
@@ -17,9 +21,12 @@ resource "google_compute_router_nat" "main" {
   nat_ip_allocate_option             = "AUTO_ONLY"
   source_subnetwork_ip_ranges_to_nat = "LIST_OF_SUBNETWORKS"
 
-  subnetwork {
-    name                    = google_compute_subnetwork.private.id
-    source_ip_ranges_to_nat = ["PRIMARY_IP_RANGE"]
+  dynamic "subnetwork" {
+    for_each = local.nat_subnets
+    content {
+      name                    = subnetwork.value.id
+      source_ip_ranges_to_nat = ["PRIMARY_IP_RANGE"]
+    }
   }
 
   log_config {

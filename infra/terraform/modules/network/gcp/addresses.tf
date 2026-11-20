@@ -5,7 +5,7 @@ resource "google_compute_address" "private" {
   name         = "${var.cfg.network.name}-${each.key}-private"
   region       = local.region
   address_type = "INTERNAL"
-  subnetwork   = google_compute_subnetwork.private.id
+  subnetwork   = google_compute_subnetwork.subnets[coalesce(each.value.subnet, var.cfg.vm.defaults.subnet)].id
   address      = each.value.private_ip
 }
 

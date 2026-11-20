@@ -11,9 +11,13 @@ variable "cfg" {
       network_tier = optional(string, "STANDARD")
     })
     network = object({
-      name        = string
-      subnet_cidr = string
-      enable_nat  = optional(bool, true)
+      name = string
+      subnets = object({
+        gcp = map(object({
+          cidr   = string
+          egress = string
+        }))
+      })
       firewall_rules = map(object({
         source_groups   = optional(set(string), [])
         source_ranges   = optional(set(string), [])
@@ -24,7 +28,11 @@ variable "cfg" {
     })
     vm = object({
       bastion_ssh_port = optional(number, 222)
+      defaults = object({
+        subnet = string
+      })
       instances = map(object({
+        subnet     = optional(string)
         private_ip = string
         groups     = set(string)
         public_ip  = optional(bool, false)

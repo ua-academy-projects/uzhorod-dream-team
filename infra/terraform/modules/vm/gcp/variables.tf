@@ -19,7 +19,8 @@ variable "cfg" {
       name_prefix      = optional(string, "kyiv-air")
       bastion_ssh_port = optional(number, 222)
       defaults = object({
-        size = string
+        size   = string
+        subnet = string
         boot_disk = object({
           image   = string
           size_gb = number
@@ -28,6 +29,7 @@ variable "cfg" {
       })
       instances = map(object({
         size       = optional(string)
+        subnet     = optional(string)
         private_ip = string
         groups     = set(string)
         boot_disk = optional(object({
@@ -58,8 +60,8 @@ variable "service_accounts" {
 
 variable "network" {
   type = object({
-    subnetwork_id = string
-    public_ips    = optional(map(string), null)
+    subnetwork_ids = map(string)
+    public_ips     = optional(map(string), null)
   })
   description = "Network outputs"
 }

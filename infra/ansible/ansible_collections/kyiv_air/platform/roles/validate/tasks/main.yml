@@ -53,6 +53,62 @@
         fail_msg: "Two VMs share a private IP: {{ validate_vms | map(attribute='private_ip') | list }}"
         quiet: true
 
+    - name: Check that subnet CIDRs do not overlap
+      assert:
+        that:
+          - not (item[0] | ansible.utils.network_in_network(item[1]))
+          - not (item[1] | ansible.utils.network_in_network(item[0]))
+        fail_msg: "Subnets {{ item[0] }} and {{ item[1] }} overlap"
+        quiet: true
+      loop: "{{ validate_subnets | map(attribute='value') | map(attribute='cidr') | combinations(2) | list }}"
+
+    - name: Check that every VM's subnet exists for its provider
+      assert:
+        that: validate_subnet_name in validate_provider_subnets
+        fail_msg: "VM {{ item.key }}: subnet {{ validate_subnet_name }} is not defined in network.subnets.{{ validate_provider }}"
+        quiet: true
+      loop: "{{ config_json.vm.instances | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      vars:
+        validate_provider: "{{ item.value.provider | default(config_json.provider) }}"
+        validate_provider_subnets: "{{ config_json.network.subnets[validate_provider] | default({}) }}"
+        validate_subnet_name: "{{ item.value.subnet | default(config_json.vm.defaults.subnet) }}"
+
+    - name: Check that every VM's private IP lies in its subnet
+      assert:
+        that: validate_subnet.cidr | ansible.utils.network_in_usable(item.value.private_ip)
+        fail_msg: "VM {{ item.key }}: private IP {{ item.value.private_ip }} is not a usable address of {{ validate_subnet.cidr }}"
+        quiet: true
+      loop: "{{ config_json.vm.instances | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      vars:
+        validate_subnet: >-
+          {{ config_json.network.subnets[item.value.provider | default(config_json.provider)][item.value.subnet | default(config_json.vm.defaults.subnet)] }}
+
+    - name: Check that AWS VMs with a public IP are in a public subnet
+      assert:
+        that: validate_subnet.egress == 'public'
+        fail_msg: "VM {{ item.key }} has public_ip set, but AWS subnet {{ validate_subnet_name }} has egress {{ validate_subnet.egress }}"
+        quiet: true
+      loop: "{{ config_json.vm.instances | dict2items | selectattr('value.public_ip', 'defined') | selectattr('value.public_ip') }}"
+      when: (item.value.provider | default(config_json.provider)) == 'aws'
+      loop_control:
+        label: "{{ item.key }}"
+      vars:
+        validate_subnet_name: "{{ item.value.subnet | default(config_json.vm.defaults.subnet) }}"
+        validate_subnet: "{{ config_json.network.subnets.aws[validate_subnet_name] }}"
+
+    - name: Check that the managed SQL subnet exists
+      assert:
+        that: validate_sql_subnet in config_json.network.subnets[config_json.provider]
+        fail_msg: "managed_sql.subnet {{ validate_sql_subnet }} is not defined in network.subnets.{{ config_json.provider }}"
+        quiet: true
+      when: config_json.modes.managed_sql
+      vars:
+        validate_sql_subnet: "{{ (config_json.managed_sql | default({})).subnet | default(config_json.vm.defaults.subnet) }}"
+
     - name: Check that every neutral value has a mapping for the provider
       assert:
         that: item.unmapped | length == 0
