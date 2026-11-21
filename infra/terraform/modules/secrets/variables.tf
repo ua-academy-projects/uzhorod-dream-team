@@ -10,7 +10,7 @@ variable "identities" {
 
 variable "payloads" {
   type        = map(string)
-  description = "Map of secret names to their values"
+  description = "Map of secret names to their values. Only secrets being created or rotated need one; a missing value is stored as change_me, which Ansible rejects."
   sensitive   = true
   ephemeral   = true
   default     = {}

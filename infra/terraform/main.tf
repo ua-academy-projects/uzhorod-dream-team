@@ -43,7 +43,7 @@ module "managed_sql" {
 
   cfg        = local.cfg
   network    = module.network
-  secrets    = module.secrets
+  secrets    = module.secrets.secrets
   identities = module.iam.identities
   revisions  = var.secret_revisions
 }

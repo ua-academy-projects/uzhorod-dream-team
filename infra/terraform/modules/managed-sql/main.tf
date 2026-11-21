@@ -4,7 +4,7 @@ module "gcp" {
 
   cfg              = var.cfg
   network          = var.network
-  secrets          = var.secrets
+  secrets          = var.secrets.gcp
   service_accounts = var.identities.gcp
   revisions        = var.revisions
 }

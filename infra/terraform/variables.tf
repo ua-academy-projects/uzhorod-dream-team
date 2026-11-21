@@ -13,7 +13,7 @@ variable "cloudflare_zone" {
 
 variable "secret_payloads" {
   type        = map(string)
-  description = "Map of secret variables to their values to set"
+  description = "Map of secret names to their values. Only secrets being created or rotated need one; a missing value is stored as change_me, which Ansible rejects. Generate passwords with: openssl rand -hex 32"
   sensitive   = true
   ephemeral   = true
   default     = {}

@@ -9,8 +9,8 @@ variable "network" {
 }
 
 variable "secrets" {
-  type        = any
-  description = "Outputs of the secrets module"
+  type        = object({ gcp = any, aws = any })
+  description = "Secrets by provider and name, from the secrets module"
 }
 
 variable "identities" {

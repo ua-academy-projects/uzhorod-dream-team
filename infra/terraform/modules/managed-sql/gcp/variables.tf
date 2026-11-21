@@ -18,13 +18,14 @@ variable "cfg" {
     })
     database = object({ name = string })
     modes    = object({ postgres_only = bool })
-    managed_sql = optional(object({
+    managed_sql = object({
       name                = optional(string, "kyiv-air-postgres")
       size                = optional(string, "micro")
       disk_size_gb        = optional(number, 10)
       subnet              = optional(string)
       deletion_protection = optional(bool, true)
-    }), {})
+      secrets             = object({ migration_password = string })
+    })
   })
 }
 
@@ -33,12 +34,10 @@ variable "network" {
 }
 
 variable "secrets" {
-  type = object({
-    secrets = map(object({
-      secret_id = string
-      version   = string
-    }))
-  })
+  type = map(object({
+    secret_id = string
+    version   = string
+  }))
 }
 
 variable "revisions" {
