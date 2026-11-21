@@ -4,9 +4,8 @@ variable "cfg" {
 }
 
 variable "identities" {
-  type        = any
-  description = "Workload identities by VM name, from the iam module"
-  default     = {}
+  type        = object({ gcp = any, aws = any })
+  description = "Workload identities by provider and VM name, from the iam module"
 }
 
 variable "payloads" {

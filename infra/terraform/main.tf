@@ -54,6 +54,8 @@ module "vm" {
   cfg        = local.cfg
   identities = module.iam.identities
   network    = module.network
+
+  depends_on = [module.tailscale]
 }
 
 module "monitoring" {

@@ -4,5 +4,5 @@ module "gcp" {
 
   cfg         = var.cfg
   alert_email = var.alert_email
-  identities  = var.identities
+  identities  = var.identities.gcp
 }
