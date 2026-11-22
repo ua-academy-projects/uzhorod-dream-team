@@ -12,5 +12,5 @@ variable "alert_email" {
 
 variable "identities" {
   type        = object({ gcp = any, aws = any })
-  description = "Workload identities by provider and VM name, from the iam module"
+  description = "Workload identities by provider and VM name, from the iam module. Only GCP is monitored for now."
 }
