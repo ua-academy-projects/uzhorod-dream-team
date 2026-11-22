@@ -5,7 +5,7 @@ resource "aws_route" "internet" {
 }
 
 resource "aws_network_interface" "bastion" {
-  subnet_id         = aws_subnet.subnets[local.bastion_subnet].id
+  subnet_id         = aws_subnet.subnets[var.bastion.subnet].id
   security_groups   = [aws_security_group.groups["bastion"].id]
   source_dest_check = false
 

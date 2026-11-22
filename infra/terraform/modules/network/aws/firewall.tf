@@ -1,7 +1,6 @@
 locals {
-  vm_groups      = sort(distinct(flatten([for vm in values(local.vms) : tolist(vm.groups)])))
-  sg_groups      = concat(local.vm_groups, ["bastion"])
-  bastion_subnet = coalesce(var.cfg.bastion.subnet, local.aws_defaults.subnet, local.defaults.subnet)
+  vm_groups = sort(distinct(flatten([for vm in values(var.vms) : tolist(vm.groups)])))
+  sg_groups = concat(local.vm_groups, ["bastion"])
 
   firewall_rules = {
     for name, rule in var.cfg.network.firewall_rules : name => {
@@ -136,7 +135,7 @@ resource "aws_vpc_security_group_egress_rule" "ec2_connect_ssh" {
 }
 
 resource "aws_ec2_instance_connect_endpoint" "main" {
-  subnet_id          = aws_subnet.subnets[local.bastion_subnet].id
+  subnet_id          = aws_subnet.subnets[var.bastion.subnet].id
   security_group_ids = [aws_security_group.ec2_connect.id]
   preserve_client_ip = false
 

@@ -1,7 +1,6 @@
 variable "cfg" {
   type = object({
     name_prefix = string
-    provider    = string
     aws = object({
       vpc_cidr = string
     })
@@ -24,26 +23,6 @@ variable "cfg" {
         ports         = set(number)
       }))
     })
-    bastion = optional(object({
-      subnet = optional(string)
-    }), {})
-    vm = object({
-      defaults = object({
-        subnet    = string
-        public_ip = optional(string, "none")
-        aws = optional(object({
-          subnet    = optional(string)
-          public_ip = optional(string)
-        }), {})
-      })
-      instances = map(object({
-        provider   = optional(string)
-        subnet     = optional(string)
-        public_ip  = optional(string)
-        private_ip = string
-        groups     = set(string)
-      }))
-    })
   })
 }
 
@@ -55,4 +34,21 @@ variable "group_ranges" {
 variable "remote_cidrs" {
   type        = map(string)
   description = "Subnet CIDRs of the other active clouds, reachable through the bastion, keyed by <provider>-<subnet>"
+}
+
+variable "vms" {
+  type = map(object({
+    subnet     = string
+    public_ip  = string
+    private_ip = string
+    groups     = set(string)
+  }))
+  description = "This cloud's VMs by name, from the vm-config module"
+}
+
+variable "bastion" {
+  type = object({
+    subnet = string
+  })
+  description = "This cloud's bastion settings, from the vm-config module"
 }

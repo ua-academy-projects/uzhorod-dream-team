@@ -1,7 +1,6 @@
 variable "cfg" {
   type = object({
     name_prefix = string
-    provider    = string
     region      = string
     zone        = string
     mappings = object({
@@ -26,60 +25,41 @@ variable "cfg" {
       router_tag      = string
       auth_key_secret = string
     })
-    bastion = optional(object({
-      size   = optional(string)
-      subnet = optional(string)
-      boot_disk = optional(object({
-        image   = optional(string)
-        size_gb = optional(number)
-        type    = optional(string)
-      }), {})
-    }), {})
-    vm = object({
-      defaults = object({
-        size      = string
-        subnet    = string
-        public_ip = optional(string, "none")
-        boot_disk = object({
-          image   = string
-          size_gb = number
-          type    = string
-        })
-        gcp = optional(object({
-          size      = optional(string)
-          subnet    = optional(string)
-          public_ip = optional(string)
-          boot_disk = optional(object({
-            image   = optional(string)
-            size_gb = optional(number)
-            type    = optional(string)
-          }), {})
-        }), {})
-      })
-      instances = map(object({
-        provider   = optional(string)
-        size       = optional(string)
-        subnet     = optional(string)
-        public_ip  = optional(string)
-        private_ip = string
-        groups     = set(string)
-        boot_disk = optional(object({
-          image   = optional(string)
-          size_gb = optional(number)
-          type    = optional(string)
-        }), {})
-        data_disk = optional(object({
-          size_gb = number
-          type    = string
-          name    = string
-        }))
-      }))
+  })
+}
+
+variable "vms" {
+  type = map(object({
+    size       = string
+    subnet     = string
+    public_ip  = string
+    private_ip = string
+    groups     = set(string)
+    boot_disk = object({
+      image   = string
+      size_gb = number
+      type    = string
     })
-    modes = object({
-      postgres_only = bool
-      managed_sql   = bool
+    data_disk = object({
+      size_gb = number
+      type    = string
+      name    = string
+    })
+  }))
+  description = "This cloud's VMs by name, from the vm-config module"
+}
+
+variable "bastion" {
+  type = object({
+    size   = string
+    subnet = string
+    boot_disk = object({
+      image   = string
+      size_gb = number
+      type    = string
     })
   })
+  description = "This cloud's bastion settings, from the vm-config module"
 }
 
 variable "service_accounts" {

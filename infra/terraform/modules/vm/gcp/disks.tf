@@ -1,5 +1,5 @@
 resource "google_compute_disk" "data" {
-  for_each = { for name, vm in local.vms : name => vm if vm.data_disk != null }
+  for_each = { for name, vm in var.vms : name => vm if vm.data_disk != null }
 
   project = var.cfg.gcp.project_id
   name    = "${var.cfg.name_prefix}-${each.key}-data"

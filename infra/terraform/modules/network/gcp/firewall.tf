@@ -1,5 +1,5 @@
 locals {
-  service_tags = sort(distinct(flatten([for vm in values(local.vms) : tolist(vm.groups)])))
+  service_tags = sort(distinct(flatten([for vm in values(var.vms) : tolist(vm.groups)])))
 
   local_cidrs = sort([for subnet in var.cfg.network.subnets.gcp : subnet.cidr])
 

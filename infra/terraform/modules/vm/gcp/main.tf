@@ -1,5 +1,5 @@
 resource "google_compute_instance" "vms" {
-  for_each = local.vms
+  for_each = var.vms
 
   project                   = var.cfg.gcp.project_id
   name                      = "${var.cfg.name_prefix}-${each.key}"
