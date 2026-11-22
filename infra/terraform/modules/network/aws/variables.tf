@@ -14,6 +14,7 @@ variable "cfg" {
       subnets = object({
         aws = map(object({
           cidr = string
+          zone = optional(string)
         }))
       })
       firewall_rules = map(object({

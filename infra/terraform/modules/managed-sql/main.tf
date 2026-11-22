@@ -8,3 +8,13 @@ module "gcp" {
   service_accounts = var.identities.gcp
   revisions        = var.revisions
 }
+
+module "aws" {
+  source = "./aws"
+  count  = var.cfg.provider == "aws" ? 1 : 0
+
+  cfg       = var.cfg
+  network   = var.network.aws
+  secrets   = var.secrets.aws
+  revisions = var.revisions
+}

@@ -123,11 +123,41 @@
         that: validate_sql_subnet in config_json.network.subnets[config_json.provider]
         fail_msg: "managed_sql.subnet {{ validate_sql_subnet }} is not defined in network.subnets.{{ config_json.provider }}"
         quiet: true
-      when: config_json.modes.managed_sql
+      when: config_json.modes.managed_sql and config_json.provider == 'gcp'
       vars:
         validate_sql_subnet: >-
           {{ (config_json.managed_sql | default({})).subnet
              | default((config_json.vm.defaults[config_json.provider] | default({})).subnet | default(config_json.vm.defaults.subnet)) }}
+
+    - name: Check that the RDS subnets exist and cover the zone and one more
+      assert:
+        that:
+          - validate_unknown_subnets | length == 0
+          - validate_rds_zones | length >= 2
+          - config_json.zone in validate_rds_zones
+        fail_msg: >-
+          managed_sql.aws.subnets must name subnets of network.subnets.aws (unknown: {{ validate_unknown_subnets | join(', ') or 'none' }})
+          covering at least two zones, one of them {{ config_json.zone }} (covered: {{ validate_rds_zones | join(', ') }})
+        quiet: true
+      when: config_json.modes.managed_sql and config_json.provider == 'aws'
+      vars:
+        validate_aws_subnets: "{{ config_json.network.subnets.aws | default({}) }}"
+        validate_rds_subnets: "{{ config_json.managed_sql.aws.subnets }}"
+        validate_unknown_subnets: "{{ validate_rds_subnets | difference(validate_aws_subnets | list) }}"
+        validate_rds_zones: >-
+          {{ validate_rds_subnets | intersect(validate_aws_subnets | list)
+             | map('extract', validate_aws_subnets) | map(attribute='zone', default=config_json.zone) | unique | list }}
+
+    - name: Check that every AWS subnet's zone has a mapping
+      assert:
+        that: validate_subnet_zone in config_json.mappings.aws.zones
+        fail_msg: "AWS subnet {{ item.key }}: mappings.aws.zones has no entry for {{ validate_subnet_zone }}"
+        quiet: true
+      loop: "{{ config_json.network.subnets.aws | default({}) | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      vars:
+        validate_subnet_zone: "{{ item.value.zone | default(config_json.zone) }}"
 
     - name: Check that every VM's registry images are built by the images role
       assert:
