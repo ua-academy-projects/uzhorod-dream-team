@@ -1,4 +1,3 @@
-#!/usr/bin/env bash
 set -Eeuo pipefail
 
 : "${AUTH_KEY_SECRET:?Set AUTH_KEY_SECRET in the startup environment.}"
