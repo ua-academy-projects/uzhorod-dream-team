@@ -16,7 +16,7 @@ variable "vm_secrets" {
   description = "Secrets each VM may read, by VM name"
 }
 
-variable "service_accounts" {
+variable "identities" {
   type        = map(object({ email = string }))
   description = "VM service accounts used to grant secret access"
 }

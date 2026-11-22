@@ -17,8 +17,8 @@ module "network" {
 module "registry" {
   source = "./modules/registry"
 
-  cfg     = local.cfg
-  readers = module.iam.identities
+  cfg        = local.cfg
+  identities = module.iam.identities
 }
 
 module "secrets" {

@@ -1,6 +1,7 @@
-variable "name_prefix" {
-  type        = string
-  description = "Prefix of the secret names and the role policy name"
+variable "cfg" {
+  type = object({
+    name_prefix = string
+  })
 }
 
 variable "names" {
@@ -13,7 +14,7 @@ variable "vm_secrets" {
   description = "Secrets each VM may read, by VM name"
 }
 
-variable "roles" {
+variable "identities" {
   type        = map(object({ role_name = string }))
   description = "VM roles used to grant secret access"
 }

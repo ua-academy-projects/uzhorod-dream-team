@@ -3,13 +3,7 @@ variable "cfg" {
   description = "Deployment config"
 }
 
-variable "readers" {
+variable "identities" {
   type        = object({ gcp = any, aws = any })
-  description = "Identities allowed to pull images, by provider and VM name"
-}
-
-variable "writers" {
-  type        = any
-  description = "Identities allowed to push images"
-  default     = {}
+  description = "Workload identities by provider and VM name, from the iam module"
 }

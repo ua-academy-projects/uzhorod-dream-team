@@ -16,14 +16,12 @@ variable "cfg" {
   })
 }
 
-variable "readers" {
-  type        = map(object({ email = string }))
-  description = "Stable names mapped to IAM members allowed to pull images."
-  default     = {}
+variable "vm_images" {
+  type        = map(set(string))
+  description = "Images each VM may pull, by VM name"
 }
 
-variable "writers" {
+variable "identities" {
   type        = map(object({ email = string }))
-  description = "Stable names mapped to IAM members allowed to push images."
-  default     = {}
+  description = "VM service accounts used to grant pull access"
 }

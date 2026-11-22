@@ -129,6 +129,19 @@
           {{ (config_json.managed_sql | default({})).subnet
              | default((config_json.vm.defaults[config_json.provider] | default({})).subnet | default(config_json.vm.defaults.subnet)) }}
 
+    - name: Check that every VM's registry images are built by the images role
+      assert:
+        that: validate_unknown_images | length == 0
+        fail_msg: "VM {{ item.key }}: registry_images has images that Ansible does not build: {{ validate_unknown_images | join(', ') }}"
+        quiet: true
+      loop: "{{ config_json.vm.instances | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      vars:
+        validate_built_images: >-
+          {{ (lookup('file', role_path ~ '/../images/defaults/main.yml') | from_yaml).images_components | map(attribute='name') | list }}
+        validate_unknown_images: "{{ item.value.registry_images | default([]) | difference(validate_built_images) }}"
+
     - name: Check that every VM's neutral values have mappings for its provider
       assert:
         that: validate_unmapped | length == 0

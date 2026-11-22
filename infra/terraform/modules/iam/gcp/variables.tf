@@ -4,9 +4,9 @@ variable "cfg" {
     provider    = string
     vm = object({
       instances = map(object({
-        provider       = optional(string)
-        needs_registry = optional(bool, false)
-        secrets        = optional(list(string), [])
+        provider        = optional(string)
+        registry_images = optional(list(string), [])
+        secrets         = optional(list(string), [])
       }))
     })
   })

@@ -1,7 +1,7 @@
 locals {
   vms = {
     for name, vm in var.cfg.vm.instances : name => vm
-    if coalesce(vm.provider, var.cfg.provider) == "aws" && (vm.needs_registry || length(vm.secrets) > 0)
+    if coalesce(vm.provider, var.cfg.provider) == "aws" && (length(vm.registry_images) > 0 || length(vm.secrets) > 0)
   }
 }
 

@@ -1,7 +1,7 @@
-output "repo_id" {
-  value = one(module.gcp[*].repo_id)
+output "gcp" {
+  value = one(module.gcp[*])
 }
 
-output "repository_url" {
-  value = one(module.gcp[*].repository_url)
+output "aws" {
+  value = one(module.aws[*])
 }

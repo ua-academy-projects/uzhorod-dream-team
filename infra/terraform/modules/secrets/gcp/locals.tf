@@ -5,7 +5,7 @@ locals {
       for secret_name in secrets : {
         key         = "${vm_name}/${secret_name}"
         secret_name = secret_name
-        email       = var.service_accounts[vm_name].email
+        email       = var.identities[vm_name].email
       }
     ]
   ])

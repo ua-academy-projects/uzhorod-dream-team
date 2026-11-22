@@ -24,22 +24,22 @@ module "gcp" {
   source = "./gcp"
   count  = length(local.names.gcp) > 0 ? 1 : 0
 
-  cfg              = var.cfg
-  names            = local.names.gcp
-  vm_secrets       = local.vm_secrets.gcp
-  service_accounts = var.identities.gcp
-  payloads         = var.payloads
-  revisions        = var.revisions
+  cfg        = var.cfg
+  names      = local.names.gcp
+  vm_secrets = local.vm_secrets.gcp
+  identities = var.identities.gcp
+  payloads   = var.payloads
+  revisions  = var.revisions
 }
 
 module "aws" {
   source = "./aws"
   count  = length(local.names.aws) > 0 ? 1 : 0
 
-  name_prefix = var.cfg.name_prefix
-  names       = local.names.aws
-  vm_secrets  = local.vm_secrets.aws
-  roles       = var.identities.aws
-  payloads    = var.payloads
-  revisions   = var.revisions
+  cfg        = var.cfg
+  names      = local.names.aws
+  vm_secrets = local.vm_secrets.aws
+  identities = var.identities.aws
+  payloads   = var.payloads
+  revisions  = var.revisions
 }
