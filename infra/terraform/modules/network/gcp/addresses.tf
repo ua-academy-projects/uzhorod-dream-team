@@ -15,7 +15,7 @@ resource "google_compute_address" "private" {
   for_each = local.vms
 
   project      = var.cfg.gcp.project_id
-  name         = "${var.cfg.network.name}-${each.key}-private"
+  name         = "${var.cfg.name_prefix}-${each.key}-private"
   region       = local.region
   address_type = "INTERNAL"
   subnetwork   = google_compute_subnetwork.subnets[each.value.subnet].id
@@ -26,7 +26,7 @@ resource "google_compute_address" "public" {
   for_each = { for name, vm in local.vms : name => vm if vm.public_ip == "static" }
 
   project      = var.cfg.gcp.project_id
-  name         = "${var.cfg.network.name}-${each.key}-public"
+  name         = "${var.cfg.name_prefix}-${each.key}-public"
   region       = local.region
   address_type = "EXTERNAL"
   network_tier = var.cfg.gcp.network_tier

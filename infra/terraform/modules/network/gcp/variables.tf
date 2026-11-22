@@ -1,7 +1,8 @@
 variable "cfg" {
   type = object({
-    provider = string
-    region   = string
+    name_prefix = string
+    provider    = string
+    region      = string
     mappings = object({
       gcp = object({
         regions = map(string)
@@ -12,17 +13,15 @@ variable "cfg" {
       network_tier = optional(string, "STANDARD")
     })
     network = object({
-      name = string
       subnets = map(map(object({
         cidr = string
         nat  = optional(bool, false)
       })))
       firewall_rules = map(object({
-        source_groups   = optional(set(string), [])
-        source_ranges   = optional(set(string), [])
-        cloudflare_only = optional(bool, false)
-        target_groups   = set(string)
-        ports           = set(number)
+        source_groups = optional(set(string), [])
+        source_ranges = optional(set(string), [])
+        target_groups = set(string)
+        ports         = set(number)
       }))
     })
     vm = object({
@@ -43,4 +42,14 @@ variable "cfg" {
       }))
     })
   })
+}
+
+variable "group_ranges" {
+  type        = map(list(string))
+  description = "Source CIDRs by group: VM private IPs per VM group, plus the cloudflare group"
+}
+
+variable "remote_cidrs" {
+  type        = list(string)
+  description = "Subnet CIDRs of the other active clouds, reachable through the bastion"
 }

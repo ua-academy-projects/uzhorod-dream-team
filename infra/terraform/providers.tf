@@ -41,7 +41,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      project = "kyiv-air"
+      project = local.cfg.name_prefix
     }
   }
 }

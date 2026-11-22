@@ -7,7 +7,7 @@ locals {
 resource "google_artifact_registry_repository" "main_repo" {
   project       = local.project_id
   location      = local.location
-  repository_id = var.cfg.registry.name
+  repository_id = var.cfg.name_prefix
   description   = var.cfg.registry.description
   format        = "DOCKER"
 }

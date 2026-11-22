@@ -2,7 +2,7 @@ resource "google_compute_instance" "vms" {
   for_each = local.vms
 
   project                   = var.cfg.gcp.project_id
-  name                      = "${var.cfg.vm.name_prefix}-${each.key}"
+  name                      = "${var.cfg.name_prefix}-${each.key}"
   zone                      = local.zone
   machine_type              = local.mappings.vm_sizes[each.value.size]
   tags                      = each.value.groups
@@ -21,7 +21,7 @@ resource "google_compute_instance" "vms" {
     for_each = each.value.data_disk == null ? [] : [each.value.data_disk]
     content {
       source      = google_compute_disk.data[each.key].id
-      device_name = "${var.cfg.vm.name_prefix}-${attached_disk.value.name}"
+      device_name = "${var.cfg.name_prefix}-${attached_disk.value.name}"
       mode        = "READ_WRITE"
     }
   }

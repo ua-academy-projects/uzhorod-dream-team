@@ -4,5 +4,5 @@ module "gcp" {
 
   cfg              = var.cfg
   service_accounts = var.identities.gcp
-  network          = var.network
+  network          = var.network.gcp
 }

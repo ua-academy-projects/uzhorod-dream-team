@@ -1,5 +1,5 @@
 registry_host: "{{ config_json.mappings.gcp.regions[config_json.region] }}-docker.pkg.dev"
-registry_url: "{{ registry_host }}/{{ config_json.gcp.project_id }}/{{ config_json.registry.name | default('kyiv-air') }}"
+registry_url: "{{ registry_host }}/{{ config_json.gcp.project_id }}/{{ config_json.name_prefix }}"
 registry_source_dir: "{{ lookup('env', 'KYIV_AIR_SOURCE_DIR') }}"
 registry_source_paths: [fetcher, history, ui]
 registry_source_commit: "{{ lookup('pipe', 'git -C ' ~ registry_source_dir | quote ~ ' log -1 --format=%h --abbrev=12 -- ' ~ registry_source_paths | join(' ')) }}"

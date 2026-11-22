@@ -1,9 +1,7 @@
 variable "cfg" {
   type = object({
-    provider = string
-    aws = object({
-      role_path = string
-    })
+    name_prefix = string
+    provider    = string
     vm = object({
       instances = map(object({
         provider       = optional(string)

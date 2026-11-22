@@ -36,9 +36,10 @@ module "aws" {
   source = "./aws"
   count  = length(local.names.aws) > 0 ? 1 : 0
 
-  names      = local.names.aws
-  vm_secrets = local.vm_secrets.aws
-  roles      = var.identities.aws
-  payloads   = var.payloads
-  revisions  = var.revisions
+  name_prefix = var.cfg.name_prefix
+  names       = local.names.aws
+  vm_secrets  = local.vm_secrets.aws
+  roles       = var.identities.aws
+  payloads    = var.payloads
+  revisions   = var.revisions
 }

@@ -5,7 +5,7 @@ ansible_pipelining: true
 connection_user: "{{ lookup('env', 'ANSIBLE_REMOTE_USER') }}"
 connection_key: "{{ lookup('env', 'ANSIBLE_PRIVATE_KEY_FILE') }}"
 
-connection_bastion_hostname: "{{ config_json.vm.name_prefix | default('kyiv-air') }}-{{ kyiv_air_provider }}-router"
+connection_bastion_hostname: "{{ config_json.name_prefix }}-{{ kyiv_air_provider }}-router"
 connection_tailnet: "{{ lookup('pipe', 'tailscale status --json 2>/dev/null || echo {}') | from_json }}"
 connection_bastion_ip: >-
   {{ (connection_tailnet.Peer | default({})).values()

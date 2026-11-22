@@ -1,11 +1,11 @@
-output "network_id" {
-  value = one(module.gcp[*].network_id)
+output "gcp" {
+  value = one(module.gcp[*])
 }
 
-output "subnetwork_ids" {
-  value = one(module.gcp[*].subnetwork_ids)
+output "aws" {
+  value = one(module.aws[*])
 }
 
 output "public_ips" {
-  value = one(module.gcp[*].public_ips)
+  value = merge(concat(module.gcp[*].public_ips, module.aws[*].public_ips)...)
 }

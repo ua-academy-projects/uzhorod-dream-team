@@ -62,7 +62,7 @@ store_gcp_key() {
   [[ -n "$project" ]] || die "$CONFIG_FILE has no gcp.project_id. Run setup-backend.sh first."
   if ! gcloud secrets describe "$secret_name" --project="$project" >/dev/null 2>&1; then
     gcloud secrets create "$secret_name" --project="$project" --replication-policy=automatic \
-      --labels=project=kyiv-air --quiet >/dev/null
+      --labels="project=$name_prefix" --quiet >/dev/null
   fi
   current=$(gcloud secrets versions access latest --secret="$secret_name" --project="$project" 2>/dev/null || true)
   if [[ -n "$current" ]] && key_is_valid "$current"; then
@@ -85,8 +85,9 @@ require_vars DEPLOYMENT_CONFIG BOOTSTRAP_OUTPUT_DIR
 
 prepare_dirs
 router_tag=$(config_value .tailscale.router_tag)
+name_prefix=$(config_value .name_prefix)
 secret_name=$(config_value .tailscale.auth_key_secret)
-[[ -n "$router_tag" && -n "$secret_name" ]] || die "$CONFIG_FILE needs tailscale.router_tag and tailscale.auth_key_secret."
+[[ -n "$router_tag" && -n "$secret_name" && -n "$name_prefix" ]] || die "$CONFIG_FILE needs name_prefix, tailscale.router_tag and tailscale.auth_key_secret."
 mapfile -t providers < <(jq -r '[.provider] + [.vm.instances[]?.provider // empty] | unique | .[]' "$CONFIG_FILE")
 
 # Checking the OAuth client

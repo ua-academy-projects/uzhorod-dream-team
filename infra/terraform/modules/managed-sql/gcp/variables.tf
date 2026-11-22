@@ -1,7 +1,8 @@
 variable "cfg" {
   type = object({
-    region = string
-    zone   = string
+    name_prefix = string
+    region      = string
+    zone        = string
     mappings = object({
       gcp = object({
         regions   = map(string)
@@ -19,7 +20,6 @@ variable "cfg" {
     database = object({ name = string })
     modes    = object({ postgres_only = bool })
     managed_sql = object({
-      name                = optional(string, "kyiv-air-postgres")
       size                = optional(string, "micro")
       disk_size_gb        = optional(number, 10)
       subnet              = optional(string)

@@ -28,9 +28,9 @@ class InventoryModule(BaseInventoryPlugin):
                 cfg = json.load(handle)
             project = cfg["gcp"]["project_id"]
             zone = cfg["mappings"]["gcp"]["zones"][cfg["zone"]]
+            prefix = cfg["name_prefix"]
         except (OSError, KeyError, ValueError) as error:
             raise AnsibleParserError(f"Cannot read the deployment config: {error}") from error
-        prefix = cfg.get("vm", {}).get("name_prefix", "kyiv-air")
 
         with open(path, encoding="utf-8") as handle:
             settings = {key: value for key, value in yaml.safe_load(handle).items() if key not in OWN_OPTIONS}

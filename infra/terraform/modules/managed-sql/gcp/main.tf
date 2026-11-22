@@ -1,6 +1,6 @@
 resource "google_sql_database_instance" "main" {
   project          = var.cfg.gcp.project_id
-  name             = var.cfg.managed_sql.name
+  name             = local.instance_name
   region           = local.region
   database_version = "POSTGRES_16"
 

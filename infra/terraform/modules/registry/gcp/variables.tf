@@ -1,7 +1,7 @@
 variable "cfg" {
   type = object({
+    name_prefix = string
     registry = object({
-      name        = optional(string, "kyiv-air")
       description = optional(string, "Kyiv Air container images")
     })
     region = string

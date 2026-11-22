@@ -10,7 +10,7 @@ data "aws_iam_policy_document" "read" {
 resource "aws_iam_role_policy" "read" {
   for_each = var.vm_secrets
 
-  name   = "kyiv-air-secrets"
+  name   = "${var.name_prefix}-secrets"
   role   = var.roles[each.key].role_name
   policy = data.aws_iam_policy_document.read[each.key].json
 }

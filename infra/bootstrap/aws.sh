@@ -12,7 +12,6 @@ readonly DEFAULT_KEY_PAIR=kyiv-air
 readonly DEFAULT_REMOTE_USER=ubuntu
 
 # Terraform role
-readonly ROLE_NAME=kyiv-air-terraform
 readonly MANAGED_POLICIES=(
   AmazonEC2FullAccess
   AmazonRDSFullAccess
@@ -33,7 +32,7 @@ Usage: aws.sh [--no-interactive] [--help]
 Prepares an AWS account for AWS workloads. Terraform state lives in the GCS backend (setup-backend.sh).
 Interactive by default. --no-interactive reads the environment without prompting.
 Region and zone come from the config: mappings.aws.regions[region] and mappings.aws.zones[zone].
-Workload roles and instance profiles Terraform may manage live under aws.role_path.
+Workload roles and instance profiles Terraform may manage live under the IAM path /<name_prefix>/.
 
 BOOTSTRAP_AWS_PROFILE        AWS CLI profile you sign in with (SSO recommended). Default: $AWS_PROFILE or default
 BOOTSTRAP_TERRAFORM_PROFILE  AWS CLI profile written to ~/.aws/config that assumes the Terraform role. Default: kyiv-air-terraform
@@ -57,11 +56,12 @@ read_paths
 BOOTSTRAP_AWS_PROFILE=${BOOTSTRAP_AWS_PROFILE:-${AWS_PROFILE:-default}}
 prompt_all BOOTSTRAP_AWS_PROFILE
 require_vars BOOTSTRAP_AWS_PROFILE DEPLOYMENT_CONFIG BOOTSTRAP_OUTPUT_DIR
-ROLE_PATH=$(config_value .aws.role_path)
-[[ -n "$ROLE_PATH" ]] || die "$CONFIG_FILE needs aws.role_path."
+NAME_PREFIX=$(config_value .name_prefix)
+[[ -n "$NAME_PREFIX" ]] || die "$CONFIG_FILE needs name_prefix."
+ROLE_NAME=$NAME_PREFIX-terraform
 REGION=$(config_mapping aws regions region)
 ZONE=$(config_mapping aws zones zone)
-readonly ROLE_PATH REGION ZONE
+readonly NAME_PREFIX ROLE_NAME REGION ZONE
 [[ "$REGION" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]$ ]] || die "mappings.aws.regions resolves to an invalid AWS region: $REGION"
 
 # Checking user auth
@@ -97,15 +97,15 @@ if aws_ iam get-role --role-name "$ROLE_NAME" >/dev/null 2>&1; then
   aws_ iam update-assume-role-policy --role-name "$ROLE_NAME" --policy-document "$trust_policy"
 else
   aws_ iam create-role --role-name "$ROLE_NAME" --assume-role-policy-document "$trust_policy" \
-    --description 'Kyiv Air Terraform deployment' --max-session-duration 3600 --tags Key=project,Value=kyiv-air >/dev/null
+    --description 'Kyiv Air Terraform deployment' --max-session-duration 3600 --tags "Key=project,Value=$NAME_PREFIX" >/dev/null
 fi
 
 # Adding policies to Terraform role
 for policy in "${MANAGED_POLICIES[@]}"; do
   retry_iam aws_ iam attach-role-policy --role-name "$ROLE_NAME" --policy-arn "arn:aws:iam::aws:policy/$policy"
 done
-inline_policy=$(jq -cn --arg account_id "$account_id" --arg role_path "$ROLE_PATH" -f "$POLICY_DIR/terraform-role-policy.jq")
-retry_iam aws_ iam put-role-policy --role-name "$ROLE_NAME" --policy-name kyiv-air-terraform --policy-document "$inline_policy"
+inline_policy=$(jq -cn --arg account_id "$account_id" --arg name_prefix "$NAME_PREFIX" -f "$POLICY_DIR/terraform-role-policy.jq")
+retry_iam aws_ iam put-role-policy --role-name "$ROLE_NAME" --policy-name "$ROLE_NAME" --policy-document "$inline_policy"
 
 # Importing the SSH public key as the EC2 key pair
 public_key=$(awk '{ print $1, $2 }' "$BOOTSTRAP_SSH_KEY.pub")
@@ -113,7 +113,7 @@ existing_key=$(aws_ ec2 describe-key-pairs --key-names "$BOOTSTRAP_KEY_PAIR" --i
   --query 'KeyPairs[0].PublicKey' --output text 2>/dev/null || true)
 if [[ -z "$existing_key" || "$existing_key" == None ]]; then
   aws_ ec2 import-key-pair --key-name "$BOOTSTRAP_KEY_PAIR" --public-key-material "fileb://$BOOTSTRAP_SSH_KEY.pub" \
-    --tag-specifications 'ResourceType=key-pair,Tags=[{Key=project,Value=kyiv-air}]' >/dev/null
+    --tag-specifications "ResourceType=key-pair,Tags=[{Key=project,Value=$NAME_PREFIX}]" >/dev/null
 elif [[ "$(awk '{ print $1, $2 }' <<< "$existing_key")" != "$public_key" ]]; then
   die "Key pair $BOOTSTRAP_KEY_PAIR already exists with a different public key. Set BOOTSTRAP_KEY_PAIR or BOOTSTRAP_SSH_KEY."
 fi

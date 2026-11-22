@@ -1,8 +1,9 @@
 variable "cfg" {
   type = object({
-    provider = string
-    region   = string
-    zone     = string
+    name_prefix = string
+    provider    = string
+    region      = string
+    zone        = string
     mappings = object({
       gcp = object({
         regions    = map(string)
@@ -17,7 +18,6 @@ variable "cfg" {
       network_tier = optional(string, "STANDARD")
     })
     network = object({
-      name = string
       subnets = map(map(object({
         cidr = string
       })))
@@ -36,7 +36,6 @@ variable "cfg" {
       }), {})
     }), {})
     vm = object({
-      name_prefix = optional(string, "kyiv-air")
       defaults = object({
         size      = string
         subnet    = string

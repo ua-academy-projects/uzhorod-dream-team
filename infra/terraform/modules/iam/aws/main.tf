@@ -19,8 +19,8 @@ data "aws_iam_policy_document" "assume" {
 resource "aws_iam_role" "vm" {
   for_each = local.vms
 
-  name               = "kyiv-air-${each.key}"
-  path               = var.cfg.aws.role_path
+  name               = "${var.cfg.name_prefix}-${each.key}"
+  path               = "/${var.cfg.name_prefix}/"
   description        = "Kyiv Air ${title(each.key)}"
   assume_role_policy = data.aws_iam_policy_document.assume.json
 }

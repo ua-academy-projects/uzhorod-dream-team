@@ -1,5 +1,5 @@
 locals {
-  bastion_name   = "${var.cfg.vm.name_prefix}-bastion"
+  bastion_name   = "${var.cfg.name_prefix}-bastion"
   bastion_size   = coalesce(var.cfg.bastion.size, local.gcp_defaults.size, local.defaults.size)
   bastion_subnet = coalesce(var.cfg.bastion.subnet, local.gcp_defaults.subnet, local.defaults.subnet)
   bastion_boot_disk = {
@@ -19,7 +19,7 @@ locals {
       PROJECT_ID       = var.cfg.gcp.project_id
       AUTH_KEY_SECRET  = var.cfg.tailscale.auth_key_secret
       ROUTER_TAG       = var.cfg.tailscale.router_tag
-      ROUTER_HOSTNAME  = "${var.cfg.vm.name_prefix}-gcp-router"
+      ROUTER_HOSTNAME  = "${var.cfg.name_prefix}-gcp-router"
       ADVERTISE_ROUTES = join(",", sort([for subnet in var.cfg.network.subnets.gcp : subnet.cidr]))
       PERMIT_OPEN      = join(" ", sort([for vm in values(local.vms) : "${vm.private_ip}:22"]))
     }

@@ -9,13 +9,13 @@
         "iam:PutRolePolicy", "iam:GetRolePolicy", "iam:DeleteRolePolicy", "iam:ListRolePolicies",
         "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole", "iam:PassRole"
       ],
-      "Resource": "arn:aws:iam::\($account_id):role\($role_path)*"
+      "Resource": "arn:aws:iam::\($account_id):role/\($name_prefix)/*"
     },
     {
       "Sid": "WorkloadRolePolicies",
       "Effect": "Allow",
       "Action": ["iam:AttachRolePolicy", "iam:DetachRolePolicy"],
-      "Resource": "arn:aws:iam::\($account_id):role\($role_path)*",
+      "Resource": "arn:aws:iam::\($account_id):role/\($name_prefix)/*",
       "Condition": {
         "ArnEquals": {
           "iam:PolicyARN": [
@@ -34,7 +34,7 @@
         "iam:AddRoleToInstanceProfile", "iam:RemoveRoleFromInstanceProfile",
         "iam:TagInstanceProfile", "iam:UntagInstanceProfile"
       ],
-      "Resource": "arn:aws:iam::\($account_id):instance-profile\($role_path)*"
+      "Resource": "arn:aws:iam::\($account_id):instance-profile/\($name_prefix)/*"
     },
     {
       "Sid": "ServiceLinkedRoles",

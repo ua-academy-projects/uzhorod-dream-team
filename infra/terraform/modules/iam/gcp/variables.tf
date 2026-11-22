@@ -1,6 +1,7 @@
 variable "cfg" {
   type = object({
-    provider = string
+    name_prefix = string
+    provider    = string
     vm = object({
       instances = map(object({
         provider       = optional(string)

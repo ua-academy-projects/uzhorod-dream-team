@@ -1,7 +1,7 @@
 resource "aws_secretsmanager_secret" "secret" {
   for_each = var.names
 
-  name                    = "kyiv-air/${each.value}"
+  name                    = "${var.name_prefix}/${each.value}"
   recovery_window_in_days = 0
 }
 

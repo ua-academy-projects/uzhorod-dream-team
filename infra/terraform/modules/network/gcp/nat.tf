@@ -6,7 +6,7 @@ resource "google_compute_router" "main" {
   count = length(local.nat_subnets) > 0 ? 1 : 0
 
   project = var.cfg.gcp.project_id
-  name    = "${var.cfg.network.name}-router"
+  name    = "${var.cfg.name_prefix}-router"
   region  = local.region
   network = google_compute_network.main.id
 }
@@ -15,7 +15,7 @@ resource "google_compute_router_nat" "main" {
   count = length(local.nat_subnets) > 0 ? 1 : 0
 
   project                            = var.cfg.gcp.project_id
-  name                               = "${var.cfg.network.name}-nat"
+  name                               = "${var.cfg.name_prefix}-nat"
   region                             = local.region
   router                             = google_compute_router.main[0].name
   nat_ip_allocate_option             = "AUTO_ONLY"

@@ -8,6 +8,6 @@ locals {
 resource "google_service_account" "vm" {
   for_each = local.vms
 
-  account_id   = "kyiv-air-${each.key}"
+  account_id   = "${var.cfg.name_prefix}-${each.key}"
   display_name = "Kyiv Air ${title(each.key)}"
 }

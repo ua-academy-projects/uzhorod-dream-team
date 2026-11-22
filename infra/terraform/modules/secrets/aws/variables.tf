@@ -1,3 +1,8 @@
+variable "name_prefix" {
+  type        = string
+  description = "Prefix of the secret names and the role policy name"
+}
+
 variable "names" {
   type        = set(string)
   description = "Secrets to store"
