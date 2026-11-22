@@ -1,0 +1,82 @@
+variable "cfg" {
+  type = object({
+    name_prefix = string
+    region      = string
+    zone        = string
+    mappings = object({
+      aws = object({
+        regions    = map(string)
+        zones      = map(string)
+        vm_sizes   = map(string)
+        disk_types = map(string)
+        images     = map(string)
+      })
+    })
+    aws = object({
+      account_id = string
+      key_pair   = string
+    })
+    network = object({
+      subnets = map(map(object({
+        cidr = string
+      })))
+    })
+    tailscale = object({
+      router_tag      = string
+      auth_key_secret = string
+    })
+  })
+}
+
+variable "vms" {
+  type = map(object({
+    size       = string
+    subnet     = string
+    public_ip  = string
+    private_ip = string
+    groups     = set(string)
+    boot_disk = object({
+      image   = string
+      size_gb = number
+      type    = string
+    })
+    data_disk = object({
+      size_gb = number
+      type    = string
+      name    = string
+    })
+  }))
+  description = "This cloud's VMs by name, from the vm-config module"
+}
+
+variable "bastion" {
+  type = object({
+    size   = string
+    subnet = string
+    boot_disk = object({
+      image   = string
+      size_gb = number
+      type    = string
+    })
+  })
+  description = "This cloud's bastion settings, from the vm-config module"
+}
+
+variable "identities" {
+  type = map(object({
+    instance_profile = string
+  }))
+  description = "Instance profiles of the VMs that have an IAM role, from the iam module"
+}
+
+variable "network" {
+  type = object({
+    subnet_ids                   = map(string)
+    security_group_ids           = map(string)
+    public_ips                   = map(string)
+    eip_allocation_ids           = map(string)
+    bastion_network_interface_id = string
+    bastion_public_ip            = string
+  })
+  description = "Network outputs"
+}

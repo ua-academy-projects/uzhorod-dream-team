@@ -1,7 +1,7 @@
 locals {
   bastion_name = "${var.cfg.name_prefix}-bastion"
-  bastion_startup_script = templatefile("${path.module}/templates/startup.sh.tftpl", {
-    script = filebase64("${path.module}/scripts/bastion.sh")
+  bastion_startup_script = templatefile("${path.module}/../templates/startup.sh.tftpl", {
+    script = base64encode(join("\n", [file("${path.module}/scripts/read-auth-key.sh"), file("${path.module}/../scripts/bastion.sh")]))
     environment = {
       PROJECT_ID       = var.cfg.gcp.project_id
       AUTH_KEY_SECRET  = var.cfg.tailscale.auth_key_secret

@@ -28,6 +28,7 @@ can only be given a tag that already exists in the policy:
 
 TAILSCALE_OAUTH_CLIENT_ID      Required OAuth client ID
 TAILSCALE_OAUTH_CLIENT_SECRET  Required OAuth client secret
+BOOTSTRAP_AWS_PROFILE          AWS CLI profile you sign in with, when the config uses AWS. Default: $AWS_PROFILE or default
 DEPLOYMENT_CONFIG              Default: <config-dir>/deployment.json
 BOOTSTRAP_CONFIG_DIR           Default: ~/.config/kyiv-air
 EOF
@@ -74,6 +75,24 @@ store_gcp_key() {
   printf 'gcp: stored a new auth key in %s\n' "$secret_name"
 }
 
+store_aws_key() {
+  local aws current key
+  BOOTSTRAP_AWS_PROFILE=${BOOTSTRAP_AWS_PROFILE:-${AWS_PROFILE:-default}}
+  prompt_all BOOTSTRAP_AWS_PROFILE
+  aws=(aws --profile "$BOOTSTRAP_AWS_PROFILE" --region "$(config_mapping aws regions region)")
+  if ! "${aws[@]}" secretsmanager describe-secret --secret-id "$secret_name" >/dev/null 2>&1; then
+    "${aws[@]}" secretsmanager create-secret --name "$secret_name" --tags "Key=project,Value=$name_prefix" >/dev/null
+  fi
+  current=$("${aws[@]}" secretsmanager get-secret-value --secret-id "$secret_name" --query SecretString --output text 2>/dev/null || true)
+  if [[ -n "$current" ]] && key_is_valid "$current"; then
+    printf 'aws: kept the valid auth key in %s\n' "$secret_name"
+    return
+  fi
+  key=$(create_key) || die 'Could not create a Tailscale auth key. Check that the OAuth client has the router tag.'
+  printf '%s' "$key" | "${aws[@]}" secretsmanager put-secret-value --secret-id "$secret_name" --secret-string file:///dev/stdin >/dev/null
+  printf 'aws: stored a new auth key in %s\n' "$secret_name"
+}
+
 parse_options "$@"
 require_commands curl jq cut
 read_paths
@@ -104,6 +123,7 @@ access_token=$(jq -er '.access_token' <<< "$token")
 for provider in "${providers[@]}"; do
   case "$provider" in
     gcp) require_commands gcloud; store_gcp_key ;;
+    aws) require_commands aws; store_aws_key ;;
     *) printf '%s: skipped, no bastion support for this provider yet\n' "$provider" ;;
   esac
 done

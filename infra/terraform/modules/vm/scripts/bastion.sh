@@ -1,25 +1,18 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-: "${PROJECT_ID:?Set PROJECT_ID in the startup environment.}"
 : "${AUTH_KEY_SECRET:?Set AUTH_KEY_SECRET in the startup environment.}"
 : "${ROUTER_TAG:?Set ROUTER_TAG in the startup environment.}"
 : "${ROUTER_HOSTNAME:?Set ROUTER_HOSTNAME in the startup environment.}"
 : "${ADVERTISE_ROUTES:?Set ADVERTISE_ROUTES in the startup environment.}"
 : "${PERMIT_OPEN:?Set PERMIT_OPEN in the startup environment.}"
 
-readonly METADATA=http://metadata.google.internal/computeMetadata/v1
-readonly SECRET_URL=https://secretmanager.googleapis.com/v1/projects/$PROJECT_ID/secrets/$AUTH_KEY_SECRET/versions/latest:access
 readonly KEY_ATTEMPTS=30
 readonly KEY_RETRY_SECONDS=10
 
-fail() { echo "$*" >&2; exit 1; }
+export PATH=$PATH:/snap/bin
 
-read_auth_key() {
-  local token
-  token=$(curl -fsS -H 'Metadata-Flavor: Google' "$METADATA/instance/service-accounts/default/token" | jq -er '.access_token')
-  printf 'Authorization: Bearer %s\n' "$token" | curl -fsS -H @- "$SECRET_URL" | jq -er '.payload.data' | base64 -d
-}
+fail() { echo "$*" >&2; exit 1; }
 
 configure_ssh() {
   cat > /etc/ssh/sshd_config.d/00-kyiv-air-bastion.conf <<SSH
