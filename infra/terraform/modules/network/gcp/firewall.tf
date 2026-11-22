@@ -73,7 +73,7 @@ resource "google_compute_firewall" "bastion_forward" {
   direction = "INGRESS"
 
   source_ranges      = local.local_cidrs
-  destination_ranges = sort(var.remote_cidrs)
+  destination_ranges = sort(values(var.remote_cidrs))
   target_tags        = ["bastion"]
 
   allow {

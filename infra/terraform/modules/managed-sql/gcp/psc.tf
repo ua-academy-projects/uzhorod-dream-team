@@ -3,7 +3,7 @@ resource "google_compute_address" "endpoint" {
   name         = "${local.instance_name}-psc"
   region       = local.region
   address_type = "INTERNAL"
-  subnetwork   = var.network.subnetwork_ids[coalesce(var.cfg.managed_sql.subnet, var.cfg.vm.defaults.gcp.subnet, var.cfg.vm.defaults.subnet)]
+  subnetwork   = var.network.subnet_ids[coalesce(var.cfg.managed_sql.subnet, var.cfg.vm.defaults.gcp.subnet, var.cfg.vm.defaults.subnet)]
 }
 
 resource "google_compute_forwarding_rule" "endpoint" {

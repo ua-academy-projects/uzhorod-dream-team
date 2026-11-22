@@ -91,9 +91,10 @@ variable "service_accounts" {
 
 variable "network" {
   type = object({
-    network_id     = string
-    subnetwork_ids = map(string)
-    public_ips     = optional(map(string), null)
+    network_id         = string
+    subnet_ids         = map(string)
+    bastion_private_ip = string
+    public_ips         = optional(map(string), null)
   })
   description = "Network outputs"
 }

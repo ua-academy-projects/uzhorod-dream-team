@@ -5,9 +5,13 @@ locals {
     { cloudflare = sort(data.cloudflare_ip_ranges.proxy.ipv4_cidrs) },
   )
   active_clouds = distinct(concat([var.cfg.provider], [for vm in values(var.cfg.vm.instances) : coalesce(lookup(vm, "provider", null), var.cfg.provider)]))
-  gcp_remote_cidrs = flatten([
-    for cloud in local.active_clouds : [for subnet in values(var.cfg.network.subnets[cloud]) : subnet.cidr] if cloud != "gcp"
-  ])
+  remote_cidrs = {
+    for cloud in local.active_clouds : cloud => merge([
+      for other in local.active_clouds : {
+        for name, subnet in var.cfg.network.subnets[other] : "${other}-${name}" => subnet.cidr
+      } if other != cloud
+    ]...)
+  }
 }
 
 data "cloudflare_ip_ranges" "proxy" {}
@@ -18,7 +22,7 @@ module "gcp" {
 
   cfg          = var.cfg
   group_ranges = local.group_ranges
-  remote_cidrs = local.gcp_remote_cidrs
+  remote_cidrs = local.remote_cidrs.gcp
 }
 
 module "aws" {
@@ -27,4 +31,5 @@ module "aws" {
 
   cfg          = var.cfg
   group_ranges = local.group_ranges
+  remote_cidrs = local.remote_cidrs.aws
 }

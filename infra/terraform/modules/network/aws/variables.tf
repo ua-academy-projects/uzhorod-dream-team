@@ -51,3 +51,8 @@ variable "group_ranges" {
   type        = map(list(string))
   description = "Source CIDRs by group: VM private IPs per VM group, plus the cloudflare group"
 }
+
+variable "remote_cidrs" {
+  type        = map(string)
+  description = "Subnet CIDRs of the other active clouds, reachable through the bastion, keyed by <provider>-<subnet>"
+}

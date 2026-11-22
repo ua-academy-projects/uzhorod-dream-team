@@ -1,4 +1,4 @@
-output "vpc_id" {
+output "network_id" {
   value = aws_vpc.main.id
 }
 
@@ -20,4 +20,12 @@ output "eip_allocation_ids" {
 
 output "route_table_id" {
   value = aws_route_table.main.id
+}
+
+output "bastion_network_interface_id" {
+  value = aws_network_interface.bastion.id
+}
+
+output "bastion_public_ip" {
+  value = aws_eip.bastion.public_ip
 }

@@ -30,7 +30,7 @@ variable "cfg" {
 }
 
 variable "network" {
-  type = object({ network_id = string, subnetwork_ids = map(string) })
+  type = object({ network_id = string, subnet_ids = map(string) })
 }
 
 variable "secrets" {

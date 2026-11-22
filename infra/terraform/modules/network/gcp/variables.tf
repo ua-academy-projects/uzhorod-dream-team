@@ -24,6 +24,9 @@ variable "cfg" {
         ports         = set(number)
       }))
     })
+    bastion = optional(object({
+      subnet = optional(string)
+    }), {})
     vm = object({
       defaults = object({
         subnet    = string
@@ -50,6 +53,6 @@ variable "group_ranges" {
 }
 
 variable "remote_cidrs" {
-  type        = list(string)
-  description = "Subnet CIDRs of the other active clouds, reachable through the bastion"
+  type        = map(string)
+  description = "Subnet CIDRs of the other active clouds, reachable through the bastion, keyed by <provider>-<subnet>"
 }

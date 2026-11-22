@@ -7,11 +7,6 @@ locals {
     size_gb = coalesce(var.cfg.bastion.boot_disk.size_gb, local.gcp_defaults.boot_disk.size_gb, local.defaults.boot_disk.size_gb)
     type    = coalesce(var.cfg.bastion.boot_disk.type, local.gcp_defaults.boot_disk.type, local.defaults.boot_disk.type)
   }
-  remote_cidrs = merge([
-    for provider, subnets in var.cfg.network.subnets : {
-      for name, subnet in subnets : "${provider}-${name}" => subnet.cidr
-    } if provider != "gcp"
-  ]...)
 
   bastion_startup_script = templatefile("${path.module}/templates/startup.sh.tftpl", {
     script = filebase64("${path.module}/scripts/bastion.sh")
@@ -51,7 +46,8 @@ resource "google_compute_instance" "bastion" {
   }
 
   network_interface {
-    subnetwork = var.network.subnetwork_ids[local.bastion_subnet]
+    subnetwork = var.network.subnet_ids[local.bastion_subnet]
+    network_ip = var.network.bastion_private_ip
 
     access_config {
       network_tier = var.cfg.gcp.network_tier
