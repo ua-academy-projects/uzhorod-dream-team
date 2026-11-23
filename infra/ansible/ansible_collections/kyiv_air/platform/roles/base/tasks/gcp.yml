@@ -1,0 +1,34 @@
+- name: Download the Google Cloud signing key
+  ansible.builtin.get_url:
+    url: https://packages.cloud.google.com/apt/doc/apt-key.gpg
+    dest: /etc/apt/keyrings/google-cloud.asc
+    mode: "0644"
+
+- name: Add the Google Cloud apt repository
+  ansible.builtin.deb822_repository:
+    name: google-cloud-sdk
+    uris: https://packages.cloud.google.com/apt
+    suites: [cloud-sdk]
+    components: [main]
+    signed_by: /etc/apt/keyrings/google-cloud.asc
+  register: base_google_repo
+
+- name: Install Google Cloud CLI
+  ansible.builtin.apt:
+    name: google-cloud-cli
+    install_recommends: false
+    update_cache: "{{ base_google_repo is changed }}"
+
+- name: Read a registry access token from the VM service account
+  ansible.builtin.command: gcloud auth print-access-token
+  register: base_registry_token
+  changed_when: false
+  no_log: true
+
+- name: Log in to Artifact Registry
+  community.docker.docker_login:
+    registry_url: "{{ registry_host }}"
+    username: oauth2accesstoken
+    password: "{{ base_registry_token.stdout }}"
+  changed_when: false
+  no_log: true

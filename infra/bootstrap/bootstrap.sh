@@ -53,9 +53,6 @@ write_env_file() {
     printf 'export ANSIBLE_COLLECTIONS_PATH=%q\n' "$ANSIBLE_DIR"
     printf 'export ANSIBLE_INVENTORY=%q\n' "$(IFS=,; printf '%s' "${inventories[*]}")"
     printf 'export ANSIBLE_PRIVATE_KEY_FILE=%q\n' "$BOOTSTRAP_SSH_KEY"
-    if (( ${#providers[@]} == 1 )); then
-      printf 'export ANSIBLE_REMOTE_USER="$KYIV_AIR_%s_REMOTE_USER"\n' "${providers[0]^^}"
-    fi
     printf 'export KYIV_AIR_SOURCE_DIR=%q\n\n' "$PROJECT_DIR"
     printf 'terraform -chdir=%q init %q\n' "$TERRAFORM_DIR" "-backend-config=$BOOTSTRAP_OUTPUT_DIR/gcp-backend.ini"
   } > "$file"

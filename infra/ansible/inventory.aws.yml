@@ -1,0 +1,13 @@
+plugin: kyiv_air.platform.aws
+
+hostnames:
+  - tag:Name
+
+keyed_groups:
+  - key: ec2_tags.Groups.split(',')
+    prefix: ""
+    separator: ""
+
+compose:
+  ansible_host: private_ip_address
+  kyiv_air_provider: "'aws'"

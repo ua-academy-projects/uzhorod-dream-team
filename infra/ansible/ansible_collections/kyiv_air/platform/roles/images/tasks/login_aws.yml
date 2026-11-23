@@ -1,0 +1,14 @@
+- name: Read an ECR password with the deployment profile
+  ansible.builtin.command:
+    argv: [aws, ecr, get-login-password, --region, "{{ config_json.mappings.aws.regions[config_json.region] }}"]
+  register: images_token
+  changed_when: false
+  no_log: true
+
+- name: Log in to ECR
+  community.docker.docker_login:
+    registry_url: "{{ registry_host }}"
+    username: AWS
+    password: "{{ images_token.stdout }}"
+  changed_when: false
+  no_log: true

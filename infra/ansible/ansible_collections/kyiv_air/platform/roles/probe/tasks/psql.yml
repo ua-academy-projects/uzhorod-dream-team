@@ -8,3 +8,4 @@
       DATABASE_URL: "{{ probe_database_url }}"
       PROBE_QUERY: "{{ probe_query }}"
       PGCONNECT_TIMEOUT: "3"
+    probe_mounts: "{{ database_mounts }}"

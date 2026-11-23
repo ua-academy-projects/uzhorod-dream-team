@@ -72,7 +72,8 @@ resource "aws_instance" "bastion" {
   }
 
   tags = {
-    Name = local.bastion_name
+    Name   = local.bastion_name
+    Groups = "bastion"
   }
 
   lifecycle {

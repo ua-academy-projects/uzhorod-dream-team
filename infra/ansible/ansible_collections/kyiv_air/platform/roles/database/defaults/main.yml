@@ -1,4 +1,16 @@
 database_vm: "{{ config_json.vm.instances.db }}"
-database_sql_proxy_host: kyiv-air-sql-proxy
-database_host: "{{ database_sql_proxy_host if config_json.modes.managed_sql else database_vm.private_ip }}"
 database_data_mount: "{{ database_vm.env.DATA_MOUNT | default('/srv/kyiv-air-data') }}"
+database_sql_proxy_host: kyiv-air-sql-proxy
+database_on_cloud_sql: "{{ config_json.modes.managed_sql and config_json.provider == 'gcp' }}"
+database_on_rds: "{{ config_json.modes.managed_sql and config_json.provider == 'aws' }}"
+database_rds_identifier: "{{ config_json.name_prefix }}-postgres"
+database_rds_ca: /etc/kyiv-air/rds-ca.pem
+database_rds_ca_url: https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+database_host: >-
+  {{ database_rds_address if database_on_rds
+     else database_sql_proxy_host if database_on_cloud_sql
+     else database_vm.private_ip }}
+database_url_params: "{{ 'sslmode=verify-full&sslrootcert=' ~ database_rds_ca if database_on_rds else 'sslmode=disable' }}"
+database_mounts: >-
+  {{ [{'type': 'bind', 'source': database_rds_ca, 'target': database_rds_ca, 'read_only': true}]
+     if database_on_rds else [] }}

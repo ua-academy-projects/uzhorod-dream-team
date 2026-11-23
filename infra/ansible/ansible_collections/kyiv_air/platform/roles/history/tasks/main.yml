@@ -1,3 +1,9 @@
+- name: Look up RDS and download its CA bundle
+  ansible.builtin.include_role:
+    name: kyiv_air.platform.database
+    tasks_from: rds
+  when: database_on_rds
+
 - name: Cloud SQL Auth Proxy
   ansible.builtin.include_role:
     name: kyiv_air.platform.sql_proxy
@@ -8,7 +14,7 @@
 
 - name: Build the History environment
   vars:
-    history_database_url: "postgres://kyiv_air:{{ kyiv_air_secrets['postgres-history-password'] }}@{{ database_host }}:5432/{{ config_json.database.name }}?sslmode=disable"
+    history_database_url: "postgres://kyiv_air:{{ kyiv_air_secrets['postgres-history-password'] }}@{{ database_host }}:5432/{{ config_json.database.name }}?{{ database_url_params }}"
     history_redis_url: "redis://:{{ kyiv_air_secrets['redis-password'] }}@{{ database_vm.private_ip }}:6379/0"
     history_rabbitmq_url: "amqp://kyiv_air:{{ kyiv_air_secrets['rabbitmq-password'] }}@{{ database_vm.private_ip }}:5672/kyiv-air"
     history_origins: >-
@@ -68,6 +74,7 @@
       - "{{ history_vm.private_ip }}:8081:8081"
       - 127.0.0.1:8081:8081
     container_env: "{{ history_env }}"
+    container_mounts: "{{ database_mounts }}"
     container_probe_url: http://127.0.0.1:8081/health
 
 - name: History API probes

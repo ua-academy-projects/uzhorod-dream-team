@@ -1,3 +1,12 @@
+- name: Find the data disk device
+  ansible.builtin.include_tasks: aws.yml
+  when: kyiv_air_provider == 'aws'
+
+- name: Use the GCP data disk device
+  ansible.builtin.set_fact:
+    data_disk_device: "{{ data_disk_device_gcp }}"
+  when: kyiv_air_provider == 'gcp'
+
 - name: Create an ext4 filesystem on an empty disk
   community.general.filesystem:
     fstype: ext4

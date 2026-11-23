@@ -20,7 +20,8 @@ resource "aws_instance" "vms" {
   }
 
   tags = {
-    Name = "${var.cfg.name_prefix}-${each.key}"
+    Name   = "${var.cfg.name_prefix}-${each.key}"
+    Groups = join(",", sort(tolist(each.value.groups)))
   }
 
   lifecycle {

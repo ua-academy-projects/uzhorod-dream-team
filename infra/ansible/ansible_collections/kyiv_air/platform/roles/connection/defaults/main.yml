@@ -1,8 +1,9 @@
 ansible_port: 22
+ansible_user: "{{ connection_user }}"
 ansible_become: true
 ansible_pipelining: true
 
-connection_user: "{{ lookup('env', 'ANSIBLE_REMOTE_USER') }}"
+connection_user: "{{ lookup('env', 'KYIV_AIR_' ~ kyiv_air_provider | upper ~ '_REMOTE_USER') }}"
 connection_key: "{{ lookup('env', 'ANSIBLE_PRIVATE_KEY_FILE') }}"
 
 connection_bastion_hostname: "{{ config_json.name_prefix }}-{{ kyiv_air_provider }}-router"

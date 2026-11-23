@@ -7,3 +7,4 @@ probe_expect: ""
 probe_image: ""
 probe_entrypoint: []
 probe_command: []
+probe_mounts: []

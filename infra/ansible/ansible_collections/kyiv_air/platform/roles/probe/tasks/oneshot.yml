@@ -5,6 +5,7 @@
     networks:
       - name: kyiv-air
     env: "{{ probe_env }}"
+    mounts: "{{ probe_mounts }}"
     entrypoint: "{{ probe_entrypoint | default(omit, true) }}"
     command: "{{ probe_command }}"
     detach: false

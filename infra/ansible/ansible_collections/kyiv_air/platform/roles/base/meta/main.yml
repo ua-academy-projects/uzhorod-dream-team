@@ -1,6 +1,6 @@
 galaxy_info:
   author: Kyiv Air
-  description: Docker, Google Cloud CLI and the kyiv-air network
+  description: Docker, the cloud CLI, registry login and the kyiv-air network
   license: MIT
   min_ansible_version: "2.17"
   platforms:

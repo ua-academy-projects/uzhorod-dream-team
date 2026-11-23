@@ -1,0 +1,22 @@
+- name: Install AWS CLI
+  community.general.snap:
+    name: aws-cli
+    classic: true
+
+- name: Log in to ECR
+  when: base_pulls_images
+  block:
+    - name: Read an ECR password from the instance role
+      ansible.builtin.command:
+        argv: [aws, ecr, get-login-password, --region, "{{ config_json.mappings.aws.regions[config_json.region] }}"]
+      register: base_registry_token
+      changed_when: false
+      no_log: true
+
+    - name: Log in to ECR
+      community.docker.docker_login:
+        registry_url: "{{ registry_host }}"
+        username: AWS
+        password: "{{ base_registry_token.stdout }}"
+      changed_when: false
+      no_log: true

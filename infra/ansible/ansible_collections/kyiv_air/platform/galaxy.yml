@@ -4,14 +4,17 @@ version: 0.1.0
 readme: README.md
 authors:
   - Kyiv Air
-description: Roles that deploy the Kyiv air quality stack on GCP VMs.
+description: Roles that deploy the Kyiv air quality stack on GCP and AWS VMs.
 license:
   - MIT
 tags:
   - docker
   - gcp
+  - aws
 dependencies:
   community.docker: ">=4.0.0"
   community.general: ">=10.0.0"
   ansible.posix: ">=2.0.0"
   ansible.utils: ">=6.0.0"
+  amazon.aws: ">=11.2.0"
+  google.cloud: ">=1.4.0"

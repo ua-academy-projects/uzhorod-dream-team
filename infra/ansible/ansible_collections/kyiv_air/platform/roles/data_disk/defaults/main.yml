@@ -1,4 +1,3 @@
-data_disk_devices:
-  gcp: "/dev/disk/by-id/google-{{ config_json.name_prefix }}-{{ database_vm.data_disk.name }}"
-data_disk_device: "{{ data_disk_devices[config_json.provider] }}"
+data_disk_device_gcp: "/dev/disk/by-id/google-{{ config_json.name_prefix }}-{{ database_vm.data_disk.name }}"
+data_disk_volume_name: "{{ inventory_hostname }}-{{ database_vm.data_disk.name }}"
 data_disk_mount: "{{ database_data_mount }}"

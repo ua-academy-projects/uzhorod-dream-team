@@ -1,0 +1,18 @@
+- name: Find the EBS data volume by its Name tag
+  amazon.aws.ec2_vol_info:
+    region: "{{ config_json.mappings.aws.regions[config_json.region] }}"
+    filters:
+      "tag:Name": "{{ data_disk_volume_name }}"
+  delegate_to: localhost
+  become: false
+  register: data_disk_volumes
+
+- name: Require exactly one data volume
+  ansible.builtin.assert:
+    that: data_disk_volumes.volumes | length == 1
+    fail_msg: "Expected one EBS volume tagged {{ data_disk_volume_name }}, found {{ data_disk_volumes.volumes | length }}"
+    quiet: true
+
+- name: Use the NVMe device of the data volume
+  ansible.builtin.set_fact:
+    data_disk_device: "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_{{ data_disk_volumes.volumes[0].id | replace('-', '') }}"

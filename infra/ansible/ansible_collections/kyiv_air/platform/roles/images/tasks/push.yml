@@ -1,0 +1,35 @@
+- name: "Log in to the {{ registry_provider }} registry"
+  ansible.builtin.include_tasks: "login_{{ registry_provider }}.yml"
+
+- name: Look for images that are already pushed
+  ansible.builtin.command: "docker manifest inspect {{ registry_url }}/{{ item.name }}:{{ registry_tag }}"
+  register: images_existing
+  changed_when: false
+  failed_when: false
+  loop: "{{ images_wanted }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: List the images to build
+  ansible.builtin.set_fact:
+    images_missing: "{{ images_existing.results | default([]) | selectattr('rc', 'ne', 0) | map(attribute='item') | list }}"
+
+- name: Build missing images
+  community.docker.docker_image_build:
+    name: "{{ registry_url }}/{{ item.name }}"
+    tag: "{{ registry_tag }}"
+    path: "{{ registry_source_dir }}/{{ item.context }}"
+    target: "{{ item.target | default(omit) }}"
+    platform: "{{ images_platform }}"
+    rebuild: always
+  loop: "{{ images_missing }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Push missing images
+  community.docker.docker_image_push:
+    name: "{{ registry_url }}/{{ item.name }}"
+    tag: "{{ registry_tag }}"
+  loop: "{{ images_missing }}"
+  loop_control:
+    label: "{{ item.name }}"

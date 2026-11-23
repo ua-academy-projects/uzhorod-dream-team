@@ -1,0 +1,27 @@
+- name: Look up the RDS instance
+  amazon.aws.rds_instance_info:
+    region: "{{ config_json.mappings.aws.regions[config_json.region] }}"
+    db_instance_identifier: "{{ database_rds_identifier }}"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  register: database_rds
+
+- name: Require the RDS instance to have an endpoint
+  ansible.builtin.assert:
+    that:
+      - database_rds.instances | length == 1
+      - database_rds.instances[0].endpoint.address | default('') | length > 0
+    fail_msg: "RDS instance {{ database_rds_identifier }} was not found or has no endpoint yet. Apply Terraform first."
+    quiet: true
+
+- name: Use the RDS endpoint as the database host
+  ansible.builtin.set_fact:
+    database_rds_address: "{{ database_rds.instances[0].endpoint.address }}"
+
+- name: Download the RDS CA bundle
+  ansible.builtin.get_url:
+    url: "{{ database_rds_ca_url }}"
+    dest: "{{ database_rds_ca }}"
+    force: false
+    mode: "0644"

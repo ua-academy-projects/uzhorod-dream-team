@@ -1,8 +1,14 @@
+- name: Look up RDS and download its CA bundle
+  ansible.builtin.include_role:
+    name: kyiv_air.platform.database
+    tasks_from: rds
+  when: database_on_rds and config_json.modes.postgres_only
+
 - name: Cloud SQL Auth Proxy
   ansible.builtin.include_role:
     name: kyiv_air.platform.sql_proxy
   vars:
-    sql_proxy_enabled: "{{ config_json.modes.managed_sql and config_json.modes.postgres_only }}"
+    sql_proxy_enabled: "{{ database_on_cloud_sql and config_json.modes.postgres_only }}"
 
 - name: Validate the OpenAQ API key
   ansible.builtin.assert:
@@ -10,12 +16,12 @@
       - kyiv_air_secrets['openaq-api-key'] is match('^[A-Za-z0-9_-]+$')
       - kyiv_air_secrets['openaq-api-key'] != 'your_openaq_api_key_here'
     quiet: true
-    fail_msg: Set a valid OpenAQ API key in Secret Manager.
+    fail_msg: Set a valid OpenAQ API key in the secret store.
   no_log: true
 
 - name: Build the Fetcher environment
   vars:
-    fetcher_database_url: "postgres://kyiv_air_fetcher:{{ kyiv_air_secrets['postgres-fetcher-password'] }}@{{ database_host }}:5432/{{ config_json.database.name }}?sslmode=disable"
+    fetcher_database_url: "postgres://kyiv_air_fetcher:{{ kyiv_air_secrets['postgres-fetcher-password'] }}@{{ database_host }}:5432/{{ config_json.database.name }}?{{ database_url_params }}"
     fetcher_rabbitmq_url: "amqp://kyiv_air:{{ kyiv_air_secrets['rabbitmq-password'] }}@{{ database_vm.private_ip }}:5672/kyiv-air"
   ansible.builtin.set_fact:
     fetcher_env: >-
@@ -54,11 +60,7 @@
     container_name: kyiv-air-fetcher
     container_image: "{{ registry_url }}/fetcher:{{ registry_tag }}"
     container_hardened: true
-    container_mounts:
-      - type: bind
-        source: /etc/ssl/certs/ca-certificates.crt
-        target: /etc/ssl/certs/ca-certificates.crt
-        read_only: true
+    container_mounts: "{{ fetcher_system_ca_mounts + (database_mounts if config_json.modes.postgres_only else []) }}"
     container_ports:
       - "{{ fetcher_vm.private_ip }}:8080:8080"
       - 127.0.0.1:8080:8080

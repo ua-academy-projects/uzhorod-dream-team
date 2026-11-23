@@ -1,1 +1,6 @@
 fetcher_vm: "{{ config_json.vm.instances.fetcher }}"
+fetcher_system_ca_mounts:
+  - type: bind
+    source: /etc/ssl/certs/ca-certificates.crt
+    target: /etc/ssl/certs/ca-certificates.crt
+    read_only: true

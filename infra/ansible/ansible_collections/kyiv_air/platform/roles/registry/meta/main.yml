@@ -1,6 +1,6 @@
 galaxy_info:
   author: Kyiv Air
-  description: Artifact Registry location and image tag
+  description: Registry location (Artifact Registry or ECR) and image tag
   license: MIT
   min_ansible_version: "2.17"
   platforms:

@@ -1,4 +1,4 @@
-- name: Remove PostgreSQL when Cloud SQL is enabled
+- name: Remove PostgreSQL when managed SQL is enabled
   ansible.builtin.include_role:
     name: kyiv_air.platform.container
   vars:

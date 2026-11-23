@@ -1,6 +1,6 @@
 galaxy_info:
   author: Kyiv Air
-  description: Builds the application images and pushes them to Artifact Registry
+  description: Builds the application images and pushes them to the registries of the VMs that pull them
   license: MIT
   min_ansible_version: "2.17"
   platforms:
