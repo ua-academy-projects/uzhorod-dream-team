@@ -327,6 +327,14 @@
       ],
       "enabled": true,
       "columns": 48
+    },
+    "aws": {
+      "enabled": false,
+      "email": "",
+      "cpu_threshold": 85
+    },
+    "gcp": {
+      "uptime_host": null
     }
   }
 }

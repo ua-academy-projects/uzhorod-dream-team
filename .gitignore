@@ -76,13 +76,16 @@ terraform.rc
 
 .terraform.tfstate.lock.info
 # Exported service account keys and generated bootstrap files
-/gcp-terra/bootstrap/.credentials/
-/gcp-terra/bootstrap/.bootstrap.lock
-/gcp-terra/bootstrap/terraform.env.sh
-/gcp-terra/bootstrap/backend.hcl
+/terraform/bootstrap/.credentials/
+/terraform/bootstrap/.bootstrap.lock
+/terraform/bootstrap/terraform.env.sh
+/terraform/bootstrap/backend.hcl
 
 # Local bootstrap dependencies
-/gcp-terra/bootstrap/.tools/
+/terraform/bootstrap/.tools/
 
 # Local deployment environment and release manifests
 /.deploy/
+
+# Temporary native Terraform mock scenarios (fixtures live in /tmp).
+/terraform/.checks/

@@ -1,0 +1,425 @@
+{
+  "ansible_user": "phantom_s",
+  "ports": {
+    "ssh": 22,
+    "fetcher": 8000,
+    "history": 8000,
+    "postgres": 5432,
+    "rabbitmq": 5672,
+    "redis": 6379,
+    "http": 80,
+    "https": 443,
+    "ui": 8080
+  },
+  "deployment": {
+    "app_dir": "/opt/datamonitor"
+  },
+  "application": {
+    "repo_url": "https://github.com/ua-academy-projects/uzhorod-dream-team.git",
+    "repo_branch": "dmytro/btc-eth-price-analyzer",
+    "app_backend": "hybrid"
+  },
+  "ansible_ssh_private_key_file": "~/.ssh/google_compute_engine",
+  "defaults": {
+    "cloud": "gcp"
+  },
+  "instances": {
+    "bastion": {
+      "name": "bastion-instance",
+      "machine_type": "e2-micro",
+      "network_ip": "10.10.0.11",
+      "tags": [
+        "bastion-service"
+      ],
+      "public_ip": false,
+      "attach_service_account": false,
+      "boot_disk": {
+        "size_gb": 10
+      },
+      "startup": {
+        "type": "bastion",
+        "ssh_port": 56789
+      },
+      "static_public_ip": false
+    },
+    "fetcher": {
+      "name": "fetcher-instance",
+      "network_ip": "10.10.0.12",
+      "tags": [
+        "fetcher-service",
+        "internal-service"
+      ],
+      "startup": {
+        "type": "none"
+      }
+    },
+    "postgres": {
+      "name": "postgres-instance",
+      "network_ip": "10.10.0.13",
+      "tags": [
+        "postgres-service",
+        "internal-service"
+      ],
+      "startup": {
+        "type": "none"
+      }
+    },
+    "history": {
+      "name": "history-instance",
+      "network_ip": "10.10.0.14",
+      "tags": [
+        "history-service",
+        "internal-service"
+      ],
+      "startup": {
+        "type": "none"
+      }
+    },
+    "ui": {
+      "name": "ui-instance",
+      "network_ip": "10.10.0.15",
+      "tags": [
+        "ui-service"
+      ],
+      "startup": {
+        "type": "none",
+        "ip_https": true
+      },
+      "public_ip": true,
+      "static_public_ip": true
+    },
+    "aws-fetcher": {
+      "cloud": "aws",
+      "resource_key": "fetcher"
+    },
+    "aws-history": {
+      "cloud": "aws",
+      "resource_key": "history"
+    },
+    "aws-postgres": {
+      "cloud": "aws",
+      "resource_key": "postgres"
+    },
+    "aws-ui": {
+      "cloud": "aws",
+      "resource_key": "ui",
+      "subnet": "public-a",
+      "public_ip": true
+    }
+  },
+  "clouds": {
+    "gcp": {
+      "project_id": "project-a5588ddc-4a2e-4c04-879",
+      "region": "europe-west4",
+      "zone": "europe-west4-a",
+      "network": {
+        "name": "analyzer-vpc",
+        "subnet": {
+          "name": "analyzer-subnet",
+          "cidr": "10.10.0.0/24",
+          "region": "europe-west4"
+        },
+        "nat": {
+          "name": "analyzer-nat",
+          "enabled": true
+        }
+      },
+      "firewall": {
+        "rules": [
+          {
+            "name": "allow-ui-web",
+            "target_tags": [
+              "ui-service"
+            ],
+            "source_ranges": [
+              "0.0.0.0/0"
+            ],
+            "allowed": [
+              {
+                "protocol": "tcp",
+                "port_keys": [
+                  "http",
+                  "https"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "allow-iap-bastion",
+            "target_tags": [
+              "bastion-service"
+            ],
+            "allowed": [
+              {
+                "protocol": "tcp",
+                "port_keys": [
+                  "bastion_ssh"
+                ]
+              }
+            ],
+            "source_ranges": [
+              "35.235.240.0/20"
+            ]
+          },
+          {
+            "name": "allow-bastion-ssh",
+            "target_tags": [
+              "fetcher-service",
+              "history-service",
+              "postgres-service",
+              "ui-service"
+            ],
+            "allowed": [
+              {
+                "protocol": "tcp",
+                "port_keys": [
+                  "ssh"
+                ]
+              }
+            ],
+            "source_tags": [
+              "bastion-service"
+            ]
+          },
+          {
+            "name": "allow-ui-history",
+            "target_tags": [
+              "history-service"
+            ],
+            "allowed": [
+              {
+                "protocol": "tcp",
+                "port_keys": [
+                  "history"
+                ]
+              }
+            ],
+            "source_tags": [
+              "ui-service"
+            ]
+          },
+          {
+            "name": "allow-history-fetcher",
+            "target_tags": [
+              "fetcher-service"
+            ],
+            "allowed": [
+              {
+                "protocol": "tcp",
+                "port_keys": [
+                  "fetcher"
+                ]
+              }
+            ],
+            "source_tags": [
+              "history-service"
+            ]
+          },
+          {
+            "name": "allow-app-postgres",
+            "target_tags": [
+              "postgres-service"
+            ],
+            "allowed": [
+              {
+                "protocol": "tcp",
+                "port_keys": [
+                  "postgres"
+                ]
+              }
+            ],
+            "source_tags": [
+              "fetcher-service",
+              "history-service"
+            ]
+          },
+          {
+            "name": "allow-app-rabbitmq",
+            "target_tags": [
+              "postgres-service"
+            ],
+            "allowed": [
+              {
+                "protocol": "tcp",
+                "port_keys": [
+                  "rabbitmq"
+                ]
+              }
+            ],
+            "source_tags": [
+              "fetcher-service",
+              "history-service"
+            ]
+          },
+          {
+            "name": "allow-ui-redis",
+            "target_tags": [
+              "postgres-service"
+            ],
+            "allowed": [
+              {
+                "protocol": "tcp",
+                "port_keys": [
+                  "redis"
+                ]
+              }
+            ],
+            "source_tags": [
+              "ui-service"
+            ]
+          }
+        ]
+      },
+      "secret_manager": {
+        "secret_id": "datamonitor-env",
+        "account_id": "datamonitor-vm",
+        "display_name": "Data Monitor VM Service Account",
+        "roles": [
+          "roles/secretmanager.secretAccessor"
+        ],
+        "services": {
+          "fetcher": {
+            "secret_id": "datamonitor-fetcher-env",
+            "account_id": "datamonitor-fetcher",
+            "display_name": "Data Monitor fetcher VM"
+          },
+          "postgres": {
+            "secret_id": "datamonitor-postgres-env",
+            "account_id": "datamonitor-postgres",
+            "display_name": "Data Monitor postgres VM"
+          },
+          "history": {
+            "secret_id": "datamonitor-history-env",
+            "account_id": "datamonitor-history",
+            "display_name": "Data Monitor history VM"
+          },
+          "ui": {
+            "secret_id": "datamonitor-ui-env",
+            "account_id": "datamonitor-ui",
+            "display_name": "Data Monitor ui VM"
+          }
+        }
+      },
+      "compute": {
+        "defaults": {
+          "machine_type": "e2-small",
+          "boot_disk": {
+            "size_gb": 15,
+            "type": "pd-standard"
+          },
+          "public_ip": false,
+          "attach_service_account": true,
+          "image": "projects/ubuntu-os-cloud/global/images/family/ubuntu-2404-lts-amd64"
+        }
+      },
+      "cloud_sql": {
+        "instance_name": "datamonitor",
+        "database_version": "POSTGRES_18",
+        "region": "europe-west4",
+        "zone": "europe-west4-a",
+        "tier": "db-perf-optimized-N-8",
+        "public_ip": false,
+        "deletion_protection": true,
+        "edition": "ENTERPRISE_PLUS",
+        "managed": true,
+        "disk_size_gb": 100,
+        "disk_type": "PD_SSD",
+        "disk_autoresize": false,
+        "availability_type": "ZONAL",
+        "data_cache_enabled": true,
+        "enable_dataplex_integration": true,
+        "database_flags": {
+          "cloudsql.iam_authentication": "on"
+        },
+        "backup": {
+          "enabled": false,
+          "point_in_time_recovery_enabled": false,
+          "start_time": "10:00",
+          "transaction_log_retention_days": 14,
+          "retained_backups": 15
+        },
+        "private_service_access": {
+          "ranges": {
+            "google-managed-services-analyzer": {
+              "address": "10.207.0.0",
+              "prefix_length": 16
+            },
+            "analyzer-vpc-ip-range-1793737991439": {
+              "address": "10.38.144.0",
+              "prefix_length": 20
+            }
+          },
+          "peering_ranges": [
+            "google-managed-services-analyzer"
+          ]
+        }
+      },
+      "database": {
+        "provider": "cloud_sql",
+        "name": "history"
+      },
+      "registry": {
+        "repository_id": "datamonitor"
+      },
+      "application_resources": true,
+      "bootstrap": {
+        "project_name": "Data Monitor",
+        "service_account_id": "terraform-deployer",
+        "service_account_name": "Terraform infrastructure deployer",
+        "bucket_name": "project-a5588ddc-4a2e-4c04-879-tfstate",
+        "state_prefix": "datamonitor/dev"
+      }
+    },
+    "aws": {
+      "region": "eu-north-1",
+      "name": "datamonitor",
+      "tags": {
+        "Project": "Data Monitor",
+        "Environment": "dev"
+      },
+      "network": {
+        "name": "analyzer-vpc",
+        "cidr": "10.10.0.0/16",
+        "public_subnets": {
+          "public-a": {
+            "cidr": "10.10.1.0/24",
+            "zone": "eu-north-1a"
+          }
+        },
+        "private_subnets": {
+          "private-a": {
+            "cidr": "10.10.0.0/24",
+            "zone": "eu-north-1a"
+          }
+        },
+        "nat_subnet": "public-a"
+      },
+      "web_cidrs": [
+        "0.0.0.0/0"
+      ],
+      "compute": {
+        "defaults": {
+          "image": "ami-084df9e6ad4622caf",
+          "machine_type": "t3.small",
+          "subnet": "private-a",
+          "public_ip": false,
+          "boot_disk": {
+            "size_gb": 15,
+            "type": "gp3"
+          }
+        }
+      },
+      "database": {
+        "provider": "container",
+        "name": "history"
+      },
+      "application_resources": true,
+      "services": [
+        "fetcher",
+        "history",
+        "postgres",
+        "ui"
+      ]
+    }
+  }
+}
