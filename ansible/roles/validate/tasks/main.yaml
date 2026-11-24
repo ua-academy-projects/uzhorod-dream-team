@@ -11,11 +11,17 @@
   block:
     - name: Validate config.json against its tracked schema
       ansible.utils.validate:
-        data: "{{ lookup('ansible.builtin.file', (lookup('env', 'DATAMONITOR_CONFIG') | default(deployment_root ~ '/config.json', true))) | from_json }}"
+        data: "{{ {
+          'ansible_user': ansible_user,
+          'ansible_ssh_private_key_file': ansible_ssh_private_key_file,
+          'ports': ports,
+          'deployment': deployment,
+          'application': application
+        } | combine(datamonitor_gcp_config, recursive=true) }}"
         criteria: "{{ lookup('ansible.builtin.file', role_path ~ '/files/config.schema.json') | from_json }}"
         engine: ansible.utils.jsonschema
 
-    - name: Validate monitoring.json against its tracked schema
+    - name: Validate monitoring settings against their tracked schema
       ansible.utils.validate:
         data: "{{ lookup('ansible.builtin.file', deployment_root ~ '/monitoring.json') | from_json }}"
         criteria: "{{ lookup('ansible.builtin.file', role_path ~ '/files/monitoring.schema.json') | from_json }}"
@@ -34,7 +40,7 @@
         quiet: true
         that:
           - database.provider in ['cloud_sql', 'container']
-          - compute.application.app_backend in ['hybrid', 'postgres']
+          - application.app_backend in ['hybrid', 'postgres']
           - zone.startswith(region ~ '-')
           - network.subnet.region == region
           - compute.instances.values() | map(attribute='network_ip') | list | unique | length == compute.instances | length
@@ -48,6 +54,36 @@
           - compute.instances.postgres.startup.type == 'none'
           - compute.instances.ui.startup.type == 'none'
         fail_msg: Use supported database/backend modes, unique VM names/IPs, unique firewall names, a zone in the configured region and a private IAP bastion.
+      when: deployment_cloud == 'gcp'
+
+    - name: Check AWS service groups and private endpoint discovery
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - database.provider == 'container'
+          - application.app_backend in ['hybrid', 'postgres']
+          - groups.fetcher | default([]) | length == 1
+          - groups.history | default([]) | length == 1
+          - groups.ui | default([]) | length == 1
+          - database.provider == 'rds' or (groups.postgres | default([]) | length == 1)
+          - compute.instances.values() | map(attribute='network_ip') | select('defined') | list | length == compute.instances | length
+          - compute.instances.values() | map(attribute='network_ip') | list | unique | length == compute.instances | length
+        fail_msg: AWS deployment currently requires the container database topology, one running VM per application role and discovered private IPs.
+      when:
+        - deployment_cloud == 'aws'
+        - groups.fetcher is defined
+
+    - name: Check AWS deployment configuration
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - clouds.aws.account_id | default('') is match('^[0-9]{12}$')
+          - clouds.aws.ansible.ssm.bucket_name | default('') | length >= 3
+          - database.provider == 'container'
+          - clouds.aws.application_resources | bool
+          - application.app_backend in ['hybrid', 'postgres']
+        fail_msg: AWS deployment requires account_id, an SSM transfer bucket, and a supported database/backend.
+      when: deployment_cloud == 'aws'
 
     - name: Require firewall tags to match configured VM tags
       ansible.builtin.assert:
@@ -57,6 +93,7 @@
       loop: "{{ firewall.rules }}"
       loop_control:
         label: "{{ item.name }}"
+      when: deployment_cloud == 'gcp'
 
     - name: Require valid effective ports in firewall rules
       ansible.builtin.assert:
@@ -70,6 +107,7 @@
         label: "{{ item.0.name }}"
       vars:
         effective_ports: "{{ item.1.ports | default(item.1.port_keys | default([]) | map('extract', deployment_ports) | list) }}"
+      when: deployment_cloud == 'gcp'
 
     - name: Require essential firewall routes to use their configured service ports
       ansible.builtin.assert:
@@ -93,6 +131,7 @@
           allow-app-postgres: [postgres]
           allow-app-rabbitmq: [rabbitmq]
           allow-ui-redis: [redis]
+      when: deployment_cloud == 'gcp'
 
     - name: Require application port overrides to agree with shared configuration
       ansible.builtin.assert:

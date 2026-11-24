@@ -10,6 +10,6 @@
 - name: Require images pinned to this repository by digest
   ansible.builtin.assert:
     that:
-      - release_manifest_images[item] is match('^' ~ ((region ~ '-docker.pkg.dev/' ~ project_id ~ '/' ~ registry.repository_id ~ '/' ~ item) | regex_escape) ~ '@sha256:[0-9a-f]{64}$')
+      - release_manifest_images[item] is match('^' ~ ((build_registry ~ '/' ~ item) | regex_escape) ~ '@sha256:[0-9a-f]{64}$')
     fail_msg: Every application image must use its own Artifact Registry repository path and a sha256 digest.
   loop: [fetcher, history, ui]

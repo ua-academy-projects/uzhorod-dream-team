@@ -1,6 +1,6 @@
 ---
 build_source_dir: "{{ deployment_root }}"
-build_registry: "{{ region }}-docker.pkg.dev/{{ project_id }}/{{ registry.repository_id }}"
+build_registry: "{{ (region ~ '-docker.pkg.dev/' ~ project_id ~ '/' ~ registry.repository_id) if deployment_cloud == 'gcp' else (project_id ~ '.dkr.ecr.' ~ region ~ '.amazonaws.com/' ~ registry.repository_id) }}"
 build_services:
   - fetcher
   - history
@@ -8,4 +8,4 @@ build_services:
 build_release_file: >-
   {{ deployment_root }}/.deploy/releases/{{ lookup('pipe',
      'git -C ' ~ (deployment_root | quote) ~
-     " log -1 --format=%H -- DataFetcher ':(exclude)DataFetcher/**/*.md' ':(exclude)DataFetcher/*.md'") }}.json
+     " log -1 --format=%H -- DataFetcher ':(exclude)DataFetcher/**/*.md' ':(exclude)DataFetcher/*.md'") }}{{ '' if deployment_cloud == 'gcp' else '-' ~ deployment_cloud }}.json

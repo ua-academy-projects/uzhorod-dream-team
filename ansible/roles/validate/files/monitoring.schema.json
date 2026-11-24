@@ -496,6 +496,24 @@
             "enabled"
           ],
           "additionalProperties": false
+        },
+        "aws": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "email": { "type": "string" },
+            "cpu_threshold": { "type": "number", "minimum": 0, "maximum": 100 }
+          },
+          "required": ["enabled", "email", "cpu_threshold"],
+          "additionalProperties": false
+        },
+        "gcp": {
+          "type": "object",
+          "properties": {
+            "uptime_host": { "type": ["string", "null"] }
+          },
+          "required": ["uptime_host"],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -506,7 +524,9 @@
         "metrics",
         "utilization_alert",
         "uptime_alert",
-        "dashboard"
+        "dashboard",
+        "aws",
+        "gcp"
       ],
       "additionalProperties": false
     }

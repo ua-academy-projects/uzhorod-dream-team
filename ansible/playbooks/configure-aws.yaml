@@ -1,0 +1,13 @@
+---
+- name: Validate configuration and generate the AWS Systems Manager inventory
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ lookup('env', 'DATAMONITOR_CONFIG') | default(playbook_dir ~ '/../../config/config.json', true) }}"
+  vars:
+    inventory_cloud: aws
+    deployment_inventory: "{{ deployment_root }}/.deploy/inventory.aws.yaml"
+  roles:
+    - role: validate
+    - role: inventory

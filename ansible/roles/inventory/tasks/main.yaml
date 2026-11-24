@@ -5,8 +5,17 @@
     state: directory
     mode: '0755'
 
+- name: Require AWS Systems Manager inventory settings
+  ansible.builtin.assert:
+    that:
+      - clouds.aws.ansible is defined
+      - clouds.aws.ansible.ssm is defined
+      - clouds.aws.ansible.ssm.bucket_name | default('') | length > 0
+    fail_msg: Set clouds.aws.ansible.ssm.bucket_name to an existing private S3 bucket for SSM file transfer.
+  when: inventory_cloud | default('gcp') == 'aws'
+
 - name: Generate inventory settings from the validated configuration
   ansible.builtin.template:
-    src: inventory.gcp.yaml.j2
+    src: "inventory.{{ inventory_cloud | default('gcp') }}.yaml.j2"
     dest: "{{ deployment_inventory }}"
     mode: '0644'

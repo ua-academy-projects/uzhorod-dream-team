@@ -4,7 +4,7 @@
   become: true
   gather_facts: false
   vars_files:
-    - "{{ lookup('env', 'DATAMONITOR_CONFIG') | default(playbook_dir ~ '/../../config.json', true) }}"
+    - "{{ lookup('env', 'DATAMONITOR_CONFIG') | default(playbook_dir ~ '/../../config/config.json', true) }}"
     - "{{ playbook_dir }}/../../monitoring.json"
   pre_tasks:
     - name: Validate configuration
@@ -14,6 +14,7 @@
   roles:
     - role: datamonitor.platform.connection
     - role: datamonitor.platform.ops_agent
+      when: deployment_cloud == 'gcp'
       vars:
         ops_agent_enabled: "{{ monitoring.enabled and monitoring.agent.enabled }}"
         ops_agent_config: "{{ monitoring.agent.config }}"

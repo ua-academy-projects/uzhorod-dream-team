@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data Monitor infrastructure and deployment configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ansible_user", "ports", "deployment", "application", "defaults", "instances", "clouds"],
+  "properties": {
+    "ansible_user": { "type": "string", "pattern": "^[a-z_][a-z0-9_-]*$" },
+    "ansible_ssh_private_key_file": { "type": "string", "minLength": 1 },
+    "ports": { "$ref": "#/$defs/ports" },
+    "deployment": {
+      "type": "object", "additionalProperties": false, "required": ["app_dir"],
+      "properties": { "app_dir": { "type": "string", "pattern": "^/" } }
+    },
+    "application": {
+      "type": "object", "additionalProperties": false, "required": ["repo_url", "repo_branch", "app_backend"],
+      "properties": {
+        "repo_url": { "type": "string", "format": "uri" },
+        "repo_branch": { "type": "string", "minLength": 1 },
+        "app_backend": { "enum": ["hybrid", "postgres"] }
+      }
+    },
+    "defaults": {
+      "type": "object", "additionalProperties": false, "required": ["cloud"],
+      "properties": { "cloud": { "enum": ["gcp", "aws"] } }
+    },
+    "instances": { "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/instance" } },
+    "clouds": {
+      "type": "object", "minProperties": 1, "additionalProperties": false,
+      "properties": { "gcp": { "$ref": "#/$defs/gcp" }, "aws": { "$ref": "#/$defs/aws" } }
+    }
+  },
+  "$defs": {
+    "ports": {
+      "type": "object", "additionalProperties": false,
+      "required": ["ssh", "fetcher", "history", "postgres", "rabbitmq", "redis", "http", "https", "ui"],
+      "properties": {
+        "ssh": { "$ref": "#/$defs/port" }, "fetcher": { "$ref": "#/$defs/port" },
+        "history": { "$ref": "#/$defs/port" }, "postgres": { "$ref": "#/$defs/port" },
+        "rabbitmq": { "$ref": "#/$defs/port" }, "redis": { "$ref": "#/$defs/port" },
+        "http": { "$ref": "#/$defs/port" }, "https": { "$ref": "#/$defs/port" }, "ui": { "$ref": "#/$defs/port" }
+      }
+    },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "instance": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "cloud": { "enum": ["gcp", "aws"] }, "resource_key": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+        "name": { "type": "string", "minLength": 1 }, "image": { "type": "string", "minLength": 1 },
+        "machine_type": { "type": "string", "minLength": 1 }, "region": { "type": "string", "minLength": 1 },
+        "zone": { "type": "string", "minLength": 1 }, "subnet": { "type": "string", "minLength": 1 },
+        "network_ip": { "type": "string", "format": "ipv4" }, "tags": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+        "public_ip": { "type": "boolean" }, "static_public_ip": { "type": "boolean" },
+        "attach_service_account": { "type": "boolean" }, "startup": { "$ref": "#/$defs/startup" },
+        "boot_disk": { "$ref": "#/$defs/disk" }, "data_disks": { "type": "object", "additionalProperties": { "$ref": "#/$defs/dataDisk" } }
+      }
+    },
+    "startup": {
+      "type": "object", "additionalProperties": false, "required": ["type"],
+      "properties": { "type": { "enum": ["none", "bastion"] }, "ssh_port": { "$ref": "#/$defs/port" }, "ip_https": { "type": "boolean" } }
+    },
+    "disk": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "type": { "type": "string", "minLength": 1 }, "size_gb": { "type": "integer", "minimum": 1 } }
+    },
+    "dataDisk": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "type": { "type": "string", "minLength": 1 }, "size_gb": { "type": "integer", "minimum": 1 }, "device_name": { "type": "string", "minLength": 1 } }
+    },
+    "gcp": {
+      "type": "object", "additionalProperties": false,
+      "required": ["project_id", "region", "zone", "network", "firewall", "secret_manager", "compute", "cloud_sql", "database", "registry", "application_resources", "bootstrap"],
+      "properties": {
+        "project_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{4,28}[a-z0-9]$" },
+        "region": { "type": "string", "minLength": 1 }, "zone": { "type": "string", "minLength": 1 },
+        "network": { "$ref": "#/$defs/gcpNetwork" }, "firewall": { "$ref": "#/$defs/gcpFirewall" },
+        "secret_manager": { "$ref": "#/$defs/gcpSecrets" }, "compute": { "$ref": "#/$defs/gcpCompute" },
+        "cloud_sql": { "$ref": "#/$defs/cloudSql" }, "database": { "$ref": "#/$defs/database" }, "dns": { "$ref": "#/$defs/gcpDns" },
+        "registry": { "type": "object", "additionalProperties": false, "required": ["repository_id"], "properties": { "repository_id": { "type": "string", "minLength": 1 } } },
+        "application_resources": { "type": "boolean" }, "bootstrap": { "$ref": "#/$defs/bootstrap" }
+      }
+    },
+    "gcpNetwork": {
+      "type": "object", "additionalProperties": false, "required": ["name", "subnet", "nat"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "subnet": { "type": "object", "additionalProperties": false, "required": ["name", "cidr", "region"], "properties": { "name": { "type": "string" }, "cidr": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$" }, "region": { "type": "string" } } },
+        "nat": { "type": "object", "additionalProperties": false, "required": ["name", "enabled"], "properties": { "name": { "type": "string" }, "enabled": { "type": "boolean" } } }
+      }
+    },
+    "gcpFirewall": {
+      "type": "object", "additionalProperties": false, "required": ["rules"],
+      "properties": { "rules": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["name", "target_tags", "allowed"], "properties": {
+        "name": { "type": "string" }, "target_tags": { "type": "array", "items": { "type": "string" } },
+        "source_tags": { "type": "array", "items": { "type": "string" } }, "source_ranges": { "type": "array", "items": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$" } },
+        "destination_ranges": { "type": "array", "items": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$" } },
+        "allowed": { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false, "required": ["protocol"], "properties": { "protocol": { "enum": ["tcp", "udp", "icmp", "all"] }, "ports": { "type": "array", "items": { "type": "string" } }, "port_keys": { "type": "array", "items": { "type": "string" } } } } }
+      } } } }
+    },
+    "gcpSecrets": {
+      "type": "object", "additionalProperties": false, "required": ["secret_id", "account_id", "display_name", "roles", "services"],
+      "properties": { "secret_id": { "type": "string" }, "account_id": { "type": "string" }, "display_name": { "type": "string" }, "roles": { "type": "array", "items": { "type": "string" } },
+        "services": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["secret_id", "account_id", "display_name"], "properties": { "secret_id": { "type": "string" }, "account_id": { "type": "string" }, "display_name": { "type": "string" } } } }
+      }
+    },
+    "gcpCompute": {
+      "type": "object", "additionalProperties": false, "required": ["defaults"],
+      "properties": { "defaults": { "type": "object", "additionalProperties": false, "required": ["machine_type", "boot_disk", "public_ip", "attach_service_account", "image"], "properties": {
+        "machine_type": { "type": "string" }, "image": { "type": "string" }, "public_ip": { "type": "boolean" }, "attach_service_account": { "type": "boolean" }, "boot_disk": { "$ref": "#/$defs/disk" }
+      } } }
+    },
+    "cloudSql": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_name", "database_version", "region", "zone", "tier", "public_ip", "deletion_protection", "edition", "managed", "disk_size_gb", "disk_type", "disk_autoresize", "availability_type", "data_cache_enabled", "enable_dataplex_integration", "database_flags", "backup", "private_service_access"],
+      "properties": {
+        "instance_name": { "type": "string" }, "database_version": { "type": "string" }, "region": { "type": "string" }, "zone": { "type": "string" }, "tier": { "type": "string" },
+        "public_ip": { "const": false }, "deletion_protection": { "type": "boolean" }, "edition": { "type": "string" }, "managed": { "type": "boolean" },
+        "disk_size_gb": { "type": "integer", "minimum": 10 }, "disk_type": { "type": "string" }, "disk_autoresize": { "type": "boolean" }, "availability_type": { "type": "string" },
+        "data_cache_enabled": { "type": "boolean" }, "enable_dataplex_integration": { "type": "boolean" }, "database_flags": { "type": "object", "additionalProperties": { "type": "string" } },
+        "backup": { "type": "object", "additionalProperties": false, "required": ["enabled", "point_in_time_recovery_enabled", "start_time", "transaction_log_retention_days", "retained_backups"], "properties": {
+          "enabled": { "type": "boolean" }, "point_in_time_recovery_enabled": { "type": "boolean" }, "start_time": { "type": "string" }, "transaction_log_retention_days": { "type": "integer", "minimum": 0 }, "retained_backups": { "type": "integer", "minimum": 0 }
+        } },
+        "private_service_access": { "type": "object", "additionalProperties": false, "required": ["ranges", "peering_ranges"], "properties": {
+          "ranges": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["address", "prefix_length"], "properties": { "address": { "type": "string", "format": "ipv4" }, "prefix_length": { "type": "integer", "minimum": 1, "maximum": 32 } } } },
+          "peering_ranges": { "type": "array", "items": { "type": "string" } }
+        } }
+      }
+    },
+    "database": { "type": "object", "additionalProperties": false, "required": ["provider", "name"], "properties": { "provider": { "enum": ["cloud_sql", "container", "rds"] }, "name": { "type": "string" }, "instance_class": { "type": "string" }, "allocated_storage": { "type": "integer", "minimum": 20 } } },
+    "bootstrap": { "type": "object", "additionalProperties": false, "required": ["project_name", "service_account_id", "service_account_name", "bucket_name", "state_prefix"], "properties": { "project_name": { "type": "string" }, "service_account_id": { "type": "string" }, "service_account_name": { "type": "string" }, "bucket_name": { "type": "string" }, "state_prefix": { "type": "string" } } },
+    "aws": {
+      "type": "object", "additionalProperties": false,
+      "required": ["region", "name", "tags", "network", "web_cidrs", "compute", "database", "application_resources", "services"],
+      "properties": {
+        "account_id": { "type": "string", "pattern": "^[0-9]{12}$" },
+        "region": { "type": "string" }, "name": { "type": "string" }, "tags": { "type": "object", "additionalProperties": { "type": "string" } },
+        "network": { "type": "object", "additionalProperties": false, "required": ["name", "cidr", "public_subnets", "private_subnets", "nat_subnet"], "properties": {
+          "name": { "type": "string" }, "cidr": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$" }, "nat_subnet": { "type": "string" },
+          "public_subnets": { "$ref": "#/$defs/awsSubnets" }, "private_subnets": { "$ref": "#/$defs/awsSubnets" }
+        } },
+        "web_cidrs": { "type": "array", "items": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$" } },
+        "compute": { "type": "object", "additionalProperties": false, "required": ["defaults"], "properties": { "defaults": { "type": "object", "additionalProperties": false, "required": ["image", "machine_type", "subnet", "public_ip", "boot_disk"], "properties": { "image": { "type": "string" }, "machine_type": { "type": "string" }, "subnet": { "type": "string" }, "public_ip": { "type": "boolean" }, "boot_disk": { "$ref": "#/$defs/disk" } } } } },
+        "database": { "$ref": "#/$defs/database" }, "dns": { "$ref": "#/$defs/awsDns" }, "ansible": { "$ref": "#/$defs/awsAnsible" }, "application_resources": { "type": "boolean" }, "services": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+      }
+    },
+    "awsAnsible": { "type": "object", "additionalProperties": false, "properties": { "ssh_user": { "type": "string", "pattern": "^[a-z_][a-z0-9_-]*$" }, "ssm": { "type": "object", "additionalProperties": false, "required": ["bucket_name"], "properties": { "bucket_name": { "type": "string", "minLength": 3, "maxLength": 63 } } } } },
+    "dnsRecords": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["name", "role", "source", "ttl"], "properties": { "name": { "type": "string", "pattern": "\\.$" }, "role": { "type": "string" }, "source": { "enum": ["private_ip", "public_ip"] }, "ttl": { "type": "integer", "minimum": 1 } } } },
+    "gcpDns": { "type": "object", "additionalProperties": false, "required": ["managed_zone", "records"], "properties": { "managed_zone": { "type": "string", "minLength": 1 }, "records": { "$ref": "#/$defs/dnsRecords" } } },
+    "awsDns": { "type": "object", "additionalProperties": false, "required": ["hosted_zone_id", "records"], "properties": { "hosted_zone_id": { "type": "string", "minLength": 1 }, "records": { "$ref": "#/$defs/dnsRecords" } } },
+    "awsSubnets": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["cidr", "zone"], "properties": { "cidr": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$" }, "zone": { "type": "string" } } } }
+  }
+}

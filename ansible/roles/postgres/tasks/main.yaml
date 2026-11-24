@@ -3,15 +3,15 @@
   ansible.builtin.set_fact:
     postgres_services: >-
       {{ (['postgres'] if database.provider == 'container' else []) +
-         (['rabbitmq', 'redis'] if compute.application.app_backend == 'hybrid' else []) }}
+         (['rabbitmq', 'redis'] if application.app_backend == 'hybrid' else []) }}
 
 - name: Get application code
   ansible.builtin.include_role:
     name: datamonitor.platform.app_source
   vars:
     app_source_dir: "{{ postgres_app_dir }}"
-    app_source_repo: "{{ compute.application.repo_url }}"
-    app_source_ref: "{{ app_release_commit | default(compute.application.repo_branch) }}"
+    app_source_repo: "{{ application.repo_url }}"
+    app_source_ref: "{{ app_release_commit | default(application.repo_branch) }}"
 
 - name: Read the shared Compose service definitions
   ansible.builtin.slurp:

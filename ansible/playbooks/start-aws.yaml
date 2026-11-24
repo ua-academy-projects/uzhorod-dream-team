@@ -1,0 +1,57 @@
+---
+- name: Start only the configured AWS service instances
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ lookup('env', 'DATAMONITOR_CONFIG') | default(playbook_dir ~ '/../../config/config.json', true) }}"
+  pre_tasks:
+    - name: Validate the AWS deployment configuration before starting instances
+      ansible.builtin.import_role:
+        name: validate
+      vars:
+        deployment_cloud: aws
+      tags: [always]
+  tasks:
+    - name: Require AWS deployment identity and SSM transfer bucket
+      ansible.builtin.assert:
+        that:
+          - clouds.aws.account_id | default('') is match('^[0-9]{12}$')
+          - clouds.aws.ansible.ssm.bucket_name | default('') | length >= 3
+          - clouds.aws.region | length > 0
+          - clouds.aws.application_resources | bool
+        fail_msg: Configure AWS account_id, region and ansible.ssm.bucket_name before AWS deployment.
+
+    - name: Build the configured AWS instance name list
+      ansible.builtin.set_fact:
+        aws_expected_instances: "{{ (aws_expected_instances | default([])) + [aws_instance_name] }}"
+      vars:
+        aws_resource_key: "{{ item.value.resource_key | default(item.key) }}"
+        aws_instance_name: "{{ item.value.name | default(clouds.aws.name ~ '-' ~ aws_resource_key) }}"
+      loop: "{{ instances | dict2items }}"
+      when: (item.value.cloud | default(defaults.cloud)) == 'aws'
+
+    - name: Find configured AWS service instances
+      amazon.aws.ec2_instance_info:
+        region: "{{ clouds.aws.region }}"
+        filters:
+          tag:Name: "{{ aws_expected_instances | default([]) }}"
+          instance-state-name: [running, stopped]
+      register: aws_instance_info
+
+    - name: Require each configured service VM to exist
+      ansible.builtin.assert:
+        that:
+          - aws_instance_info.instances | length == aws_expected_instances | default([]) | length
+        fail_msg: start-aws found a missing or duplicate instance for a configured AWS VM name.
+
+    - name: Start stopped configured instances and wait until running
+      amazon.aws.ec2_instance:
+        region: "{{ clouds.aws.region }}"
+        instance_ids: ["{{ item.instance_id }}"]
+        state: running
+        wait: true
+        wait_timeout: 600
+      loop: "{{ aws_instance_info.instances }}"
+      loop_control:
+        label: "{{ item.tags.Name | default(item.instance_id) }}"

@@ -1,0 +1,33 @@
+# Generated from config/config.json; edit the configuration, not this file.
+plugin: amazon.aws.aws_ec2
+regions:
+  - {{ clouds.aws.region | to_json }}
+filters:
+  instance-state-name: running
+{% set aws_vm_names = [] %}
+{% for key, vm in instances.items() %}
+{% if (vm.cloud | default(defaults.cloud, true)) == 'aws' %}
+{% set resource_key = vm.resource_key | default(key, true) %}
+{% set name = vm.name | default(clouds.aws.name ~ '-' ~ resource_key, true) %}
+{% set _ = aws_vm_names.append(name) %}
+{% endif %}
+{% endfor %}
+  tag:Name: {{ aws_vm_names | to_json }}
+hostnames:
+  - instance-id
+compose:
+  ansible_host: instance_id
+  ansible_connection: "'amazon.aws.aws_ssm'"
+  ansible_user: {{ ("'" ~ (clouds.aws.ansible.ssh_user | default('ubuntu')) ~ "'") | to_json }}
+  ansible_aws_ssm_region: {{ ("'" ~ clouds.aws.region ~ "'") | to_json }}
+  ansible_aws_ssm_bucket_name: {{ ("'" ~ clouds.aws.ansible.ssm.bucket_name ~ "'") | to_json }}
+groups:
+{% for role in ['bastion', 'fetcher', 'history', 'postgres', 'ui'] %}
+  {{ role }}: {{ ("tags.Service == '" ~ role ~ "'") | to_json }}
+{% endfor %}
+  internal: {{ "tags.Service in ['fetcher', 'history', 'postgres', 'ui']" | to_json }}
+keyed_groups:
+  - key: tags.Service
+    prefix: service
+    separator: _
+cache: false

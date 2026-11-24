@@ -14,7 +14,7 @@
     name: datamonitor.platform.app_source
   vars:
     app_source_dir: "{{ http_service_app_dir }}"
-    app_source_repo: "{{ compute.application.repo_url }}"
+    app_source_repo: "{{ application.repo_url }}"
     app_source_ref: "{{ app_release_commit }}"
 
 - name: Prepare the service environment
@@ -24,7 +24,7 @@
     secret_access_project: "{{ project_id }}"
     secret_access_secret_id: "{{ secret_manager.services[http_service_name].secret_id }}"
     secret_access_dest: "{{ http_service_compose_dir }}/{{ http_service_name }}/.env"
-    secret_access_url_endpoints: "{{ [{'variable': 'RABBITMQ_URL', 'schemes': ['amqp', 'amqps'], 'host': compute.instances.postgres.network_ip, 'port': ports.rabbitmq}] if compute.application.app_backend == 'hybrid' else [] }}"
+    secret_access_url_endpoints: "{{ [{'variable': 'RABBITMQ_URL', 'schemes': ['amqp', 'amqps'], 'host': compute.instances.postgres.network_ip, 'port': ports.rabbitmq}] if application.app_backend == 'hybrid' else [] }}"
 
   when: not ansible_check_mode
 

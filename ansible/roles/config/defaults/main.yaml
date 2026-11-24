@@ -1,9 +1,123 @@
 ---
 deployment_root: "{{ (lookup('env', 'DATAMONITOR_ROOT') | default(playbook_dir ~ '/../..', true)) | realpath }}"
 deployment_inventory: "{{ deployment_root }}/.deploy/inventory.gcp.yaml"
+deployment_aws_inventory: "{{ deployment_root }}/.deploy/inventory.aws.yaml"
+deployment_cloud: "{{ lookup('env', 'DATAMONITOR_CLOUD') | default('gcp', true) }}"
+
+# Normalized cloud aliases preserve the service-role interface while allowing
+# the GCP and AWS deployment flows to run independently.
+project_id: "{{ clouds.gcp.project_id if deployment_cloud == 'gcp' else clouds.aws.account_id }}"
+region: "{{ clouds.gcp.region if deployment_cloud == 'gcp' else clouds.aws.region }}"
+zone: "{{ clouds.gcp.zone if deployment_cloud == 'gcp' else clouds.aws.region }}"
+bootstrap: "{{ clouds.gcp.bootstrap if deployment_cloud == 'gcp' else {} }}"
+network: "{{ clouds.gcp.network if deployment_cloud == 'gcp' else clouds.aws.network }}"
+firewall: "{{ clouds.gcp.firewall if deployment_cloud == 'gcp' else {} }}"
+cloud_sql: "{{ clouds.gcp.cloud_sql | default({}) if deployment_cloud == 'gcp' else {} }}"
+database: "{{ clouds.gcp.database if deployment_cloud == 'gcp' else clouds.aws.database }}"
+registry: "{{ clouds.gcp.registry if deployment_cloud == 'gcp' else {'repository_id': clouds.aws.name} }}"
+build_registry: "{{ (region ~ '-docker.pkg.dev/' ~ project_id ~ '/' ~ registry.repository_id) if deployment_cloud == 'gcp' else (project_id ~ '.dkr.ecr.' ~ region ~ '.amazonaws.com/' ~ registry.repository_id) }}"
+
+datamonitor_aws_secret_services: >-
+  {%- set result = namespace(values={}) -%}
+  {%- for key, vm in instances.items() -%}
+  {%- if (vm.cloud | default(defaults.cloud, true)) == 'aws' -%}
+  {%- set resource_key = vm.resource_key | default(key, true) -%}
+  {%- set _ = result.values.update({resource_key: {'secret_id': clouds.aws.name ~ '/' ~ resource_key ~ '/env'}}) -%}
+  {%- endif -%}
+  {%- endfor -%}
+  {{ result.values }}
+secret_manager: "{{ clouds.gcp.secret_manager if deployment_cloud == 'gcp' else {'services': datamonitor_aws_secret_services} }}"
+
+datamonitor_gcp_compute_defaults: >-
+  {{ (clouds.gcp.compute.defaults | dict2items | rejectattr('key', 'equalto', 'image') | items2dict) | combine({
+       'boot_disk': clouds.gcp.compute.defaults.boot_disk | combine({
+         'image': clouds.gcp.compute.defaults.image
+       })
+     }) }}
+
+datamonitor_gcp_instances: >-
+  {%- set result = namespace(values={}) -%}
+  {%- for key, vm in instances.items() -%}
+  {%- if (vm.cloud | default(defaults.cloud, true)) == 'gcp' -%}
+  {%- set resource_key = vm.resource_key | default(key, true) -%}
+  {%- set normalized = {
+       'name': vm.name | default(key ~ '-instance'),
+       'machine_type': vm.machine_type | default(clouds.gcp.compute.defaults.machine_type),
+       'region': vm.region | default(clouds.gcp.region),
+       'zone': vm.zone | default(clouds.gcp.zone),
+       'network_ip': vm.network_ip | default(none),
+       'tags': vm.tags | default([resource_key ~ '-service', 'internal-service']),
+       'public_ip': vm.public_ip | default(false),
+       'static_public_ip': vm.static_public_ip | default(false),
+       'attach_service_account': vm.attach_service_account | default(
+         clouds.gcp.compute.defaults.attach_service_account | default(true)
+         and resource_key in clouds.gcp.secret_manager.services
+         and clouds.gcp.application_resources | default(false)
+       ),
+       'boot_disk': datamonitor_gcp_compute_defaults.boot_disk | combine(
+         vm.boot_disk | default({}) | combine({
+           'image': vm.image | default(clouds.gcp.compute.defaults.image)
+         })
+       ),
+       'data_disks': vm.data_disks | default({}),
+       'startup': vm.startup | default({'type': 'none'})
+     } -%}
+  {%- set _ = result.values.update({resource_key: normalized}) -%}
+  {%- endif -%}
+  {%- endfor -%}
+  {{ result.values }}
+
+datamonitor_aws_instances: >-
+  {%- set result = namespace(values={}) -%}
+  {%- for key, vm in instances.items() -%}
+  {%- if (vm.cloud | default(defaults.cloud, true)) == 'aws' -%}
+  {%- set resource_key = vm.resource_key | default(key, true) -%}
+  {%- set subnet = vm.subnet | default(clouds.aws.compute.defaults.subnet) -%}
+  {%- set aws_host = (groups[resource_key][0] if groups[resource_key] | default([]) | length > 0 else '') -%}
+  {%- set normalized = {
+       'name': vm.name | default(clouds.aws.name ~ '-' ~ resource_key),
+       'machine_type': vm.machine_type | default(clouds.aws.compute.defaults.machine_type),
+       'region': vm.region | default(clouds.aws.region),
+       'zone': vm.zone | default(clouds.aws.network.public_subnets.get(subnet, clouds.aws.network.private_subnets.get(subnet, {})).zone | default(clouds.aws.region)),
+       'network_ip': (hostvars[aws_host].private_ip_address | default(none) if aws_host | length > 0 else vm.network_ip | default(none)),
+       'public_ip': vm.public_ip | default(false),
+       'public_address': (hostvars[aws_host].public_ip_address | default('') if aws_host | length > 0 else ''),
+       'boot_disk': clouds.aws.compute.defaults.boot_disk | combine(vm.boot_disk | default({})),
+       'data_disks': vm.data_disks | default({}),
+       'startup': vm.startup | default({'type': 'none'})
+     } -%}
+  {%- set _ = result.values.update({resource_key: normalized}) -%}
+  {%- endif -%}
+  {%- endfor -%}
+  {{ result.values }}
+
+compute:
+  filter_unused_postgres: false
+  defaults: "{{ datamonitor_gcp_compute_defaults if deployment_cloud == 'gcp' else clouds.aws.compute.defaults }}"
+  instances: "{{ datamonitor_gcp_instances if deployment_cloud == 'gcp' else datamonitor_aws_instances }}"
+
+datamonitor_gcp_config:
+  project_id: "{{ clouds.gcp.project_id }}"
+  region: "{{ clouds.gcp.region }}"
+  zone: "{{ clouds.gcp.zone }}"
+  bootstrap: "{{ clouds.gcp.bootstrap }}"
+  network: "{{ clouds.gcp.network }}"
+  firewall: "{{ clouds.gcp.firewall }}"
+  secret_manager: "{{ clouds.gcp.secret_manager }}"
+  compute: "{{ datamonitor_gcp_compute_view }}"
+  cloud_sql: "{{ clouds.gcp.cloud_sql }}"
+  database: "{{ clouds.gcp.database }}"
+  registry: "{{ clouds.gcp.registry }}"
+  ansible_ssh_private_key_file: "{{ ansible_ssh_private_key_file }}"
+
+datamonitor_gcp_compute_view:
+  filter_unused_postgres: false
+  defaults: "{{ datamonitor_gcp_compute_defaults }}"
+  instances: "{{ datamonitor_gcp_instances }}"
+
 deployment_instances: >-
   {{ compute.instances | dict2items | rejectattr('key', 'equalto', 'postgres') | items2dict
-     if database.provider == 'cloud_sql' and compute.application.app_backend == 'postgres'
+     if database.provider == 'cloud_sql' and application.app_backend == 'postgres'
      else compute.instances }}
 deployment_app_dir: "{{ deployment.app_dir }}"
 deployment_compose_dir: "{{ deployment_app_dir }}/DataFetcher"

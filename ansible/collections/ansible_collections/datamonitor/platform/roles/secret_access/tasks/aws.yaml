@@ -1,0 +1,68 @@
+---
+- name: Validate the requested AWS service secret
+  ansible.builtin.assert:
+    that:
+      - secret_access_secret_id | default('') | length > 0
+      - secret_access_dest is defined
+    fail_msg: Specify an AWS Secrets Manager secret ID and destination.
+
+- name: Install the AWS CLI for instance-profile secret access
+  ansible.builtin.apt:
+    name: awscli
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Read the service environment using the VM instance profile
+  ansible.builtin.command:
+    argv:
+      - aws
+      - secretsmanager
+      - get-secret-value
+      - --region
+      - "{{ region }}"
+      - --secret-id
+      - "{{ secret_access_secret_id }}"
+      - --query
+      - SecretString
+      - --output
+      - text
+  register: secret_access_payload
+  changed_when: false
+  no_log: true
+
+- name: Require a nonempty environment payload
+  ansible.builtin.assert:
+    that:
+      - secret_access_payload.stdout | trim | length > 0
+    fail_msg: The AWS service environment secret must not be empty.
+  no_log: true
+
+- name: Prepare the private environment content
+  ansible.builtin.set_fact:
+    secret_access_environment: "{{ secret_access_payload.stdout }}"
+  no_log: true
+
+- name: Apply explicit URL endpoint overrides before writing the environment
+  ansible.builtin.include_tasks: endpoint.yaml
+  loop: "{{ secret_access_url_endpoints | default([]) }}"
+  loop_control:
+    loop_var: secret_access_endpoint
+    label: "{{ secret_access_endpoint.variable }}"
+  no_log: true
+
+- name: Write the service environment with private permissions
+  ansible.builtin.copy:
+    content: "{{ secret_access_environment }}"
+    dest: "{{ secret_access_dest }}"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  diff: false
+
+- name: Clear the temporary secret payload
+  ansible.builtin.set_fact:
+    secret_access_payload: {}
+    secret_access_environment: ''
+  no_log: true

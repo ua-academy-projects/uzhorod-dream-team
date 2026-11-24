@@ -4,7 +4,7 @@
   connection: local
   gather_facts: false
   vars_files:
-    - "{{ lookup('env', 'DATAMONITOR_CONFIG') | default(playbook_dir ~ '/../../config.json', true) }}"
+    - "{{ lookup('env', 'DATAMONITOR_CONFIG') | default(playbook_dir ~ '/../../config/config.json', true) }}"
   roles:
     - role: validate
     - role: inventory

@@ -393,37 +393,11 @@
             "ui"
           ],
           "additionalProperties": false
-        },
-        "application": {
-          "type": "object",
-          "properties": {
-            "repo_url": {
-              "type": "string",
-              "minLength": 1
-            },
-            "repo_branch": {
-              "type": "string",
-              "minLength": 1
-            },
-            "app_backend": {
-              "enum": [
-                "hybrid",
-                "postgres"
-              ]
-            }
-          },
-          "required": [
-            "repo_url",
-            "repo_branch",
-            "app_backend"
-          ],
-          "additionalProperties": true
         }
       },
       "required": [
         "defaults",
-        "instances",
-        "application"
+        "instances"
       ],
       "additionalProperties": true
     },
@@ -716,6 +690,31 @@
         "app_dir"
       ],
       "additionalProperties": false
+    },
+    "application": {
+      "type": "object",
+      "properties": {
+        "repo_url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repo_branch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "app_backend": {
+          "enum": [
+            "hybrid",
+            "postgres"
+          ]
+        }
+      },
+      "required": [
+        "repo_url",
+        "repo_branch",
+        "app_backend"
+      ],
+      "additionalProperties": true
     }
   },
   "required": [
@@ -732,7 +731,8 @@
     "registry",
     "ansible_ssh_private_key_file",
     "ports",
-    "deployment"
+    "deployment",
+    "application"
   ],
   "additionalProperties": false,
   "$defs": {
