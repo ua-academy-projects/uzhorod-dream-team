@@ -29,6 +29,23 @@ flowchart LR
 
 In `hybrid` mode, RabbitMQ carries requests between History and Fetcher, while Redis caches UI preferences. PostgreSQL stores history and preferences. In `postgres` mode, PGMQ in PostgreSQL provides the queue and HSTORE stores preferences; the applications do not connect to RabbitMQ or Redis.
 
+## AWS and GCP infrastructure
+
+The combined [Terraform root](terraform/README.md) reads the infrastructure
+sections of [`config/config.json`](config/config.json). `defaults.cloud` sets
+the default placement; each entry in `instances` can override `cloud`, image,
+machine type, zone and disks. One plan supports VM resources in both clouds.
+Modules are organized by function: network, firewall, compute, access, secrets,
+registry, database and monitoring.
+
+Run `make tf-init-local` and `make tf-validate` for local checks. Both existing
+deployments are represented in the config, and their states have been merged into
+the combined GCS backend. Review the [migration record](terraform/MIGRATION.md)
+and run a fresh authenticated plan before applying infrastructure changes.
+`terraform/` is the only maintained root. Previous working directories and the
+AWS source state remain privately under ignored `.deploy/legacy-terraform/` as
+rollback evidence; they are not runnable infrastructure entry points.
+
 ## Deploy to GCP
 
 From the repository root, after the one-time Registry/IAP setup and local
@@ -44,19 +61,92 @@ Commit and push changes in `DataFetcher/` before deploying. Releases are saved i
 `.deploy/releases/` by the most recent application commit; repeated deployments
 reuse that manifest and its immutable image digests. Terraform is never applied
 by these commands. Bootstrap instructions are in
-[gcp-terra/bootstrap/README.md](gcp-terra/bootstrap/README.md). For Ansible,
+[terraform/bootstrap/README.md](terraform/bootstrap/README.md). For Ansible,
 authenticate with `gcloud auth login` and `gcloud auth application-default login`,
 then run `make setup`. SSH access also requires the configured key and trusted host keys.
 
 ### GCP configuration and shared deployment roles
 
-`config.json` is the source for service addresses, host ports (`ports`) and the
-application checkout directory (`deployment.app_dir`). Bastion's SSH port stays
+`config/config.json` combines shared application/controller settings with
+infrastructure: `ports`, `deployment`, `application`, SSH settings, `defaults`,
+`instances` and `clouds`. The full file is checked against
+[`config/config.schema.json`](config/config.schema.json) before a Terraform
+plan; run `make config-validate` to check it directly. Ansible derives its GCP variables from `clouds.gcp`
+and the top-level VM placements. Bootstrap-only project settings are in
+`clouds.gcp.bootstrap`. `monitoring.json` remains separate because Terraform
+and Ansible consume its monitoring settings independently. AWS EC2 discovery
+through Systems Manager is available with `make configure-aws`. Install the AWS
+CLI and Session Manager Plugin on the controller; `make setup` installs the
+`amazon.aws` collection and boto3. Bastion's SSH port stays
 in `compute.instances.bastion.startup.ssh_port`; firewall `port_keys` refers to it
 as `bastion_ssh`. Other named firewall ports refer directly to `ports` keys.
 Literal `ports` remain available for additional firewall rules. Set ports in the
 shared configuration rather than overriding individual Ansible role variables.
 Changing an SSH port also requires an explicit SSH configuration migration.
+
+| Конфіг | Хто його читає | Для чого він потрібен |
+|---|---|---|
+| `config/config.json` | Terraform, Ansible, bootstrap | Application settings, VM placements, cloud resources та GCP bootstrap. |
+| `config/config.schema.json` | `make config-validate`, `make tf-plan` | Перевірка повного JSON-конфігу перед Terraform plan. |
+| `monitoring.json` | Terraform та Ansible | Спільні налаштування моніторингу. |
+| JSON Schema у `ansible/roles/validate/files/` | Ansible | Перевірка application/GCP deployment view і monitoring до роботи з VM. |
+| `ansible.cfg` | Ansible CLI через Makefile | Шляхи ролей/collections, inventory, Python discovery, SSH timeout та pipelining. |
+| `terraform/bootstrap/bootstrap.env`, операторські tfvars | Локальні bootstrap/Terraform команди | Дані акаунта, авторизації та дозволених операторів; не комітити. |
+
+Schema-файли залишаються окремими: вони описують правила перевірки, а не
+параметри середовища.
+
+### Terraform → Ansible handoff
+
+Terraform and Ansible share deployment intent, but use separate inputs and
+have separate change boundaries:
+
+1. `config/config.json` is the source for Terraform, Ansible and bootstrap;
+   `monitoring.json` supplies monitoring settings.
+   `make tf-plan` validates the full JSON against its schema before generating a
+   plan. Review it; applying infrastructure is a separate,
+   deliberate operation. `make deploy` never applies Terraform.
+2. Ansible validates the shared settings and GCP deployment view derived from
+   `clouds.gcp` and `instances`, plus `monitoring.json`, against tracked schemas.
+   `make configure` renders the dynamic inventory to the ignored
+   `.deploy/inventory.gcp.yaml`; edit the source configuration, not that file.
+3. `make deploy` validates or builds the application release first. Its start
+   step checks that every configured GCP VM exists and has a stable power
+   state, then starts only stopped VMs. The generated inventory selects the
+   configured VMs that are running.
+4. GCP Ansible connects through IAP and the bastion, waits for SSH, then runs
+   the service playbooks. App images come from the release manifest by immutable
+   digest; Ansible retrieves each VM's own secrets during deployment. AWS uses
+   the EC2 inventory plugin and SSM connection.
+
+Terraform manages AWS and GCP resources. `make deploy` deploys GCP and
+`make deploy-aws` deploys the AWS application path. AWS rollout supports the
+container database topology, ECR, Secrets Manager and the configured private VM
+roles with the container database. AWS RDS application routing and domain TLS
+are not wired into the AWS playbooks. Review and apply infrastructure changes
+separately before deploying with Ansible.
+
+For AWS, set a 12-digit `clouds.aws.account_id` and an existing private
+`clouds.aws.ansible.ssm.bucket_name`. The controller's AWS identity needs ECR
+upload permissions. Each VM needs an AMI with SSM Agent; Terraform attaches its
+SSM/ECR/Secrets Manager instance profile. Store each service's environment as a
+SecretString at `<clouds.aws.name>/<service>/env` in AWS Secrets Manager. Secret
+values stay out of the JSON configuration. Example settings (replace the
+placeholder bucket):
+
+```json
+{
+  "account_id": "123456789012",
+  "ansible": {
+    "ssh_user": "ubuntu",
+    "ssm": { "bucket_name": "TODO-private-ssm-transfer-bucket" }
+  }
+}
+```
+
+Add these fields inside `clouds.aws`. `make deploy-aws` builds a separate AWS
+release manifest, starts configured AWS instances, generates dynamic inventory,
+and runs the service playbooks. It does not run Terraform.
 
 The service environment in Secret Manager retains credentials and application
 settings. On GCP, Ansible replaces only the RabbitMQ/Redis URL host and port with
@@ -72,31 +162,31 @@ HTTPS lifecycle and PostgreSQL retains separate render/stop/start steps.
 Release validation/build completes before `start.yaml` powers existing VMs;
 explicit rollback manifests may reference an older application commit.
 
-Terraform resource selection stays inside its modules. Monitoring's services,
-IAM, uptime, alerts and dashboard are separated into files within the same module,
-without changing resource addresses. Backup settings and dependency version
-ranges are unchanged by this refactor.
+Terraform places the explicitly configured VMs in their selected clouds.
+Monitoring's services, IAM, uptime, alerts and dashboard remain separated into
+files within its module. State addresses change under the functional wrappers;
+the migration guide maps the old module trees to their new addresses. Backup
+settings and dependency version ranges are unchanged by this refactor.
 
 Terraform requires CLI 1.9 or newer (below 2.0); the Google provider remains pinned
 to 6.8.0 for compatibility with the adopted Cloud SQL instance. Root files separate
 version/backend requirements (`versions.tf`), provider configuration (`providers.tf`),
-JSON loading (`locals.tf`) and module wiring (`main.tf`). To select another pair
-of configurations, pass `-var='config_file=/absolute/path/config.json'` and
-`-var='monitoring_file=/absolute/path/monitoring.json'`. Relative paths are resolved
-from `gcp-terra`, and defaults still use the repository's JSON files. These flags
-affect Terraform only; Ansible must use the corresponding configuration separately.
+YAML/JSON loading (`locals.tf`) and module wiring (`main.tf`). To select other
+configuration files, pass `-var='config_file=/absolute/path/config.json'` and
+`-var='monitoring_file=/absolute/path/monitoring.json'`. Relative paths are
+resolved from `terraform/`. Ansible and bootstrap use the same repository
+config for application and infrastructure settings.
 
 Modules validate VM names/IPs, subnet/region placement, disk sizes, firewall rules
 and Cloud SQL peering/backup consistency before resource changes. VM resources,
 Secret Manager secrets and the image repository have `prevent_destroy`, alongside
-the existing SQL/PSA protection. A VM replacement or removing the postgres VM by
-switching backend mode therefore requires reviewing and deliberately changing
-the guard after preserving its data. This is a Terraform planning guard, not a
-backup or protection against deletion through the GCP console; removing the
-resource block also removes its guard. Resource addresses remain unchanged.
+the existing SQL/PSA protection. VM replacement or removal therefore requires
+reviewing and deliberately changing the guard after preserving its data.
+Switching application backend mode does not remove explicitly listed VMs.
+This is a Terraform planning guard, not a backup or protection against deletion
+through the cloud console; removing the resource block also removes its guard.
 
-Local checks: `terraform -chdir=gcp-terra fmt -check -recursive` and
-`terraform -chdir=gcp-terra validate`. Review an authenticated plan before apply;
+Local checks: `make tf-init-local` followed by `make tf-validate`. Review an authenticated plan before apply;
 local validation alone does not prove that the live infrastructure has no drift.
 
 Review Cloud SQL plans while the existing instance is started (`ALWAYS`, with
@@ -215,8 +305,10 @@ More: [backend modes](docs/BROKER_MODE.md), [Vagrant and mode switching](docs/VA
 
 ### Налаштування GCP monitoring
 
-Кореневий `monitoring.json` — спільний конфіг Terraform та Ansible для всього
-моніторингу. У `config.json` залишилися параметри самої інфраструктури.
+Кореневий `monitoring.json` — спільний конфіг Terraform та Ansible для
+моніторингу. `config/config.json` містить параметри застосунку, Terraform
+інфраструктуру та GCP deployment view для Ansible. AWS application rollout
+використовує окремі dynamic inventory, SSM, ECR і Secrets Manager шляхи.
 
 | Секція в `monitoring` | Що налаштовує |
 | --- | --- |
@@ -228,6 +320,8 @@ More: [backend modes](docs/BROKER_MODE.md), [Vagrant and mode switching](docs/VA
 | `uptime_alert` | Увімкнення й назву алерта доступності, кількість невдалих перевірок, тривалість, агрегацію й інструкцію |
 | `dashboard` | Увімкнення, назву, колонки, тип графіків, період агрегації, порядок widgets, підписи й HTTPS показники |
 | `agent` | Увімкнення Ops Agent, дозвіл запису логів та його повний конфіг метрик/логів |
+| `aws` | Налаштування AWS monitoring: увімкнення, email та поріг CPU |
+| `gcp` | GCP-specific uptime host, якщо треба перевизначити адресу UI |
 
 Наприклад, `metrics.vm_cpu.threshold: 0.7` задає поріг CPU 70%; при зміні порогу
 оновіть також `alert_name`, якщо в назві вказаний відсоток. `scale` перетворює поріг
@@ -248,7 +342,7 @@ Scorecard має один результуючий ряд; `upper_bound` зад�
 зайнятості різних VM в одну кругову діаграму.
 `widgets[].legend_template` задає підпис серії; для VM використовується
 `${vm_name}`, щоб показувати лише назву VM без числового ID. Terraform формує окремий
-набір даних для кожної VM з її назвою з config.json та точним фільтром instance_id. Scopes `vm`, `agent`, `sql`
+набір даних для кожної GCP VM з її назвою з `instances` у спільному конфізі та точним фільтром instance_id. Scopes `vm`, `agent`, `sql`
 автоматично обмежують фільтр VM проєкту, application VM або керованим Cloud SQL;
 SQL метрики автоматично пропускаються без managed SQL. `filter` містить решту
 Monitoring filter, зокрема тип метрики й фільтри labels.
@@ -273,3 +367,13 @@ processors та pipelines описаний в [офіційній докумен
 Terraform, потім конфіг агента. Вимкнення агента через JSON та Ansible зупиняє
 встановлений сервіс. Вимкнення компонентів у Terraform видаляє відповідні ресурси,
 тому такі зміни потрібно перевіряти в plan.
+
+### AWS infrastructure
+
+The [combined Terraform root](terraform/README.md) includes network, security
+groups, EC2/SSM IAM, ECR, secret containers, optional RDS and basic CloudWatch
+alarms alongside GCP resources. The original AWS state remains in ignored
+`.deploy/legacy-terraform/aws/terraform.tfstate` as rollback evidence after its
+resources were added to the combined GCS state. There is no separate maintained AWS root.
+AWS deploy uses `make deploy-aws`; RDS routing and domain TLS still need
+provider-specific configuration.

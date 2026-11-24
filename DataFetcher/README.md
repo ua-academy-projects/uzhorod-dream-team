@@ -107,12 +107,13 @@ APP_BACKEND=postgres python -m pytest -q
 
 ## Поточний режим: HTTPS на статичній IP без домену
 
-У `config.json` для UI встановлено `startup.ip_https: true`.
+У `config/config.json` у секції `instances.ui` встановлено
+`instances.ui.startup.ip_https: true`.
 Cloudflare Tunnel у цьому режимі не запускається, токен не потрібний.
 Terraform резервує статичну публічну IP та дозволяє TCP 80/443 лише для
 VM із тегом `ui-service`. UI:8000 залишається прив'язаним до localhost.
 
-Startup script на UI VM:
+Ansible роль UI на VM:
 
 1. Запускає UI і Nginx з HTTP endpoint для ACME-перевірки.
 2. Встановлює Certbot >= 5.4 у Python venv.
@@ -133,8 +134,11 @@ Certbot реєструє ACME-акаунт без email; значення email 
 Перевірка після розгортання:
 
 ```bash
-terraform -chdir=gcp-terra output -raw ui_public_ip
+terraform -chdir=terraform output public_ips
 ```
+
+Після перенесення state до спільного root команда показує словник IP;
+для поточного GCP UI використай значення `ui`. Сам refactor state не переносив.
 
 На UI VM:
 
@@ -146,7 +150,7 @@ docker logs datamonitor-nginx --tail 50
 ```
 
 Відкрийте `http://UI_IP/`: очікується перенаправлення на `https://UI_IP/`.
-Початкова видача сертифіката виконується у startup script;
+Початкова видача сертифіката виконується роллю Ansible;
 `terraform apply` сам по собі не підтверджує, що вона вже завершилась.
 
 ## Cloud SQL over private IP
@@ -154,10 +158,13 @@ docker logs datamonitor-nginx --tail 50
 History and Fetcher use the Cloud SQL Go Connector when
 `INSTANCE_CONNECTION_NAME=PROJECT:REGION:INSTANCE` is set. Leave it empty for
 local/Vagrant PostgreSQL. Compose passes this variable to both applications.
-For GCP deployments, `config.json` selects `database.provider` and
-`compute.application.app_backend`; Terraform supplies routing settings in startup
-metadata, overriding the environment secret. Credentials remain in the secret.
-See [bootstrap configuration](../gcp-terra/bootstrap/README.md#вибір-бази-та-бекенду).
+The combined Terraform root reads `clouds.gcp.database.provider` and
+`application.app_backend` from `config/config.json`. The GCP-only Ansible
+workflow derives GCP settings from the same file and renders application
+settings with the service environment secret. Application startup scripts are
+disabled.
+See [infrastructure configuration](../terraform/README.md) and
+[bootstrap configuration](../terraform/bootstrap/README.md).
 
 The connector always uses private IP and supplies authenticated TLS. The VM must
 have a network route to Cloud SQL and a service account with `roles/cloudsql.client`;
@@ -187,7 +194,7 @@ not being migrated. Its VM still runs RabbitMQ and Redis.
 GCP deployment is managed by project Ansible playbooks using reusable roles
 from the `datamonitor.platform` collection.
 Application VM startup scripts are disabled; only initial bastion access uses
-bootstrap. Build and deployment settings come from the repository config.json.
+bootstrap. Build and deployment settings come from `config/config.json`.
 
 From the repository root, run `make deploy` for the full deployment or
 `make deploy-ui` for UI only. Images are built on the controller, published to
@@ -198,9 +205,10 @@ SQL and nginx assets. Commit and push application changes before a new release.
 Cloud SQL and private services access are managed by Terraform. PostgreSQL
 schema/runtime-role initialization remains in History, so History starts before
 Fetcher. Backend changes do not migrate data automatically or delete volumes
-through Ansible. Terraform changes require a reviewed plan. Switching to
-`cloud_sql + postgres` removes the broker/cache VM from Terraform selection;
-back up any required boot-disk volumes before applying that transition.
+through Ansible. Terraform changes require a reviewed plan. The combined root
+keeps all explicitly listed VMs when switching application backend mode;
+removing a VM requires an explicit infrastructure change and preservation of
+its boot-disk data.
 
 ## PGMQ SQL-only on Cloud SQL
 
