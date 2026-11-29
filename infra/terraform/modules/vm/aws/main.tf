@@ -22,6 +22,7 @@ resource "aws_instance" "vms" {
   tags = {
     Name   = "${var.cfg.name_prefix}-${each.key}"
     Groups = join(",", sort(tolist(each.value.groups)))
+    Image  = each.value.boot_disk.image
   }
 
   lifecycle {

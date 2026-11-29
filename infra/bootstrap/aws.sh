@@ -9,7 +9,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 readonly DEFAULT_SSH_KEY=$HOME/.ssh/id_ed25519
 readonly DEFAULT_TERRAFORM_PROFILE=kyiv-air-terraform
 readonly DEFAULT_KEY_PAIR=kyiv-air
-readonly DEFAULT_REMOTE_USER=ubuntu
 
 # Terraform role
 readonly MANAGED_POLICIES=(
@@ -37,7 +36,6 @@ Workload roles and instance profiles Terraform may manage live under the IAM pat
 BOOTSTRAP_AWS_PROFILE        AWS CLI profile you sign in with (SSO recommended). Default: $AWS_PROFILE or default
 BOOTSTRAP_TERRAFORM_PROFILE  AWS CLI profile written to ~/.aws/config that assumes the Terraform role. Default: kyiv-air-terraform
 BOOTSTRAP_KEY_PAIR           EC2 key pair name for the VMs. Default: kyiv-air
-BOOTSTRAP_REMOTE_USER        SSH user of the VM image. Default: ubuntu
 DEPLOYMENT_CONFIG            Default: <config-dir>/deployment.json
 BOOTSTRAP_CONFIG_DIR         Default: ~/.config/kyiv-air
 BOOTSTRAP_SSH_KEY            Default: ~/.ssh/id_ed25519 (private key; <path>.pub is imported as the EC2 key pair)
@@ -76,8 +74,7 @@ caller_arn=$(jq -er '.Arn' <<< "$identity")
 # Reading parameters with defaults
 BOOTSTRAP_TERRAFORM_PROFILE=${BOOTSTRAP_TERRAFORM_PROFILE:-$DEFAULT_TERRAFORM_PROFILE}
 BOOTSTRAP_KEY_PAIR=${BOOTSTRAP_KEY_PAIR:-$DEFAULT_KEY_PAIR}
-BOOTSTRAP_REMOTE_USER=${BOOTSTRAP_REMOTE_USER:-$DEFAULT_REMOTE_USER}
-prompt_all BOOTSTRAP_TERRAFORM_PROFILE BOOTSTRAP_KEY_PAIR BOOTSTRAP_REMOTE_USER
+prompt_all BOOTSTRAP_TERRAFORM_PROFILE BOOTSTRAP_KEY_PAIR
 read_ssh_key "$DEFAULT_SSH_KEY"
 [[ "$ZONE" == "$REGION"[a-z] ]] || die "mappings.aws.regions.<region>.zones resolves to $ZONE, which is not a zone of $REGION."
 
@@ -131,7 +128,6 @@ IAM_RETRY_PATTERN="$IAM_RETRY_PATTERN|AccessDenied" retry_iam \
 
 # Saving new config and environment
 update_config --arg account "$account_id" --arg key_pair "$BOOTSTRAP_KEY_PAIR" '.aws.account_id = $account | .aws.key_pair = $key_pair'
-write_env_fragment "$ENV_FILE" "AWS_PROFILE=$BOOTSTRAP_TERRAFORM_PROFILE" "AWS_REGION=$REGION" \
-  "KYIV_AIR_AWS_REMOTE_USER=$BOOTSTRAP_REMOTE_USER"
+write_env_fragment "$ENV_FILE" "AWS_PROFILE=$BOOTSTRAP_TERRAFORM_PROFILE" "AWS_REGION=$REGION"
 
 printf 'AWS ready: account %s, role %s\n' "$account_id" "$ROLE_NAME"

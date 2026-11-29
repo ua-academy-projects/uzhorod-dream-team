@@ -1,9 +1,28 @@
-- name: Require the SSH user and key
+- name: Read the OS Login user
+  set_fact:
+    connection_user: >-
+      {{ (connection_os_login_accounts | selectattr('primary', 'defined') | selectattr('primary') | list
+          + connection_os_login_accounts) | map(attribute='username') | first | default('') }}
+  vars:
+    connection_os_login: "{{ lookup('pipe', 'gcloud compute os-login describe-profile --format=json 2>/dev/null || echo {}') | from_json }}"
+    connection_os_login_accounts: "{{ connection_os_login.posixAccounts | default([]) }}"
+  when: kyiv_air_provider == 'gcp'
+  tags: [always]
+
+- name: Require the SSH user
   assert:
-    that:
-      - connection_user | length > 0
-      - connection_key is file
-    fail_msg: Set KYIV_AIR_{{ kyiv_air_provider | upper }}_REMOTE_USER and point ANSIBLE_PRIVATE_KEY_FILE at an existing key. Source env.sh from bootstrap.
+    that: connection_user | length > 0
+    fail_msg: >-
+      {{ 'Could not read the OS Login user. Sign in with gcloud auth login and run bootstrap to register the SSH key.'
+         if kyiv_air_provider == 'gcp' else
+         'No SSH user for image ' ~ (connection_image or '(missing Image tag)') ~ '. Add its OS to connection_image_users.' }}
+    quiet: true
+  tags: [always]
+
+- name: Require the SSH key
+  assert:
+    that: connection_key is file
+    fail_msg: Point ANSIBLE_PRIVATE_KEY_FILE at an existing key. Source env.sh from bootstrap.
     quiet: true
   tags: [always]
 

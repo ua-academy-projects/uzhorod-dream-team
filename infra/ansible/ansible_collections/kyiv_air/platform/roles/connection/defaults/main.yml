@@ -3,7 +3,17 @@ ansible_user: "{{ connection_user }}"
 ansible_become: true
 ansible_pipelining: true
 
-connection_user: "{{ lookup('env', 'KYIV_AIR_' ~ kyiv_air_provider | upper ~ '_REMOTE_USER') }}"
+connection_image_users:
+  ubuntu: ubuntu
+  debian: admin
+  amazonlinux: ec2-user
+  al2023: ec2-user
+  rhel: ec2-user
+  fedora: fedora
+  rocky: rocky
+connection_image: "{{ ec2_tags.Image | default('') }}"
+connection_os: "{{ connection_image.split('-') | first }}"
+connection_user: "{{ connection_image_users[connection_os] | default('') }}"
 connection_key: "{{ lookup('env', 'ANSIBLE_PRIVATE_KEY_FILE') }}"
 
 connection_bastion_hostname: "{{ config_json.name_prefix }}-{{ kyiv_air_provider }}-router"

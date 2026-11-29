@@ -74,6 +74,7 @@ resource "aws_instance" "bastion" {
   tags = {
     Name   = local.bastion_name
     Groups = "bastion"
+    Image  = var.bastion.boot_disk.image
   }
 
   lifecycle {

@@ -115,12 +115,9 @@ public_key=$(awk '{ print $1, $2 }' "$BOOTSTRAP_SSH_KEY.pub")
 profile=$(gcloud compute os-login describe-profile --format=json)
 if ! jq -e --arg key "$public_key" 'any(.sshPublicKeys[]?.key; startswith($key))' <<< "$profile" >/dev/null; then
   gcloud compute os-login ssh-keys add --key-file="$BOOTSTRAP_SSH_KEY.pub" --project="$BOOTSTRAP_PROJECT_ID" --quiet >/dev/null
-  profile=$(gcloud compute os-login describe-profile --format=json)
 fi
-os_login_user=$(jq -er '[.posixAccounts[]? | select(.primary == true)][0].username // .posixAccounts[0].username' <<< "$profile") \
-  || die 'Could not determine the OS Login username.'
 
 # Saving environment
-write_env_fragment "$ENV_FILE" "KYIV_AIR_GCP_REMOTE_USER=$os_login_user"
+write_env_fragment "$ENV_FILE"
 
 printf 'GCP ready: project %s\n' "$BOOTSTRAP_PROJECT_ID"
