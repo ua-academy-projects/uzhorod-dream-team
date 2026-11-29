@@ -4,10 +4,11 @@ variable "cfg" {
     aws = object({
       vpc_cidr = string
     })
-    zone = string
+    region = string
+    zone   = string
     mappings = object({
       aws = object({
-        zones = map(string)
+        regions = map(object({ name = string, zones = map(string) }))
       })
     })
     network = object({

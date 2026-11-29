@@ -5,8 +5,7 @@ variable "cfg" {
     zone        = string
     mappings = object({
       aws = object({
-        regions    = map(string)
-        zones      = map(string)
+        regions    = map(object({ name = string, zones = map(string) }))
         vm_sizes   = map(string)
         disk_types = map(string)
         images     = map(string)

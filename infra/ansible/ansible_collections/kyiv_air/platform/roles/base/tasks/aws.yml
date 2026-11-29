@@ -8,7 +8,7 @@
   block:
     - name: Read an ECR password from the instance role
       ansible.builtin.command:
-        argv: [aws, ecr, get-login-password, --region, "{{ config_json.mappings.aws.regions[config_json.region] }}"]
+        argv: [aws, ecr, get-login-password, --region, "{{ config_json.mappings.aws.regions[config_json.region].name }}"]
       register: base_registry_token
       changed_when: false
       no_log: true

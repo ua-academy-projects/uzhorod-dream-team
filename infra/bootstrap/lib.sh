@@ -113,11 +113,16 @@ require_ssh_key() {
     || die "SSH key pair not found at $BOOTSTRAP_SSH_KEY(.pub). Create one with ssh-keygen -t ed25519 or set BOOTSTRAP_SSH_KEY."
 }
 
-config_mapping() {
+config_region() {
   [[ -f "$DEPLOYMENT_CONFIG" ]] || die "Config file not found: $DEPLOYMENT_CONFIG"
-  jq -er --arg provider "$1" --arg kind "$2" --arg field "$3" \
-    '.mappings[$provider][$kind][.[$field]] // empty' "$DEPLOYMENT_CONFIG" 2>/dev/null \
-    || die "$DEPLOYMENT_CONFIG has no mappings.$1.$2 entry for its $3."
+  jq -er --arg provider "$1" '.mappings[$provider].regions[.region].name // empty' "$DEPLOYMENT_CONFIG" 2>/dev/null \
+    || die "$DEPLOYMENT_CONFIG has no mappings.$1.regions entry for its region."
+}
+
+config_zone() {
+  [[ -f "$DEPLOYMENT_CONFIG" ]] || die "Config file not found: $DEPLOYMENT_CONFIG"
+  jq -er --arg provider "$1" '.mappings[$provider].regions[.region].zones[.zone] // empty' "$DEPLOYMENT_CONFIG" 2>/dev/null \
+    || die "$DEPLOYMENT_CONFIG has no mappings.$1.regions.<region>.zones entry for its zone."
 }
 
 config_value() {

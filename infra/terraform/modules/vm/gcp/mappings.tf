@@ -1,5 +1,6 @@
 locals {
   mappings = var.cfg.mappings.gcp
-  region   = local.mappings.regions[var.cfg.region]
-  zone     = local.mappings.zones[var.cfg.zone]
+  location = local.mappings.regions[var.cfg.region]
+  region   = local.location.name
+  zone     = local.location.zones[var.cfg.zone]
 }

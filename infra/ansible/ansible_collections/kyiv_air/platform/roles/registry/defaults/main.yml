@@ -1,6 +1,6 @@
 registry_provider: "{{ kyiv_air_provider | default(config_json.provider) }}"
-registry_host_gcp: "{{ config_json.mappings.gcp.regions[config_json.region] }}-docker.pkg.dev"
-registry_host_aws: "{{ config_json.aws.account_id }}.dkr.ecr.{{ config_json.mappings.aws.regions[config_json.region] }}.amazonaws.com"
+registry_host_gcp: "{{ config_json.mappings.gcp.regions[config_json.region].name }}-docker.pkg.dev"
+registry_host_aws: "{{ config_json.aws.account_id }}.dkr.ecr.{{ config_json.mappings.aws.regions[config_json.region].name }}.amazonaws.com"
 registry_url_gcp: "{{ registry_host_gcp }}/{{ config_json.gcp.project_id }}/{{ config_json.name_prefix }}"
 registry_url_aws: "{{ registry_host_aws }}/{{ config_json.name_prefix }}"
 registry_host: "{{ lookup('vars', 'registry_host_' ~ registry_provider) }}"

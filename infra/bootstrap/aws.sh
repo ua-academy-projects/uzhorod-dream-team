@@ -31,7 +31,7 @@ Usage: aws.sh [--no-interactive] [--help]
 
 Prepares an AWS account for AWS workloads. Terraform state lives in the GCS backend (setup-backend.sh).
 Interactive by default. --no-interactive reads the environment without prompting.
-Region and zone come from the config: mappings.aws.regions[region] and mappings.aws.zones[zone].
+Region and zone come from the config: mappings.aws.regions[region].name and mappings.aws.regions[region].zones[zone].
 Workload roles and instance profiles Terraform may manage live under the IAM path /<name_prefix>/.
 
 BOOTSTRAP_AWS_PROFILE        AWS CLI profile you sign in with (SSO recommended). Default: $AWS_PROFILE or default
@@ -59,8 +59,8 @@ require_vars BOOTSTRAP_AWS_PROFILE DEPLOYMENT_CONFIG BOOTSTRAP_OUTPUT_DIR
 NAME_PREFIX=$(config_value .name_prefix)
 [[ -n "$NAME_PREFIX" ]] || die "$CONFIG_FILE needs name_prefix."
 ROLE_NAME=$NAME_PREFIX-terraform
-REGION=$(config_mapping aws regions region)
-ZONE=$(config_mapping aws zones zone)
+REGION=$(config_region aws)
+ZONE=$(config_zone aws)
 readonly NAME_PREFIX ROLE_NAME REGION ZONE
 [[ "$REGION" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]$ ]] || die "mappings.aws.regions resolves to an invalid AWS region: $REGION"
 
@@ -79,7 +79,7 @@ BOOTSTRAP_KEY_PAIR=${BOOTSTRAP_KEY_PAIR:-$DEFAULT_KEY_PAIR}
 BOOTSTRAP_REMOTE_USER=${BOOTSTRAP_REMOTE_USER:-$DEFAULT_REMOTE_USER}
 prompt_all BOOTSTRAP_TERRAFORM_PROFILE BOOTSTRAP_KEY_PAIR BOOTSTRAP_REMOTE_USER
 read_ssh_key "$DEFAULT_SSH_KEY"
-[[ "$ZONE" == "$REGION"[a-z] ]] || die "mappings.aws.zones resolves to $ZONE, which is not a zone of $REGION."
+[[ "$ZONE" == "$REGION"[a-z] ]] || die "mappings.aws.regions.<region>.zones resolves to $ZONE, which is not a zone of $REGION."
 
 prepare_dirs
 readonly ENV_FILE=$BOOTSTRAP_OUTPUT_DIR/aws.env

@@ -1,10 +1,11 @@
 variable "cfg" {
   type = object({
     name_prefix = string
+    region      = string
     zone        = string
     mappings = object({
       aws = object({
-        zones          = map(string)
+        regions        = map(object({ name = string, zones = map(string) }))
         sql_sizes      = map(string)
         sql_disk_types = map(string)
       })

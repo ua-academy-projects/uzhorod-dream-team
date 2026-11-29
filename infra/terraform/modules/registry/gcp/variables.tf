@@ -7,7 +7,7 @@ variable "cfg" {
     region = string
     mappings = object({
       gcp = object({
-        regions = map(string)
+        regions = map(object({ name = string, zones = map(string) }))
       })
     })
     gcp = object({

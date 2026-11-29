@@ -79,7 +79,7 @@ store_aws_key() {
   local aws current key
   BOOTSTRAP_AWS_PROFILE=${BOOTSTRAP_AWS_PROFILE:-${AWS_PROFILE:-default}}
   prompt_all BOOTSTRAP_AWS_PROFILE
-  aws=(aws --profile "$BOOTSTRAP_AWS_PROFILE" --region "$(config_mapping aws regions region)")
+  aws=(aws --profile "$BOOTSTRAP_AWS_PROFILE" --region "$(config_region aws)")
   if ! "${aws[@]}" secretsmanager describe-secret --secret-id "$secret_name" >/dev/null 2>&1; then
     "${aws[@]}" secretsmanager create-secret --name "$secret_name" --tags "Key=project,Value=$name_prefix" >/dev/null
   fi

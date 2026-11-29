@@ -25,7 +25,7 @@ Usage: setup-backend.sh [--no-interactive] [--help]
 
 Sets up the Terraform state backend in Google Cloud, used for every provider.
 Interactive by default. --no-interactive reads the environment without prompting.
-Bucket location comes from the config: mappings.gcp.regions[region].
+Bucket location comes from the config: mappings.gcp.regions[region].name.
 
 BOOTSTRAP_PROJECT_ID       Google Cloud project for the state (and GCP workloads). Default: gcp.project_id from the config
 BOOTSTRAP_BILLING_ACCOUNT  Required billing account ID
@@ -78,7 +78,7 @@ BOOTSTRAP_STATE_PREFIX=${BOOTSTRAP_STATE_PREFIX:-$DEFAULT_STATE_PREFIX}
 prompt_all BOOTSTRAP_BUCKET BOOTSTRAP_STATE_PREFIX
 
 prepare_dirs
-REGION=$(config_mapping gcp regions region)
+REGION=$(config_region gcp)
 readonly REGION
 readonly BACKEND_FILE=$BOOTSTRAP_OUTPUT_DIR/gcp-backend.ini
 readonly KEY_FILE=$BOOTSTRAP_OUTPUT_DIR/gcp-terraform-key.json

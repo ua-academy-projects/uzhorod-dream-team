@@ -26,7 +26,7 @@ class InventoryModule(BaseInventoryPlugin):
         try:
             with open(config_path, encoding="utf-8") as handle:
                 cfg = json.load(handle)
-            region = cfg["mappings"]["aws"]["regions"][cfg["region"]]
+            region = cfg["mappings"]["aws"]["regions"][cfg["region"]]["name"]
             prefix = cfg["name_prefix"]
         except (OSError, KeyError, ValueError) as error:
             raise AnsibleParserError(f"Cannot read the deployment config: {error}") from error

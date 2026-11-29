@@ -1,6 +1,6 @@
 - name: Look up the RDS instance
   amazon.aws.rds_instance_info:
-    region: "{{ config_json.mappings.aws.regions[config_json.region] }}"
+    region: "{{ config_json.mappings.aws.regions[config_json.region].name }}"
     db_instance_identifier: "{{ database_rds_identifier }}"
   delegate_to: localhost
   vars:

@@ -150,14 +150,15 @@
 
     - name: Check that every AWS subnet's zone has a mapping
       assert:
-        that: validate_subnet_zone in config_json.mappings.aws.zones
-        fail_msg: "AWS subnet {{ item.key }}: mappings.aws.zones has no entry for {{ validate_subnet_zone }}"
+        that: validate_subnet_zone in validate_zones
+        fail_msg: "AWS subnet {{ item.key }}: mappings.aws.regions.{{ config_json.region }}.zones has no entry for {{ validate_subnet_zone }}"
         quiet: true
       loop: "{{ config_json.network.subnets.aws | default({}) | dict2items }}"
       loop_control:
         label: "{{ item.key }}"
       vars:
         validate_subnet_zone: "{{ item.value.zone | default(config_json.zone) }}"
+        validate_zones: "{{ (config_json.mappings.aws.regions[config_json.region] | default({})).zones | default({}) }}"
 
     - name: Check that every VM's registry images are built by the images role
       assert:
@@ -195,10 +196,11 @@
         quiet: true
       loop: "{{ validate_providers }}"
       vars:
-        validate_mappings: "{{ config_json.mappings[item] | default({}) }}"
+        validate_regions: "{{ (config_json.mappings[item] | default({})).regions | default({}) }}"
         validate_unmapped: >-
-          {{ ([] if config_json.region in (validate_mappings.regions | default({})) else ['regions.' ~ config_json.region])
-             + ([] if config_json.zone in (validate_mappings.zones | default({})) else ['zones.' ~ config_json.zone]) }}
+          {{ ['regions.' ~ config_json.region] if config_json.region not in validate_regions
+             else ([] if config_json.zone in validate_regions[config_json.region].zones
+                   else ['regions.' ~ config_json.region ~ '.zones.' ~ config_json.zone]) }}
 
     - name: Check that the SQL size and disk type have mappings for the managed SQL provider
       assert:
@@ -225,16 +227,6 @@
         validate_sql: "{{ config_json.managed_sql | default({}) }}"
         validate_disk: "{{ [validate_sql.disk_size_gb | default(10), 20 if validate_sql_provider == 'aws' else 0] | max }}"
         validate_max_disk: "{{ validate_sql.max_disk_size_gb | default(100) }}"
-
-    - name: Check that the zone belongs to the region in every provider in use
-      assert:
-        that: validate_zone.startswith(validate_region)
-        fail_msg: "mappings.{{ item }}: zone {{ validate_zone }} is not in region {{ validate_region }}"
-        quiet: true
-      loop: "{{ validate_providers }}"
-      vars:
-        validate_region: "{{ config_json.mappings[item].regions[config_json.region] }}"
-        validate_zone: "{{ config_json.mappings[item].zones[config_json.zone] }}"
 
     - name: Check that Cloud SQL clients run on GCP
       assert:

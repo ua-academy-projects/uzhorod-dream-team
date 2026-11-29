@@ -5,8 +5,7 @@ variable "cfg" {
     zone        = string
     mappings = object({
       gcp = object({
-        regions        = map(string)
-        zones          = map(string)
+        regions        = map(object({ name = string, zones = map(string) }))
         sql_sizes      = map(string)
         sql_disk_types = map(string)
       })

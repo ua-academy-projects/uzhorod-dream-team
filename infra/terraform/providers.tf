@@ -21,8 +21,8 @@ terraform {
 
 provider "google" {
   project = try(local.cfg.gcp.project_id, null)
-  region  = try(local.cfg.mappings.gcp.regions[local.cfg.region], null)
-  zone    = try(local.cfg.mappings.gcp.zones[local.cfg.zone], null)
+  region  = try(local.cfg.mappings.gcp.regions[local.cfg.region].name, null)
+  zone    = try(local.cfg.mappings.gcp.regions[local.cfg.region].zones[local.cfg.zone], null)
 }
 
 locals {
@@ -35,7 +35,7 @@ locals {
 }
 
 provider "aws" {
-  region              = try(local.cfg.mappings.aws.regions[local.cfg.region], null)
+  region              = try(local.cfg.mappings.aws.regions[local.cfg.region].name, null)
   allowed_account_ids = local.aws_used ? [local.cfg.aws.account_id] : null
 
   access_key                  = local.aws_used ? null : "unused"

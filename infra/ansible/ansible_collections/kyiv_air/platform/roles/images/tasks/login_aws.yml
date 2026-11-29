@@ -1,6 +1,6 @@
 - name: Read an ECR password with the deployment profile
   ansible.builtin.command:
-    argv: [aws, ecr, get-login-password, --region, "{{ config_json.mappings.aws.regions[config_json.region] }}"]
+    argv: [aws, ecr, get-login-password, --region, "{{ config_json.mappings.aws.regions[config_json.region].name }}"]
   register: images_token
   changed_when: false
   no_log: true

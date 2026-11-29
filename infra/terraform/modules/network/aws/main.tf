@@ -13,7 +13,7 @@ resource "aws_subnet" "subnets" {
 
   vpc_id            = aws_vpc.main.id
   cidr_block        = each.value.cidr
-  availability_zone = var.cfg.mappings.aws.zones[coalesce(each.value.zone, var.cfg.zone)]
+  availability_zone = var.cfg.mappings.aws.regions[var.cfg.region].zones[coalesce(each.value.zone, var.cfg.zone)]
 
   tags = {
     Name = "${var.cfg.name_prefix}-${each.key}"

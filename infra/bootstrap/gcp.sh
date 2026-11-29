@@ -48,7 +48,7 @@ Usage: gcp.sh [--no-interactive] [--help]
 
 Prepares Google Cloud for GCP workloads. Run setup-backend.sh first; it creates the project and service account.
 Interactive by default. --no-interactive reads the environment without prompting.
-Zone comes from the config: mappings.gcp.zones[zone].
+Zone comes from the config: mappings.gcp.regions[region].zones[zone].
 
 BOOTSTRAP_PROJECT_ID       Default: gcp.project_id from the config
 DEPLOYMENT_CONFIG          Default: <config-dir>/deployment.json
@@ -68,7 +68,7 @@ read_ssh_key "$DEFAULT_SSH_KEY"
 require_vars BOOTSTRAP_PROJECT_ID DEPLOYMENT_CONFIG BOOTSTRAP_OUTPUT_DIR
 
 prepare_dirs
-ZONE=$(config_mapping gcp zones zone)
+ZONE=$(config_zone gcp)
 readonly ZONE
 readonly ENV_FILE=$BOOTSTRAP_OUTPUT_DIR/gcp.env
 readonly ACCOUNT=$SERVICE_ACCOUNT_NAME@$BOOTSTRAP_PROJECT_ID.iam.gserviceaccount.com
