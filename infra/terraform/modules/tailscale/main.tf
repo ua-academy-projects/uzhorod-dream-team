@@ -1,6 +1,7 @@
 locals {
-  router_tag = "tag:${var.cfg.tailscale.router_tag}"
-  cidrs      = sort(flatten([for subnets in values(var.cfg.network.subnets) : [for subnet in values(subnets) : subnet.cidr]]))
+  router_tag      = "tag:${var.cfg.tailscale.router_tag}"
+  auth_key_expiry = lookup(var.cfg.tailscale, "auth_key_expiry_seconds", 3600)
+  cidrs           = sort(flatten([for subnets in values(var.cfg.network.subnets) : [for subnet in values(subnets) : subnet.cidr]]))
 }
 
 resource "tailscale_acl" "policy" {
@@ -19,4 +20,24 @@ resource "tailscale_acl" "policy" {
       { src = local.cidrs, dst = local.cidrs, ip = ["*"] },
     ]
   })
+}
+
+module "topology" {
+  source = "../topology"
+
+  cfg = var.cfg
+}
+
+resource "tailscale_tailnet_key" "bastion" {
+  for_each = toset(module.topology.active_clouds)
+
+  description         = "${var.cfg.name_prefix} ${each.key} bastion"
+  reusable            = false
+  ephemeral           = false
+  preauthorized       = true
+  tags                = [local.router_tag]
+  expiry              = local.auth_key_expiry
+  recreate_if_invalid = "always"
+
+  depends_on = [tailscale_acl.policy]
 }

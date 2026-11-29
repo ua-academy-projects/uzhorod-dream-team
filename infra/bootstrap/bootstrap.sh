@@ -20,7 +20,7 @@ Usage: bootstrap.sh [--no-interactive] [--help]
 
 Bootstraps every cloud provider the config uses and writes a single env.sh.
 Providers are the config's default provider plus any vm.instances.<name>.provider override.
-Runs setup-backend.sh first (Terraform state always lives in GCS), then gcp.sh and/or aws.sh, then tailscale.sh.
+Runs setup-backend.sh first (Terraform state always lives in GCS), then gcp.sh and/or aws.sh.
 Interactive by default. --no-interactive reads the environment without prompting.
 
 DEPLOYMENT_CONFIG     Default: <config-dir>/deployment.json
@@ -28,7 +28,14 @@ BOOTSTRAP_CONFIG_DIR  Default: ~/.config/kyiv-air
 BOOTSTRAP_OUTPUT_DIR  Required directory for credentials, backend config and env.sh
 BOOTSTRAP_SSH_KEY     Default: ~/.ssh/id_ed25519 (private key; <path>.pub is registered with every provider)
 
-Each script also reads its own variables; see setup-backend.sh, gcp.sh, aws.sh and tailscale.sh --help.
+Each script also reads its own variables; see setup-backend.sh, gcp.sh and aws.sh --help.
+
+Tailscale is set up by hand once; Terraform then owns the whole tailnet policy file and mints the bastions' auth keys:
+  1. In the admin console (Access controls), add  "tagOwners": {"tag:<router_tag>": ["autogroup:admin"]}
+     using tailscale.router_tag from the config. An OAuth client can only be given a tag that already exists.
+  2. Create an OAuth client (Settings > OAuth clients) with write access to Auth Keys and Policy File,
+     and give it that tag.
+  3. Export TAILSCALE_OAUTH_CLIENT_ID and TAILSCALE_OAUTH_CLIENT_SECRET before running Terraform.
 EOF
 }
 
@@ -81,12 +88,17 @@ for provider in "${providers[@]}"; do
   printf '\n== %s ==\n' "$provider"
   "$SCRIPT_DIR/$provider.sh" "${child_args[@]}"
 done
-printf '\n== tailscale ==\n'
-"$SCRIPT_DIR/tailscale.sh" "${child_args[@]}"
 
 # Saving sourceable environment and initialization commands
 write_env_file "$ENV_FILE"
 
 printf '\nBootstrap complete. Source this file to set the environment and initialize Terraform:\n\n'
 printf 'source %q\n' "$ENV_FILE"
+cat <<EOF
+
+Before running Terraform, set up Tailscale once if you have not yet:
+  1. Admin console > Access controls: add "tagOwners": {"tag:$(config_value .tailscale.router_tag)": ["autogroup:admin"]}
+  2. Settings > OAuth clients: create a client with write access to Auth Keys and Policy File, and give it that tag.
+  3. export TAILSCALE_OAUTH_CLIENT_ID=... TAILSCALE_OAUTH_CLIENT_SECRET=...
+EOF
 printf '\nAnsible reaches each bastion over the tailnet and the VMs through it. Join this machine with: sudo tailscale up\n'

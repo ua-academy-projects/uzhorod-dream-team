@@ -57,5 +57,5 @@ resource "google_compute_instance" "bastion" {
     startup-script         = local.bastion_startup_script
   }
 
-  depends_on = [google_secret_manager_secret_iam_member.tailscale_auth_key]
+  depends_on = [google_secret_manager_secret_iam_member.tailscale_auth_key, google_secret_manager_secret_version.tailscale_auth_key]
 }

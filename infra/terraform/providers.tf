@@ -61,5 +61,5 @@ provider "cloudflare" {
 }
 
 provider "tailscale" {
-  scopes = ["policy_file"]
+  scopes = ["auth_keys", "policy_file"]
 }

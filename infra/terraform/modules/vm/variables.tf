@@ -12,3 +12,11 @@ variable "network" {
   type        = any
   description = "Outputs of the network module"
 }
+
+variable "tailscale" {
+  type = object({
+    auth_keys = map(string)
+  })
+  sensitive   = true
+  description = "Outputs of the tailscale module"
+}

@@ -77,3 +77,9 @@ variable "network" {
   })
   description = "Network outputs"
 }
+
+variable "tailscale_auth_key" {
+  type        = string
+  sensitive   = true
+  description = "Single-use Tailscale auth key the bastion joins the tailnet with, from the tailscale module"
+}

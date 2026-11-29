@@ -27,7 +27,7 @@ data "aws_iam_policy_document" "assume" {
 data "aws_iam_policy_document" "tailscale_auth_key" {
   statement {
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = ["arn:aws:secretsmanager:${local.region}:${var.cfg.aws.account_id}:secret:${var.cfg.tailscale.auth_key_secret}-*"]
+    resources = [aws_secretsmanager_secret.tailscale_auth_key.arn]
   }
 }
 
@@ -80,5 +80,5 @@ resource "aws_instance" "bastion" {
     ignore_changes = [ami]
   }
 
-  depends_on = [aws_iam_role_policy.tailscale_auth_key]
+  depends_on = [aws_iam_role_policy.tailscale_auth_key, aws_secretsmanager_secret_version.tailscale_auth_key]
 }
