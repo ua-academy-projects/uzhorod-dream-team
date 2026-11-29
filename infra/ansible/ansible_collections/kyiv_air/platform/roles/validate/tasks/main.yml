@@ -118,6 +118,31 @@
           {{ (config_json.bastion | default({})).subnet
              | default((config_json.vm.defaults[item] | default({})).subnet | default(config_json.vm.defaults.subnet)) }}
 
+    - name: Check that the AWS bastion subnet has NAT
+      assert:
+        that: config_json.network.subnets.aws[validate_bastion_subnet].nat | default(false)
+        fail_msg: "The AWS bastion has no public IP, so its subnet network.subnets.aws.{{ validate_bastion_subnet }} must set nat: true"
+        quiet: true
+      when: "'aws' in validate_providers and validate_bastion_subnet in config_json.network.subnets.aws"
+      vars:
+        validate_bastion_subnet: >-
+          {{ (config_json.bastion | default({})).subnet
+             | default((config_json.vm.defaults.aws | default({})).subnet | default(config_json.vm.defaults.subnet)) }}
+
+    - name: Check that AWS VMs with a public IP are not in a NAT subnet
+      assert:
+        that: not (config_json.network.subnets.aws[item.value.subnet].nat | default(false))
+        fail_msg: >-
+          VM {{ item.key }}: public_ip {{ item.value.public_ip }} does not work in network.subnets.aws.{{ item.value.subnet }},
+          which routes internet traffic through the NAT; use a subnet without nat or public_ip none
+        quiet: true
+      loop: "{{ validate_resolved | dict2items | selectattr('value.provider', 'eq', 'aws') | list }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when:
+        - item.value.public_ip != 'none'
+        - item.value.subnet in config_json.network.subnets.aws
+
     - name: Check that the managed SQL subnet exists
       assert:
         that: validate_sql_subnet in config_json.network.subnets.gcp | default({})

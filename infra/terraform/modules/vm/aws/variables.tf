@@ -75,7 +75,6 @@ variable "network" {
     public_ips                   = map(string)
     eip_allocation_ids           = map(string)
     bastion_network_interface_id = string
-    bastion_public_ip            = string
   })
   description = "Network outputs"
 }

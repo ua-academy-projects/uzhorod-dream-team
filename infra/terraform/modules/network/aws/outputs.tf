@@ -24,8 +24,6 @@ output "route_table_id" {
 
 output "bastion_network_interface_id" {
   value = aws_network_interface.bastion.id
-}
 
-output "bastion_public_ip" {
-  value = aws_eip.bastion.public_ip
+  depends_on = [aws_route.nat, aws_route_table_association.subnets]
 }

@@ -16,6 +16,5 @@ output "bastion" {
     name       = aws_instance.bastion.tags.Name
     zone       = aws_instance.bastion.availability_zone
     private_ip = aws_instance.bastion.private_ip
-    public_ip  = var.network.bastion_public_ip
   }
 }

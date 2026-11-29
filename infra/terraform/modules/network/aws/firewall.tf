@@ -100,14 +100,6 @@ resource "aws_vpc_security_group_ingress_rule" "ssh_ec2_connect" {
   to_port                      = 22
 }
 
-resource "aws_vpc_security_group_ingress_rule" "tailscale_direct" {
-  security_group_id = aws_security_group.groups["bastion"].id
-  cidr_ipv4         = "0.0.0.0/0"
-  ip_protocol       = "udp"
-  from_port         = 41641
-  to_port           = 41641
-}
-
 resource "aws_vpc_security_group_ingress_rule" "bastion_forward" {
   for_each = var.cfg.network.subnets.aws
 

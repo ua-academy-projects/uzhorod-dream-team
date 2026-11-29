@@ -15,6 +15,7 @@ variable "cfg" {
       subnets = object({
         aws = map(object({
           cidr = string
+          nat  = optional(bool, false)
           zone = optional(string)
         }))
       })

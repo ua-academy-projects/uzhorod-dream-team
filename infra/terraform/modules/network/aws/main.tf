@@ -40,5 +40,5 @@ resource "aws_route_table_association" "subnets" {
   for_each = aws_subnet.subnets
 
   subnet_id      = each.value.id
-  route_table_id = aws_route_table.main.id
+  route_table_id = var.cfg.network.subnets.aws[each.key].nat ? aws_route_table.nat[0].id : aws_route_table.main.id
 }
