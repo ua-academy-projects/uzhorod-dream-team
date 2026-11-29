@@ -200,14 +200,31 @@
           {{ ([] if config_json.region in (validate_mappings.regions | default({})) else ['regions.' ~ config_json.region])
              + ([] if config_json.zone in (validate_mappings.zones | default({})) else ['zones.' ~ config_json.zone]) }}
 
-    - name: Check that the SQL size has a mapping for the managed SQL provider
+    - name: Check that the SQL size and disk type have mappings for the managed SQL provider
       assert:
-        that: validate_sql_size in (config_json.mappings[validate_sql_provider].sql_sizes | default({}))
-        fail_msg: "mappings.{{ validate_sql_provider }}.sql_sizes has no entry for: {{ validate_sql_size }}"
+        that: validate_unmapped | length == 0
+        fail_msg: "mappings.{{ validate_sql_provider }} has no entry for: {{ validate_unmapped | join(', ') }}"
         quiet: true
       when: config_json.modes.managed_sql
       vars:
-        validate_sql_size: "{{ (config_json.managed_sql | default({})).size | default('micro') }}"
+        validate_sql: "{{ config_json.managed_sql | default({}) }}"
+        validate_mappings: "{{ config_json.mappings[validate_sql_provider] | default({}) }}"
+        validate_unmapped: >-
+          {{ ([] if (validate_sql.size | default('micro')) in (validate_mappings.sql_sizes | default({}))
+              else ['sql_sizes.' ~ (validate_sql.size | default('micro'))])
+             + ([] if (validate_sql.disk_type | default('ssd')) in (validate_mappings.sql_disk_types | default({}))
+              else ['sql_disk_types.' ~ (validate_sql.disk_type | default('ssd'))]) }}
+
+    - name: Check that the managed SQL storage limit is not below the disk size
+      assert:
+        that: validate_max_disk >= validate_disk
+        fail_msg: "managed_sql.max_disk_size_gb ({{ validate_max_disk }}) is below the starting disk size ({{ validate_disk }} GB)"
+        quiet: true
+      when: config_json.modes.managed_sql
+      vars:
+        validate_sql: "{{ config_json.managed_sql | default({}) }}"
+        validate_disk: "{{ [validate_sql.disk_size_gb | default(10), 20 if validate_sql_provider == 'aws' else 0] | max }}"
+        validate_max_disk: "{{ validate_sql.max_disk_size_gb | default(100) }}"
 
     - name: Check that the zone belongs to the region in every provider in use
       assert:

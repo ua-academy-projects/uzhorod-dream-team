@@ -1,6 +1,7 @@
 database_vm: "{{ config_json.vm.instances.db }}"
 database_data_mount: "{{ database_vm.env.DATA_MOUNT | default('/srv/kyiv-air-data') }}"
 database_sql_proxy_host: kyiv-air-sql-proxy
+database_migration_user: "{{ config_json.database.migration_user | default('kyiv_air_migrate') }}"
 database_sql_provider: "{{ (config_json.managed_sql | default({})).provider | default(config_json.provider) }}"
 database_on_cloud_sql: "{{ config_json.modes.managed_sql and database_sql_provider == 'gcp' }}"
 database_on_rds: "{{ config_json.modes.managed_sql and database_sql_provider == 'aws' }}"
