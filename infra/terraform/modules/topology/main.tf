@@ -3,7 +3,11 @@ locals {
   defaults     = var.cfg.vm.defaults
   deploy_db_vm = !(var.cfg.modes.managed_sql && var.cfg.modes.postgres_only)
 
-  active_clouds = distinct(concat([var.cfg.provider], [for vm in values(var.cfg.vm.instances) : coalesce(vm.provider, var.cfg.provider)]))
+  sql_provider = var.cfg.modes.managed_sql ? coalesce(var.cfg.managed_sql.provider, var.cfg.provider) : null
+  active_clouds = distinct(compact(concat(
+    [var.cfg.provider, local.sql_provider],
+    [for vm in values(var.cfg.vm.instances) : coalesce(vm.provider, var.cfg.provider)],
+  )))
 
   vms = {
     for cloud in local.clouds : cloud => {

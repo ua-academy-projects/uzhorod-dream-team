@@ -35,7 +35,7 @@ EOF
 read_providers() {
   local provider
   jq -e '.provider | type == "string"' "$CONFIG_FILE" >/dev/null || die "$CONFIG_FILE has no default provider."
-  mapfile -t providers < <(jq -r '[.provider] + [.vm.instances[]?.provider // empty] | unique | .[]' "$CONFIG_FILE")
+  mapfile -t providers < <(config_providers)
   for provider in "${providers[@]}"; do
     [[ " ${SUPPORTED_PROVIDERS[*]} " == *" $provider "* ]] || die "Unsupported provider in $CONFIG_FILE: $provider"
   done

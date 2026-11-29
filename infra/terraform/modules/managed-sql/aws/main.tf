@@ -20,7 +20,7 @@ resource "aws_db_instance" "main" {
   password_wo         = ephemeral.aws_secretsmanager_secret_version.migration.secret_string
   password_wo_version = lookup(var.revisions, local.migration_password, 1)
 
-  backup_retention_period    = 7
+  backup_retention_period    = var.cfg.managed_sql.backup_retention_days
   backup_window              = "03:00-03:30"
   auto_minor_version_upgrade = true
   deletion_protection        = var.cfg.managed_sql.deletion_protection

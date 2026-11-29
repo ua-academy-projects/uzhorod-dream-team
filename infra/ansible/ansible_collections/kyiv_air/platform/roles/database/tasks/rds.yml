@@ -3,7 +3,8 @@
     region: "{{ config_json.mappings.aws.regions[config_json.region] }}"
     db_instance_identifier: "{{ database_rds_identifier }}"
   delegate_to: localhost
-  become: false
+  vars:
+    ansible_become: false
   run_once: true
   register: database_rds
 

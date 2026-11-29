@@ -43,12 +43,12 @@ variable "vms" {
     private_ip = string
     groups     = set(string)
   }))
-  description = "This cloud's VMs by name, from the vm-config module"
+  description = "This cloud's VMs by name, from the topology module"
 }
 
 variable "bastion" {
   type = object({
     subnet = string
   })
-  description = "This cloud's bastion settings, from the vm-config module"
+  description = "This cloud's bastion settings, from the topology module"
 }

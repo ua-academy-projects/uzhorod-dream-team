@@ -14,9 +14,9 @@ usage() {
   cat <<'EOF'
 Usage: tailscale.sh [--no-interactive] [--help]
 
-Checks the Tailscale OAuth client and stores a single-use auth key for the bastion in the secret
+Checks the Tailscale OAuth client and stores a reusable auth key for the bastions in the secret
 manager of every cloud the config uses (tailscale.auth_key_secret). A stored key that is still valid
-is kept; a used, expired or revoked one is replaced. Rerun before recreating a bastion.
+is kept; an expired, revoked or single-use one is replaced. Bastions can be recreated until the key expires.
 The OAuth credentials are read from the environment only and are not saved.
 
 Terraform owns the whole tailnet policy file. One manual step comes first, because an OAuth client
@@ -45,13 +45,13 @@ key_is_valid() {
   local key_id
   key_id=$(cut -d- -f3 <<< "$1")
   [[ -n "$key_id" ]] || return 1
-  tailscale_api GET "/tailnet/-/keys/$key_id" 2>/dev/null | jq -e '.invalid != true and .revoked == null' >/dev/null
+  tailscale_api GET "/tailnet/-/keys/$key_id" 2>/dev/null | jq -e '.invalid != true and .revoked == null and .capabilities.devices.create.reusable == true' >/dev/null
 }
 
 create_key() {
   local request
   request=$(jq -cn --arg tag "tag:$router_tag" --argjson expiry "$KEY_EXPIRY_SECONDS" '{
-    capabilities: { devices: { create: { reusable: false, ephemeral: false, preauthorized: true, tags: [$tag] } } },
+    capabilities: { devices: { create: { reusable: true, ephemeral: false, preauthorized: true, tags: [$tag] } } },
     expirySeconds: $expiry
   }')
   tailscale_api POST /tailnet/-/keys --data "$request" | jq -er '.key'
@@ -107,7 +107,7 @@ router_tag=$(config_value .tailscale.router_tag)
 name_prefix=$(config_value .name_prefix)
 secret_name=$(config_value .tailscale.auth_key_secret)
 [[ -n "$router_tag" && -n "$secret_name" && -n "$name_prefix" ]] || die "$CONFIG_FILE needs name_prefix, tailscale.router_tag and tailscale.auth_key_secret."
-mapfile -t providers < <(jq -r '[.provider] + [.vm.instances[]?.provider // empty] | unique | .[]' "$CONFIG_FILE")
+mapfile -t providers < <(config_providers)
 
 # Checking the OAuth client
 token=$(printf 'client_id=%s&client_secret=%s' "$TAILSCALE_OAUTH_CLIENT_ID" "$TAILSCALE_OAUTH_CLIENT_SECRET" \

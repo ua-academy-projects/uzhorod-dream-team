@@ -64,6 +64,9 @@ variable "cfg" {
       postgres_only = bool
       managed_sql   = bool
     })
+    managed_sql = optional(object({
+      provider = optional(string)
+    }), {})
   })
   description = "Deployment config"
 }

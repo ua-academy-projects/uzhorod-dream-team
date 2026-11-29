@@ -120,14 +120,14 @@
 
     - name: Check that the managed SQL subnet exists
       assert:
-        that: validate_sql_subnet in config_json.network.subnets[config_json.provider]
-        fail_msg: "managed_sql.subnet {{ validate_sql_subnet }} is not defined in network.subnets.{{ config_json.provider }}"
+        that: validate_sql_subnet in config_json.network.subnets.gcp | default({})
+        fail_msg: "managed_sql.subnet {{ validate_sql_subnet }} is not defined in network.subnets.gcp"
         quiet: true
-      when: config_json.modes.managed_sql and config_json.provider == 'gcp'
+      when: config_json.modes.managed_sql and validate_sql_provider == 'gcp'
       vars:
         validate_sql_subnet: >-
           {{ (config_json.managed_sql | default({})).subnet
-             | default((config_json.vm.defaults[config_json.provider] | default({})).subnet | default(config_json.vm.defaults.subnet)) }}
+             | default((config_json.vm.defaults.gcp | default({})).subnet | default(config_json.vm.defaults.subnet)) }}
 
     - name: Check that the RDS subnets exist and cover the zone and one more
       assert:
@@ -139,7 +139,7 @@
           managed_sql.aws.subnets must name subnets of network.subnets.aws (unknown: {{ validate_unknown_subnets | join(', ') or 'none' }})
           covering at least two zones, one of them {{ config_json.zone }} (covered: {{ validate_rds_zones | join(', ') }})
         quiet: true
-      when: config_json.modes.managed_sql and config_json.provider == 'aws'
+      when: config_json.modes.managed_sql and validate_sql_provider == 'aws'
       vars:
         validate_aws_subnets: "{{ config_json.network.subnets.aws | default({}) }}"
         validate_rds_subnets: "{{ config_json.managed_sql.aws.subnets }}"
@@ -188,33 +188,51 @@
              + ([] if item.value.boot_disk.image in validate_mappings.images else ['images.' ~ item.value.boot_disk.image])
              + (validate_disk_types | difference(validate_mappings.disk_types | list) | map('regex_replace', '^', 'disk_types.') | list) }}
 
-    - name: Check that the region, zone and SQL size have mappings for the provider
+    - name: Check that the region and zone have mappings for every provider in use
       assert:
-        that: item.unmapped | length == 0
-        fail_msg: "mappings.{{ config_json.provider }}.{{ item.name }} has no entry for: {{ item.unmapped | join(', ') }}"
+        that: validate_unmapped | length == 0
+        fail_msg: "mappings.{{ item }} has no entry for: {{ validate_unmapped | join(', ') }}"
         quiet: true
-      loop:
-        - name: regions
-          unmapped: "{{ [config_json.region] | difference(validate_mappings.regions | list) }}"
-        - name: zones
-          unmapped: "{{ [config_json.zone] | difference(validate_mappings.zones | list) }}"
-        - name: sql_sizes
-          unmapped: >-
-            {{ ([(config_json.managed_sql | default({})).size | default('micro')] if config_json.modes.managed_sql else [])
-               | difference(validate_mappings.sql_sizes | list) }}
-      loop_control:
-        label: "{{ item.name }}"
+      loop: "{{ validate_providers }}"
       vars:
-        validate_mappings: "{{ config_json.mappings[config_json.provider] }}"
+        validate_mappings: "{{ config_json.mappings[item] | default({}) }}"
+        validate_unmapped: >-
+          {{ ([] if config_json.region in (validate_mappings.regions | default({})) else ['regions.' ~ config_json.region])
+             + ([] if config_json.zone in (validate_mappings.zones | default({})) else ['zones.' ~ config_json.zone]) }}
 
-    - name: Check that the zone belongs to the region
+    - name: Check that the SQL size has a mapping for the managed SQL provider
+      assert:
+        that: validate_sql_size in (config_json.mappings[validate_sql_provider].sql_sizes | default({}))
+        fail_msg: "mappings.{{ validate_sql_provider }}.sql_sizes has no entry for: {{ validate_sql_size }}"
+        quiet: true
+      when: config_json.modes.managed_sql
+      vars:
+        validate_sql_size: "{{ (config_json.managed_sql | default({})).size | default('micro') }}"
+
+    - name: Check that the zone belongs to the region in every provider in use
       assert:
         that: validate_zone.startswith(validate_region)
-        fail_msg: "Zone {{ validate_zone }} is not in region {{ validate_region }}"
+        fail_msg: "mappings.{{ item }}: zone {{ validate_zone }} is not in region {{ validate_region }}"
         quiet: true
+      loop: "{{ validate_providers }}"
       vars:
-        validate_region: "{{ config_json.mappings[config_json.provider].regions[config_json.region] }}"
-        validate_zone: "{{ config_json.mappings[config_json.provider].zones[config_json.zone] }}"
+        validate_region: "{{ config_json.mappings[item].regions[config_json.region] }}"
+        validate_zone: "{{ config_json.mappings[item].zones[config_json.zone] }}"
+
+    - name: Check that Cloud SQL clients run on GCP
+      assert:
+        that: validate_off_gcp | length == 0
+        fail_msg: >-
+          Cloud SQL clients reach the database through the Cloud SQL Auth Proxy with their GCP service account,
+          so they must run on GCP: {{ validate_off_gcp | join(', ') }}
+        quiet: true
+      when: config_json.modes.managed_sql and validate_sql_provider == 'gcp'
+      vars:
+        validate_clients: "{{ ['history'] + (['fetcher'] if config_json.modes.postgres_only else []) }}"
+        validate_off_gcp: >-
+          {{ validate_clients | select('in', config_json.vm.instances)
+             | reject('in', validate_resolved | dict2items | selectattr('value.provider', 'eq', 'gcp') | map(attribute='key') | list)
+             | list }}
 
     - name: Check that firewall rules reference existing VM groups
       assert:

@@ -26,8 +26,12 @@ provider "google" {
 }
 
 locals {
-  used_providers = concat([local.cfg.provider], [for vm in values(local.cfg.vm.instances) : lookup(vm, "provider", local.cfg.provider)])
-  aws_used       = contains(local.used_providers, "aws")
+  used_providers = concat(
+    [local.cfg.provider],
+    local.cfg.modes.managed_sql ? [try(local.cfg.managed_sql.provider, local.cfg.provider)] : [],
+    [for vm in values(local.cfg.vm.instances) : lookup(vm, "provider", local.cfg.provider)],
+  )
+  aws_used = contains(local.used_providers, "aws")
 }
 
 provider "aws" {

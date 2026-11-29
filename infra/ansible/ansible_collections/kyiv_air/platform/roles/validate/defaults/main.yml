@@ -1,6 +1,10 @@
 validate_schema_path: "{{ lookup('env', 'DEPLOYMENT_SCHEMA') or ((config_path | dirname) ~ '/deployment.schema.json') }}"
 validate_vms: "{{ config_json.vm.instances.values() | list }}"
 validate_subnets: "{{ config_json.network.subnets.values() | map('dict2items') | flatten }}"
-validate_providers: "{{ ([config_json.provider] + (validate_vms | map(attribute='provider', default=config_json.provider) | list)) | unique }}"
+validate_sql_provider: "{{ (config_json.managed_sql | default({})).provider | default(config_json.provider) }}"
+validate_providers: >-
+  {{ ([config_json.provider]
+      + ([validate_sql_provider] if config_json.modes.managed_sql else [])
+      + (validate_vms | map(attribute='provider', default=config_json.provider) | list)) | unique }}
 validate_provider_names: [gcp, aws]
 validate_base_defaults: "{{ config_json.vm.defaults | dict2items | rejectattr('key', 'in', validate_provider_names) | items2dict }}"

@@ -40,7 +40,7 @@
       "Effect": "Allow",
       "Action": "iam:CreateServiceLinkedRole",
       "Resource": "*",
-      "Condition": { "StringEquals": { "iam:AWSServiceName": ["rds.amazonaws.com"] } }
+      "Condition": { "StringEquals": { "iam:AWSServiceName": ["rds.amazonaws.com", "ec2-instance-connect.amazonaws.com"] } }
     }
   ]
 }

@@ -70,6 +70,8 @@ identity=$(aws_ sts get-caller-identity --output json 2>&1) \
 account_id=$(jq -er '.Account' <<< "$identity")
 caller_arn=$(jq -er '.Arn' <<< "$identity")
 [[ "$caller_arn" != *':root' ]] || die 'Do not bootstrap as the root user; it cannot assume roles. Use an IAM Identity Center or IAM user profile.'
+[[ "$caller_arn" != *":assumed-role/$ROLE_NAME/"* ]] \
+  || die "Profile $BOOTSTRAP_AWS_PROFILE signs in as the $ROLE_NAME role that bootstrap manages. Set BOOTSTRAP_AWS_PROFILE to your own sign-in profile (env.sh sets AWS_PROFILE to the Terraform role)."
 
 # Reading parameters with defaults
 BOOTSTRAP_TERRAFORM_PROFILE=${BOOTSTRAP_TERRAFORM_PROFILE:-$DEFAULT_TERRAFORM_PROFILE}

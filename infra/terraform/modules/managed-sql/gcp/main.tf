@@ -17,9 +17,9 @@ resource "google_sql_database_instance" "main" {
       enabled                        = true
       start_time                     = "03:00"
       point_in_time_recovery_enabled = true
-      transaction_log_retention_days = 7
+      transaction_log_retention_days = min(7, var.cfg.managed_sql.backup_retention_days)
       backup_retention_settings {
-        retained_backups = 7
+        retained_backups = var.cfg.managed_sql.backup_retention_days
         retention_unit   = "COUNT"
       }
     }

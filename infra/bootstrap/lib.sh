@@ -124,6 +124,10 @@ config_value() {
   jq -r "$1 // empty" "$DEPLOYMENT_CONFIG" 2>/dev/null || true
 }
 
+config_providers() {
+  jq -r '[.provider] + (if .modes.managed_sql then [.managed_sql.provider // .provider] else [] end) + [.vm.instances[]?.provider // empty] | unique | .[]' "$CONFIG_FILE"
+}
+
 update_config() {
   local config_temp
   config_temp=$(mktemp "${CONFIG_FILE}.XXXXXX")

@@ -20,11 +20,12 @@ variable "cfg" {
     database = object({ name = string })
     modes    = object({ postgres_only = bool })
     managed_sql = object({
-      size                = optional(string, "micro")
-      disk_size_gb        = optional(number, 10)
-      subnet              = optional(string)
-      deletion_protection = optional(bool, true)
-      secrets             = object({ migration_password = string })
+      size                  = optional(string, "micro")
+      disk_size_gb          = optional(number, 10)
+      subnet                = optional(string)
+      deletion_protection   = optional(bool, true)
+      backup_retention_days = optional(number, 7)
+      secrets               = object({ migration_password = string })
     })
   })
 }
