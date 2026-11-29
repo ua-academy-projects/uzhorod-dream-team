@@ -18,7 +18,7 @@ RUN mkdir /pgmq && \
     echo 'bf7e66c75ed771df0c5f7cb2b9f0123ca77992daacd56e3911d1894a3efa99de  /pgmq/pgmq.sql' | sha256sum -c - && \
     echo 'a3ce61e0031bdcad1024b1bf50ded2359602160f00e0cac8e509752273df6179  /pgmq/LICENSE' | sha256sum -c -
 
-FROM postgres:16-alpine AS migrate
+FROM postgres:18-alpine AS migrate
 COPY --from=goose-build /out/goose /goose
 COPY --from=pgmq-download /pgmq /pgmq
 COPY internal/db/migrations /migrations

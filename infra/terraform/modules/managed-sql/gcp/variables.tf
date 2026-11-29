@@ -24,7 +24,7 @@ variable "cfg" {
     })
     modes = object({ postgres_only = bool })
     managed_sql = object({
-      version               = optional(string, "16")
+      version               = string
       size                  = optional(string, "micro")
       disk_type             = optional(string, "ssd")
       disk_size_gb          = optional(number, 10)

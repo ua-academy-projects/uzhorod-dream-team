@@ -41,7 +41,7 @@
         container_mounts:
           - type: bind
             source: "{{ database_data_mount }}/postgres"
-            target: /var/lib/postgresql/data
+            target: /var/lib/postgresql
         container_command: [postgres, -c, shared_preload_libraries=]
         container_probe_exec: [pg_isready, -h, 127.0.0.1, -U, "{{ postgres_local_user }}", -d, "{{ config_json.database.name }}"]
 
