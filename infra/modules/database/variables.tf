@@ -5,7 +5,7 @@ variable "config" {
     default_cloud = string
     region        = string
     zone          = string
-    clouds        = any
+    clouds        = any # each cloud's tables have their own shape
     vms = object({
       instances = map(object({
         ip_index = number
@@ -49,4 +49,9 @@ variable "config" {
 variable "networks" {
   description = "cloud => { network_id, ... }: the VPC is the only place the managed database can be reached from (modules/network)"
   type        = any
+}
+
+variable "firewall" {
+  description = "cloud => what a VM gets from the firewall (modules/firewall): RDS lets in the VMs' security group"
+  type        = map(map(list(string)))
 }

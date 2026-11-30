@@ -1,6 +1,5 @@
 locals {
   name = "${var.config.prefix}-k3s"
-  tag  = "k3s" 
 }
 
 resource "google_compute_address" "api" {
@@ -50,32 +49,4 @@ resource "google_compute_forwarding_rule" "api" {
   ip_address            = google_compute_address.api.address
   network               = var.network_id
   subnetwork            = var.subnet_id
-}
-
-resource "google_compute_firewall" "nodes" {
-  name          = "${local.name}-nodes"
-  network       = var.network_id
-  source_ranges = [var.subnet_cidr]
-  target_tags   = [local.tag]
-
-  allow {
-    protocol = "tcp"
-    ports    = ["6443", "2379-2380", "10250"]
-  }
-  allow {
-    protocol = "udp"
-    ports    = ["8472"]
-  }
-}
-
-resource "google_compute_firewall" "health_checks" {
-  name          = "${local.name}-health-checks"
-  network       = var.network_id
-  source_ranges = ["35.191.0.0/16", "130.211.0.0/22"]
-  target_tags   = [local.tag]
-
-  allow {
-    protocol = "tcp"
-    ports    = ["6443"]
-  }
 }

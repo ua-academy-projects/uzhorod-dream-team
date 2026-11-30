@@ -48,7 +48,7 @@ variable "subnet_id" {
 }
 
 variable "firewall" {
-  description = "The network tags the firewall rules match (modules/network)"
+  description = "The network tags the firewall rules match (modules/firewall)"
   type        = list(string)
 }
 

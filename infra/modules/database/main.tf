@@ -14,7 +14,7 @@ module "gcp" {
   network_id = var.networks.gcp.network_id
   region     = local.tables.location.regions[var.config.region]
   zone       = local.tables.location.zones[var.config.zone]
-  size       = local.tables.database.sizes[var.config.database.managed.size]
+  size       = local.tables.database.sizes[var.config.database.managed.size] # "small" -> "db-f1-micro"
 }
 
 module "aws" {
@@ -25,8 +25,8 @@ module "aws" {
   network = {
     network_id          = var.networks.aws.network_id
     database_subnet_ids = var.networks.aws.database_subnet_ids
-    vm_firewall         = var.networks.aws.firewall.vm
+    vm_firewall         = var.firewall.aws.vm
   }
   zone = local.tables.location.zones[var.config.zone]
-  size = local.tables.database.sizes[var.config.database.managed.size]
+  size = local.tables.database.sizes[var.config.database.managed.size] # "small" -> "db.t4g.micro"
 }

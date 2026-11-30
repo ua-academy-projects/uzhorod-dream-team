@@ -26,7 +26,7 @@ output "dashboard_url" {
   value       = module.monitoring.dashboard_url
 }
 
-output "cluster_api" {
-  description = "The private address of the k3s API (the internal load balancer, port 6443)"
-  value       = module.cluster.api_address
+output "k3s_api_address" {
+  description = "The private address of the k3s API (its load balancer, port 6443)"
+  value       = module.load_balancer.k3s_api_address
 }

@@ -9,7 +9,6 @@ locals {
 
   bastion_secrets = concat(["ssh-host-key"], local.tailscale ? ["tailscale-auth-key"] : [])
 
-
   k3s_nodes = try(var.config.k3s.nodes, {})
   k3s_cloud = length(local.k3s_nodes) > 0 ? coalesce(var.config.k3s.cloud, var.config.default_cloud) : null
 
@@ -30,8 +29,7 @@ locals {
         os          = vm.os
         permissions = vm.permissions
         k3s         = null
-
-        secrets = distinct(concat(vm.secrets, name == local.postgres_vm ? ["db-password"] : []))
+        secrets     = distinct(concat(vm.secrets, name == local.postgres_vm ? ["db-password"] : []))
       }
     },
     {
@@ -97,7 +95,7 @@ module "gcp" {
   network_id  = var.networks.gcp.network_id
   subnet_id   = var.networks.gcp.subnet_id
 
-  firewall   = concat(var.networks.gcp.firewall[each.value.bastion ? "bastion" : "vm"], each.value.k3s != null ? ["k3s"] : [])
+  firewall   = concat(var.firewall.gcp[each.value.bastion ? "bastion" : "vm"], each.value.k3s != null ? var.firewall.gcp.k3s : [])
   secret_ids = { for secret in each.value.secrets : secret => var.secrets.gcp[secret] }
   peer_cidrs = local.peers.gcp
 }
@@ -113,7 +111,7 @@ module "aws" {
   network                = local.clouds.aws.network
   subnets                = { private = var.networks.aws.subnet_id, public = var.networks.aws.public_subnet_id }
   private_route_table_id = var.networks.aws.private_route_table_id
-  firewall               = var.networks.aws.firewall[each.value.bastion ? "bastion" : "vm"]
+  firewall               = concat(var.firewall.aws[each.value.bastion ? "bastion" : "vm"], each.value.k3s != null ? var.firewall.aws.k3s : [])
   secret_ids             = { for secret in each.value.secrets : secret => var.secrets.aws[secret] }
   peer_cidrs             = local.peers.aws
 }

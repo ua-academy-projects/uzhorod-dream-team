@@ -1,8 +1,14 @@
 module "network" {
-  source            = "../../modules/network"
+  source         = "../../modules/network"
+  config         = jsondecode(file("${path.module}/../../config.json"))
+  aws_account_id = var.aws_account_id
+}
+
+module "firewall" {
+  source            = "../../modules/firewall"
   config            = jsondecode(file("${path.module}/../../config.json"))
+  networks          = module.network.by_cloud
   ssh_allowed_cidrs = ["${var.my_ip}/32"]
-  aws_account_id    = var.aws_account_id
 }
 
 module "secrets" {
@@ -14,15 +20,17 @@ module "vm" {
   source   = "../../modules/vm"
   config   = jsondecode(file("${path.module}/../../config.json"))
   networks = module.network.by_cloud
+  firewall = module.firewall.by_cloud
   secrets  = module.secrets.by_cloud
 
-  depends_on = [module.network]
+  depends_on = [module.network, module.firewall]
 }
 
 module "database" {
   source   = "../../modules/database"
   config   = jsondecode(file("${path.module}/../../config.json"))
   networks = module.network.by_cloud
+  firewall = module.firewall.by_cloud
 }
 
 module "monitoring" {
@@ -30,8 +38,8 @@ module "monitoring" {
   config = jsondecode(file("${path.module}/../../config.json"))
 }
 
-module "cluster" {
-  source    = "../../modules/cluster"
+module "load_balancer" {
+  source    = "../../modules/load_balancer"
   config    = jsondecode(file("${path.module}/../../config.json"))
   networks  = module.network.by_cloud
   instances = module.vm.instances

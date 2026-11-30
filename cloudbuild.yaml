@@ -1,0 +1,36 @@
+steps:
+  - id: build-and-push
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        if [ -z "${_TAG}" ]; then
+          echo "Give the tag: --substitutions=_TAG=\$$(git rev-parse --short HEAD)"
+          exit 1
+        fi
+        services="${_SERVICES}"
+        if [ -z "$${services}" ]; then
+          # none named: every service that has a Dockerfile
+          services=$$(for dockerfile in services/*/Dockerfile; do basename "$$(dirname "$${dockerfile}")"; done)
+        fi
+        echo "Images: $$(echo $${services})  tag: ${_TAG}"
+        for service in $${services}; do
+          if [ ! -f "services/$${service}/Dockerfile" ]; then
+            echo "services/$${service}/Dockerfile not found"
+            exit 1
+          fi
+          image="${_REGION}-docker.pkg.dev/${PROJECT_ID}/citybikes/$${service}:${_TAG}"
+          echo "=== $${image}"
+          docker build --tag "$${image}" "services/$${service}"
+          docker push "$${image}"
+        done
+
+substitutions:
+  _SERVICES: ""            
+  _TAG: ""                     
+  _REGION: europe-central2     
+
+options:
+  logging: CLOUD_LOGGING_ONLY

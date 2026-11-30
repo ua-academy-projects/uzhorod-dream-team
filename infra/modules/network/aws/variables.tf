@@ -1,10 +1,7 @@
 variable "config" {
-  description = "infra/config.json as a whole; this module uses prefix, network.internal_ports, ssh.bastion_port and database.type"
+  description = "infra/config.json as a whole; this module uses prefix"
   type = object({
-    prefix   = string
-    network  = object({ internal_ports = list(string) })
-    ssh      = object({ bastion_port = number })
-    database = object({ type = string })
+    prefix = string
   })
 }
 
@@ -26,16 +23,6 @@ variable "zone" {
 variable "database_zone" {
   description = "Another AWS zone, for the second database subnet"
   type        = string
-}
-
-variable "peer_cidrs" {
-  description = "The subnets of the other clouds in use: their VMs reach ours through the bastions (Tailscale)"
-  type        = list(string)
-}
-
-variable "ssh_allowed_cidrs" {
-  description = "Who may SSH to the bastion"
-  type        = list(string)
 }
 
 variable "account_id" {

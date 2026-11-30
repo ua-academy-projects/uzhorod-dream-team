@@ -16,21 +16,19 @@ config_validate_k3s: "{{ config_json.k3s | default({}) }}"
 config_validate_k3s_nodes: "{{ config_validate_k3s.nodes | default({}) }}"
 config_validate_k3s_control_plane: "{{ config_validate_k3s_nodes | dict2items | selectattr('value.role', 'eq', 'control_plane') | list }}"
 
-config_validate_ip_indexes: >-
-  {{ (config_validate_instances.values() | map(attribute='ip_index') | list)
-     + (config_validate_k3s_nodes.values() | map(attribute='ip_index') | list)
-     + ([config_validate_k3s.api_nlb_ip_index] if config_validate_k3s.api_nlb_ip_index is defined else []) }}
+config_validate_ip_indexes_vms: "{{ config_validate_instances | dict2items | map(attribute='value.ip_index') | list }}"
+config_validate_ip_indexes_k3s: "{{ config_validate_k3s_nodes | dict2items | map(attribute='value.ip_index') | list }}"
+config_validate_ip_indexes_api: "{{ [config_validate_k3s.api_nlb_ip_index] if 'api_nlb_ip_index' in config_validate_k3s else [] }}"
+config_validate_ip_indexes: "{{ config_validate_ip_indexes_vms + config_validate_ip_indexes_k3s + config_validate_ip_indexes_api + [config_json.vms.bastion.ip_index] }}"
 
-  {{ (config_validate_services + (['postgres'] if config_json.database.type == 'vm' and config_json.database.vm != '' else [])) | unique }}
+config_validate_images_needed: "{{ (config_validate_services + (['postgres'] if config_json.database.type == 'vm' and config_json.database.vm != '' else [])) | unique }}"
 config_validate_images_missing: "{{ config_validate_images_needed | reject('in', config_json.images | default({})) | list }}"
 
 config_validate_checks:
   - msg: 'vms.instances has no VM "bastion": Terraform builds the bastion in every cloud in use, from vms.bastion'
     ok: "{{ 'bastion' not in config_validate_instances }}"
   - msg: 'every ip_index is its own (vms.instances, k3s.nodes, k3s.api_nlb_ip_index, vms.bastion)'
-    ok: >-
-      {{ config_json.vms.bastion.ip_index not in config_validate_ip_indexes
-         and config_validate_ip_indexes | length == config_validate_ip_indexes | unique | length }}
+    ok: "{{ config_validate_ip_indexes | length == config_validate_ip_indexes | unique | length }}"
   - msg: 'a VM with "cloud_logging" needs the permission "write_logs" (in its "permissions" or in vms.defaults.permissions)'
     ok: "{{ config_validate_vms.values() | selectattr('cloud_logging') | rejectattr('permissions', 'contains', 'write_logs') | list | length == 0 }}"
   - msg: 'a service may run on one VM only'

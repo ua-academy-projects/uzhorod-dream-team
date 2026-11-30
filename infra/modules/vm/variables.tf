@@ -5,7 +5,7 @@ variable "config" {
     default_cloud = string
     region        = string
     zone          = string
-    clouds        = any
+    clouds        = any # each cloud's tables have their own shape (an image is a name in GCP, an owner and a name in AWS)
     ssh = object({
       user         = string
       bastion_port = number
@@ -38,12 +38,12 @@ variable "config" {
         secrets       = optional(list(string), [])
       }))
     })
-    # The k3s cluster: its nodes are VMs too, built here like the config's VMs (modules/cluster: the rest of it)
+    # The k3s cluster: its nodes are VMs too, built here like the config's VMs (modules/firewall: their rules, modules/load_balancer: the API in front of them)
     k3s = optional(object({
       cloud            = optional(string)
       api_nlb_ip_index = number
       nodes = map(object({
-        role      = string 
+        role      = string # "control_plane" or "worker"
         ip_index  = number
         size      = optional(string)
         disk_type = optional(string)
@@ -89,6 +89,12 @@ variable "config" {
   validation {
     condition     = alltrue([for node in values(try(var.config.k3s.nodes, {})) : contains(["control_plane", "worker"], node.role)])
     error_message = "config.json: a k3s node's role is \"control_plane\" or \"worker\"."
+  }
+
+  validation {
+    # the control plane: 1, 3, 5... nodes (etcd keeps a majority)
+    condition     = length(try(var.config.k3s.nodes, {})) == 0 ? true : length([for node in values(var.config.k3s.nodes) : node if node.role == "control_plane"]) % 2 == 1
+    error_message = "config.json: k3s.nodes needs an odd number of control_plane nodes (1, 3, 5: etcd keeps a majority)."
   }
 
   validation {
@@ -159,6 +165,11 @@ variable "secrets" {
 }
 
 variable "networks" {
-  description = "cloud => { network_id, subnet_id, firewall = { bastion = [...], vm = [...] }, ... } for every cloud with a network (modules/network; each cloud has its own extras): a bastion goes into each"
+  description = "cloud => { network_id, subnet_id, ... } for every cloud with a network (modules/network; each cloud has its own extras): a bastion goes into each"
   type        = any
+}
+
+variable "firewall" {
+  description = "cloud => what a VM gets so the firewall rules apply to it: { bastion, vm, k3s } (modules/firewall; GCP network tags, AWS security groups)"
+  type        = map(map(list(string)))
 }

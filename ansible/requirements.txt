@@ -3,3 +3,4 @@ google-auth>=2.20
 requests>=2.31
 jsonschema>=4.18
 boto3>=1.34
+netaddr>=1.3

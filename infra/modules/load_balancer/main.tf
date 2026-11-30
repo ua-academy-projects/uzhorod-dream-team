@@ -1,4 +1,3 @@
-
 locals {
   nodes         = try(var.config.k3s.nodes, {})
   control_plane = sort([for name, node in local.nodes : name if node.role == "control_plane"])

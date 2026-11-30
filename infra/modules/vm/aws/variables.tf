@@ -1,8 +1,8 @@
 variable "config" {
-  description = "infra/config.json as a whole; this module uses prefix and ssh.bastion_port"
+  description = "infra/config.json as a whole; this module uses prefix and ssh (bastion_port, user)"
   type = object({
     prefix = string
-    ssh    = object({ bastion_port = number })
+    ssh    = object({ bastion_port = number, user = string })
   })
 }
 
@@ -14,7 +14,7 @@ variable "name" {
 variable "vm" {
   description = "This VM in AWS's names (modules/vm): instance type, disk, AMI (owner + name pattern), managed policies"
   type = object({
-    ip_index      = number
+    ip_index  = number
     bastion   = bool
     tailscale = bool
     size      = string
@@ -52,7 +52,7 @@ variable "private_route_table_id" {
 }
 
 variable "firewall" {
-  description = "The security groups of this VM (modules/network)"
+  description = "The security groups of this VM (modules/firewall)"
   type        = list(string)
 }
 
