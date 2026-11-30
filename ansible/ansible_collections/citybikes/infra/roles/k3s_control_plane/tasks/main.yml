@@ -61,25 +61,17 @@
     mode: "0600"
   notify: Restart k3s
 
-- name: k3s {{ k3s_version }} as a server (the binary and its systemd unit; started below)
-  ansible.builtin.command:
-    argv: [sh, "{{ k3s_install_script }}"]
-  environment:
-    INSTALL_K3S_VERSION: "{{ k3s_version }}"
-    INSTALL_K3S_EXEC: server
-    INSTALL_K3S_SKIP_START: "true"
-  when: k3s_version not in (k3s_installed.stdout | default(''))
-  changed_when: true
+- name: The control plane node's configuration
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: "{{ k3s_config_dir }}/config.yaml"
+    mode: "0600"
   notify: Restart k3s
 
-- name: Restarted now if anything above changed
-  ansible.builtin.meta: flush_handlers
-
-- name: k3s runs and starts at boot (started again if it was stopped)
-  ansible.builtin.systemd_service:
-    name: k3s
-    state: started
-    enabled: true
+- name: k3s installed (or upgraded), restarted if anything changed, running (shared with the workers)
+  ansible.builtin.include_role:
+    name: citybikes.infra.k3s_common
+    tasks_from: install
 
 - name: This node is Ready in the cluster
   ansible.builtin.command:

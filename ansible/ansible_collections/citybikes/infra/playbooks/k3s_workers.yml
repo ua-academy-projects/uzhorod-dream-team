@@ -13,6 +13,7 @@
 
 - name: The workers (the token from control-1; the control plane through the load balancer)
   hosts: workers
+  serial: 1
   gather_facts: false
   become: true
   roles:
