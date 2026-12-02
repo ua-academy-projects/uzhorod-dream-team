@@ -1,7 +1,7 @@
 locals {
-  nodes         = try(var.config.k3s.nodes, {})
-  control_plane = sort([for name, node in local.nodes : name if node.role == "control_plane"])
-  cloud         = length(local.nodes) > 0 ? coalesce(var.config.k3s.cloud, var.config.default_cloud) : null
+  nodes         = { for name, vm in var.config.vms.instances : name => vm if vm.k3s != null }
+  control_plane = sort([for name, vm in local.nodes : name if vm.k3s == "control_plane"])
+  cloud         = length(local.nodes) > 0 ? coalesce(values(local.nodes)[0].cloud, var.config.default_cloud) : null
   clouds        = var.config.clouds
 }
 

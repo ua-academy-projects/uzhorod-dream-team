@@ -5,7 +5,7 @@ variable "config" {
     default_cloud = string
     region        = string
     zone          = string
-    clouds        = any # each cloud's tables have their own shape (an image is a name in GCP, an owner and a name in AWS)
+    clouds        = any 
     ssh = object({
       user         = string
       bastion_port = number
@@ -36,20 +36,11 @@ variable "config" {
         cloud_logging = optional(bool)
         permissions   = optional(list(string), [])
         secrets       = optional(list(string), [])
+        k3s           = optional(string)
       }))
     })
-    # The k3s cluster: its nodes are VMs too, built here like the config's VMs (modules/firewall: their rules, modules/load_balancer: the API in front of them)
     k3s = optional(object({
-      cloud            = optional(string)
       api_nlb_ip_index = number
-      nodes = map(object({
-        role      = string # "control_plane" or "worker"
-        ip_index  = number
-        size      = optional(string)
-        disk_type = optional(string)
-        disk_gb   = optional(number)
-        os        = optional(string)
-      }))
     }))
     database = object({
       type = string
@@ -68,16 +59,10 @@ variable "config" {
     # the VMs' ip_index (the k3s nodes' too), the bastion's and the k3s API's: each its own address in the subnet
     condition = length(distinct(concat(
       [for vm in values(var.config.vms.instances) : vm.ip_index],
-      [for node in values(try(var.config.k3s.nodes, {})) : node.ip_index],
       [var.config.vms.bastion.ip_index],
       var.config.k3s == null ? [] : [var.config.k3s.api_nlb_ip_index],
-    ))) == length(var.config.vms.instances) + length(try(var.config.k3s.nodes, {})) + 1 + (var.config.k3s == null ? 0 : 1)
-    error_message = "config.json: every ip_index must be its own (vms.instances, k3s.nodes, vms.bastion, k3s.api_nlb_ip_index)."
-  }
-
-  validation {
-    condition     = length(setintersection(keys(var.config.vms.instances), concat(keys(try(var.config.k3s.nodes, {})), ["bastion"]))) == 0 && !contains(keys(try(var.config.k3s.nodes, {})), "bastion")
-    error_message = "config.json: a k3s node and a VM of vms.instances need different names (and none is \"bastion\")."
+    ))) == length(var.config.vms.instances) + 1 + (var.config.k3s == null ? 0 : 1)
+    error_message = "config.json: every ip_index must be its own (vms.instances, vms.bastion, k3s.api_nlb_ip_index)."
   }
 
   validation {
@@ -86,23 +71,28 @@ variable "config" {
     error_message = "config.json: database.vm must be one of vms.instances (or \"\" while no VM runs PostgreSQL)."
   }
 
+  # The k3s cluster: its nodes are the VMs with "k3s"
+
   validation {
-    condition     = alltrue([for node in values(try(var.config.k3s.nodes, {})) : contains(["control_plane", "worker"], node.role)])
-    error_message = "config.json: a k3s node's role is \"control_plane\" or \"worker\"."
+    condition     = alltrue([for vm in values(var.config.vms.instances) : vm.k3s == null ? true : contains(["control_plane", "worker"], vm.k3s)])
+    error_message = "config.json: a VM's \"k3s\" is \"control_plane\" or \"worker\"."
   }
 
   validation {
     # the control plane: 1, 3, 5... nodes (etcd keeps a majority)
-    condition     = length(try(var.config.k3s.nodes, {})) == 0 ? true : length([for node in values(var.config.k3s.nodes) : node if node.role == "control_plane"]) % 2 == 1
-    error_message = "config.json: k3s.nodes needs an odd number of control_plane nodes (1, 3, 5: etcd keeps a majority)."
+    condition     = length([for vm in values(var.config.vms.instances) : vm if vm.k3s != null]) == 0 ? true : length([for vm in values(var.config.vms.instances) : vm if vm.k3s == "control_plane"]) % 2 == 1
+    error_message = "config.json: the k3s cluster needs an odd number of VMs with \"k3s\": \"control_plane\" (1, 3, 5: etcd keeps a majority)."
   }
 
   validation {
-    condition = alltrue([
-      for node in values(try(var.config.k3s.nodes, {})) :
-      can(var.config.clouds[coalesce(var.config.k3s.cloud, var.config.default_cloud)].vms.sizes[coalesce(node.size, var.config.vms.defaults.size)])
-    ])
-    error_message = "config.json: a size of k3s.nodes is not in clouds.<the k3s cloud>.vms.sizes."
+    # one cluster, one cloud: its nodes talk over one private network
+    condition     = length(distinct([for vm in values(var.config.vms.instances) : coalesce(vm.cloud, var.config.default_cloud) if vm.k3s != null])) <= 1
+    error_message = "config.json: the VMs with \"k3s\" must all be in one cloud."
+  }
+
+  validation {
+    condition     = length([for vm in values(var.config.vms.instances) : vm if vm.k3s != null]) == 0 ? true : var.config.k3s != null
+    error_message = "config.json: VMs with \"k3s\" need the section k3s (version, api_nlb_ip_index, nginx_image)."
   }
 
   validation {
@@ -125,8 +115,7 @@ variable "config" {
 
   validation {
     condition = alltrue([
-      for cloud in distinct(concat([var.config.default_cloud], [for vm in values(var.config.vms.instances) : coalesce(vm.cloud, var.config.default_cloud)],
-      length(try(var.config.k3s.nodes, {})) > 0 ? [coalesce(var.config.k3s.cloud, var.config.default_cloud)] : [])) :
+      for cloud in distinct(concat([var.config.default_cloud], [for vm in values(var.config.vms.instances) : coalesce(vm.cloud, var.config.default_cloud)])) :
       can(var.config.clouds[cloud].vms.sizes[coalesce(var.config.vms.bastion.size, var.config.vms.defaults.size)])
     ])
     error_message = "config.json: vms.bastion.size is not in clouds.<cloud>.vms.sizes of a cloud in use (every cloud in use gets a bastion)."

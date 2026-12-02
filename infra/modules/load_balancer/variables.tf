@@ -1,23 +1,25 @@
 variable "config" {
-  description = "infra/config.json as a whole; this module uses prefix, default_cloud, region, zone, clouds.<cloud> (location, network) and k3s (cloud, api_nlb_ip_index, nodes)"
+  description = "infra/config.json as a whole; this module uses prefix, default_cloud, region, zone, clouds.<cloud> (location, network), vms.instances (cloud, k3s) and k3s.api_nlb_ip_index"
   type = object({
     prefix        = string
     default_cloud = string
     region        = string
     zone          = string
     clouds        = any
-    k3s = optional(object({
-      cloud            = optional(string)
-      api_nlb_ip_index = number
-      nodes = map(object({
-        role = string
+    vms = object({
+      instances = map(object({
+        cloud = optional(string)
+        k3s   = optional(string)
       }))
+    })
+    k3s = optional(object({
+      api_nlb_ip_index = number
     }))
   })
 
   validation {
-    condition     = length(try(var.config.k3s.nodes, {})) == 0 || coalesce(try(var.config.k3s.cloud, null), var.config.default_cloud) == "gcp"
-    error_message = "config.json: the k3s cluster is built in GCP only (for now): k3s.cloud (or default_cloud) must be gcp."
+    condition     = alltrue([for vm in values(var.config.vms.instances) : vm.k3s == null ? true : coalesce(vm.cloud, var.config.default_cloud) == "gcp"])
+    error_message = "config.json: the k3s cluster is built in GCP only (for now): the VMs with \"k3s\" must be in gcp."
   }
 }
 

@@ -1,18 +1,14 @@
 variable "config" {
-  description = "infra/config.json as a whole; this module uses prefix, default_cloud, region, zone, clouds.<cloud> (location, network), vms.instances (cloud) and k3s (cloud, nodes)"
+  description = "infra/config.json as a whole; this module uses prefix, default_cloud, region, zone, clouds.<cloud> (location, network), vms.instances (cloud) "
   type = object({
     prefix        = string
     default_cloud = string
     region        = string
     zone          = string
-    clouds        = any # each cloud's tables have their own shape (AWS has more subnets than GCP)
+    clouds        = any
     vms = object({
       instances = map(object({ cloud = optional(string) }))
     })
-    k3s = optional(object({
-      cloud = optional(string)
-      nodes = map(object({}))
-    }))
   })
 
   validation {

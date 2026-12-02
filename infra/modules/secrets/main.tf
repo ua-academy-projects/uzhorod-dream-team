@@ -1,9 +1,7 @@
 locals {
   postgres_vm = var.config.database.type == "vm" ? var.config.database.vm : ""
 
-  k3s_nodes       = try(var.config.k3s.nodes, {})
-  k3s_cloud       = length(local.k3s_nodes) > 0 ? coalesce(var.config.k3s.cloud, var.config.default_cloud) : null
-  clouds          = distinct(concat([var.config.default_cloud], [for vm in values(var.config.vms.instances) : coalesce(vm.cloud, var.config.default_cloud)], local.k3s_cloud == null ? [] : [local.k3s_cloud]))
+  clouds          = distinct(concat([var.config.default_cloud], [for vm in values(var.config.vms.instances) : coalesce(vm.cloud, var.config.default_cloud)]))
   bastion_secrets = concat(["ssh-host-key"], length(local.clouds) > 1 ? ["tailscale-auth-key"] : [])
 
   readers = concat(

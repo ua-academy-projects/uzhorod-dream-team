@@ -6,8 +6,9 @@ steps:
       - -c
       - |
         set -euo pipefail
-        if [ -z "${_TAG}" ]; then
-          echo "Give the tag: --substitutions=_TAG=\$$(git rev-parse --short HEAD)"
+        if [ -z "${_TAG}" ] || [ -z "${_REGION}" ]; then
+          echo "Give the tag and the region (from infra/config.json):"
+          echo "  --substitutions=_TAG=\$$(git rev-parse --short HEAD),_REGION=\$$(jq -r '.clouds.gcp.location.regions[.region]' infra/config.json)"
           exit 1
         fi
         services="${_SERVICES}"
@@ -15,7 +16,7 @@ steps:
           # none named: every service that has a Dockerfile
           services=$$(for dockerfile in services/*/Dockerfile; do basename "$$(dirname "$${dockerfile}")"; done)
         fi
-        echo "Images: $$(echo $${services})  tag: ${_TAG}"
+        echo "Images: $$(echo $${services})  tag: ${_TAG}  region: ${_REGION}"
         for service in $${services}; do
           if [ ! -f "services/$${service}/Dockerfile" ]; then
             echo "services/$${service}/Dockerfile not found"
@@ -28,9 +29,9 @@ steps:
         done
 
 substitutions:
-  _SERVICES: ""            
-  _TAG: ""                     
-  _REGION: europe-central2     
+  _SERVICES: ""
+  _TAG: ""                    
+  _REGION: ""                   
 
 options:
   logging: CLOUD_LOGGING_ONLY
