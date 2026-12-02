@@ -15,12 +15,13 @@ write_files:
 
   - path: /etc/ssh/sshd_config.d/20-jump-only.conf
     content: |
-      # Jumps only (ssh -W, ProxyJump): no shell, no commands, no file copies.
+      # Jumps only (ssh -W, ProxyJump, and the forwards below): no shell, no commands, no file copies.
       HostKey /etc/ssh/ssh_host_ed25519_key
       ForceCommand echo "${prefix} bastion: jump host only"
       PermitTTY no
       AllowTcpForwarding local
-      PermitOpen *:22
+      # SSH to any VM (the jumps)%{ if length(forwards) > 0 }, and ${join(", ", forwards)} (the k3s API: your tunnel)%{ endif }
+      PermitOpen *:22%{ for forward in forwards } ${forward}%{ endfor }
       AllowAgentForwarding no
       AllowStreamLocalForwarding no
       X11Forwarding no

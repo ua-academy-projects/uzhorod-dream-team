@@ -10,6 +10,7 @@ locals {
     host_key_secret  = "${var.config.prefix}-ssh-host-key"
     tailscale        = var.vm.tailscale
     tailscale_secret = "${var.config.prefix}-tailscale-auth-key"
+    forwards         = var.forwards
     subnet           = var.subnet_cidr
     hostname         = "${var.config.prefix}-bastion-gcp"
   })
@@ -102,10 +103,9 @@ resource "google_compute_instance" "vm" {
   }
 }
 
-# The bastion only, with two clouds or more: our VPC reaches the other clouds' subnets through it (Tailscale)
 resource "google_compute_route" "to_peer" {
   for_each          = var.vm.bastion ? toset(var.peer_cidrs) : toset([])
-  name              = "${var.config.prefix}-to-${replace(replace(each.key, ".", "-"), "/", "-")}" # citybikes-to-10-30-0-0-24
+  name              = "${var.config.prefix}-to-${replace(replace(each.key, ".", "-"), "/", "-")}"
   network           = var.network_id
   dest_range        = each.key
   next_hop_instance = google_compute_instance.vm.self_link

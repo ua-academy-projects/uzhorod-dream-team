@@ -1,6 +1,6 @@
 ---
 
-- name: The k3s version that is installed here
+- name: The k3s version installed here
   ansible.builtin.command:
     argv: [/usr/local/bin/k3s, --version]
   register: k3s_installed
@@ -8,43 +8,51 @@
   failed_when: false
   check_mode: false
 
-- name: The installed version ("" = none yet) and its Kubernetes part
-  ansible.builtin.set_fact:
-    k3s_installed_version: "{{ k3s_installed.stdout | default('') | regex_search(k3s_version_pattern) | default('', true) }}"
-    k3s_installed_base: "{{ k3s_installed.stdout | default('') | regex_search(k3s_version_pattern) | default('', true) | regex_search('[0-9]+[.][0-9]+[.][0-9]+') | default('', true) }}"
+- name: k3s {{ k3s_version }} installed
+  when: ('k3s version ' ~ k3s_version ~ ' ') not in k3s_installed.stdout
+  block:
+    - name: The install script of k3s {{ k3s_version }}
+      ansible.builtin.get_url:
+        url: "{{ k3s_install_url }}"
+        dest: "{{ k3s_install_script }}"
+        mode: "0755"
 
-- name: An upgrade goes forward, one minor version at a time
-  ansible.builtin.assert:
-    that:
-      - k3s_version_base is version(k3s_installed_base, '>=')
-      - k3s_version_base.split('.')[0] == k3s_installed_base.split('.')[0]
-      - (k3s_version_base.split('.')[1] | int) - (k3s_installed_base.split('.')[1] | int) <= 1
-    fail_msg: >-
-      {{ inventory_hostname }} runs {{ k3s_installed_version }}; config.json k3s.version is {{ k3s_version }}.
-      k3s goes forward only, one minor version at a time (1.36 -> 1.37 -> 1.38).
-    quiet: true
-  when: k3s_installed_version != '' and k3s_installed_version != k3s_version
-
-- name: The install script of k3s {{ k3s_version }} (of that very version)
-  ansible.builtin.get_url:
-    url: "{{ k3s_install_url }}"
-    dest: "{{ k3s_install_script }}"
-    mode: "0755"
-  when: k3s_installed_version != k3s_version
-
-- name: k3s {{ k3s_version }} installed (the binary and its systemd unit; started below)
-  ansible.builtin.command:
-    argv: [sh, "{{ k3s_install_script }}"]
-  environment: "{{ k3s_install_env }}"
-  when: k3s_installed_version != k3s_version
-  changed_when: true
-  notify: Restart k3s
+    - name: The install (the binary and its systemd unit; started below)
+      ansible.builtin.command:
+        argv: [sh, "{{ k3s_install_script }}"]
+      environment: "{{ k3s_install_env }}"
+      changed_when: true
+      notify: Restart k3s
 
 - name: Restarted now if anything changed (the version, the configuration, the token)
   ansible.builtin.meta: flush_handlers
 
-- name: k3s runs and starts at boot (started again if it was stopped)
+- name: k3s runs and starts at boot
   ansible.builtin.systemd_service:
     name: "{{ k3s_service }}"
     state: started
     enabled: true
+
+# if kube-proxy fails at start - restart it one more time
+- name: kube-proxy built its rules
+  block:
+    - name: The chain KUBE-SERVICES exists
+      ansible.builtin.command: iptables -w 5 -t nat -S KUBE-SERVICES
+      register: k3s_proxy_rules
+      changed_when: false
+      retries: 12
+      delay: 5
+      until: k3s_proxy_rules.rc == 0
+  rescue:
+    - name: Restart k3s (kube-proxy builds its rules when it starts)
+      ansible.builtin.systemd_service:
+        name: "{{ k3s_service }}"
+        state: restarted
+
+    - name: The chain KUBE-SERVICES exists after the restart
+      ansible.builtin.command: iptables -w 5 -t nat -S KUBE-SERVICES
+      register: k3s_proxy_rules
+      changed_when: false
+      retries: 12
+      delay: 5
+      until: k3s_proxy_rules.rc == 0

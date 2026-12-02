@@ -1,8 +1,8 @@
 variable "config" {
-  description = "infra/config.json as a whole; this module uses prefix and ssh (bastion_port, user)"
+  description = "infra/config.json as a whole; this module uses prefix and ssh.bastion_port"
   type = object({
     prefix = string
-    ssh    = object({ bastion_port = number, user = string })
+    ssh    = object({ bastion_port = number })
   })
 }
 
@@ -64,4 +64,10 @@ variable "secret_ids" {
 variable "peer_cidrs" {
   description = "The subnets of the other clouds in use: the bastion routes them through itself (Tailscale)"
   type        = list(string)
+}
+
+variable "forwards" {
+  description = "The bastion only: what it may forward to besides SSH (host:port), e.g. the k3s API's load balancer"
+  type        = list(string)
+  default     = []
 }

@@ -1,0 +1,7 @@
+---
+
+k3s_secrets:
+  - { secret: cloudflare-api-token, namespace: cert-manager, name: cloudflare-api-token, key: api-token }
+
+k3s_secrets_prefix: "{{ config_json.prefix }}"
+k3s_secrets_kubectl: /usr/local/bin/k3s kubectl

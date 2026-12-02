@@ -1,6 +1,5 @@
 ---
 
-
 - name: Every node of the inventory is Ready in the cluster
   ansible.builtin.command:
     argv: "{{ k3s_cluster_kubectl + ['get', 'node', item, '-o', 'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}'] }}"
@@ -20,36 +19,89 @@
   changed_when: "'not labeled' not in k3s_cluster_label.stdout"
   run_once: true
 
-- name: The folder of our manifests
+# Traefik
+- name: Traefik is installed (its DaemonSet exists)
+  ansible.builtin.command:
+    argv: "{{ k3s_cluster_kubectl + ['-n', 'kube-system', 'get', 'daemonset', 'traefik'] }}"
+  register: k3s_cluster_traefik
+  until: k3s_cluster_traefik.rc == 0
+  retries: 30
+  delay: 10
+  changed_when: false
+  run_once: true
+
+- name: Traefik runs on every worker
+  ansible.builtin.command:
+    argv: "{{ k3s_cluster_kubectl + ['-n', 'kube-system', 'rollout', 'status', 'daemonset/traefik', '--timeout=300s'] }}"
+  changed_when: false
+  run_once: true
+
+# Cert-manager
+- name: cert-manager is installed (its webhook exists)
+  ansible.builtin.command:
+    argv: "{{ k3s_cluster_kubectl + ['-n', 'cert-manager', 'get', 'deployment', 'cert-manager-webhook'] }}"
+  register: k3s_cluster_cert_manager
+  until: k3s_cluster_cert_manager.rc == 0
+  retries: 30
+  delay: 10
+  changed_when: false
+  run_once: true
+
+- name: cert-manager runs
+  ansible.builtin.command:
+    argv: "{{ k3s_cluster_kubectl + ['-n', 'cert-manager', 'rollout', 'status', 'deployment/' ~ item, '--timeout=300s'] }}"
+  loop: [cert-manager, cert-manager-cainjector, cert-manager-webhook]
+  changed_when: false
+  run_once: true
+
+- name: The ClusterIssuers - Let's Encrypt, real and staging
+  ansible.builtin.command:
+    argv: "{{ k3s_cluster_kubectl + ['apply', '-f', '-'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', 'cluster-issuers.yaml.j2') }}"
+  register: k3s_cluster_issuers
+  until: k3s_cluster_issuers.rc == 0
+  retries: 6
+  delay: 10
+  changed_when: "k3s_cluster_issuers.stdout_lines | reject('search', 'unchanged$') | list | length > 0"
+  run_once: true
+
+# Access from my laptop
+
+- name: The cluster's admin kubeconfig (it holds the admin key, so it is never printed)
+  ansible.builtin.slurp:
+    src: /etc/rancher/k3s/k3s.yaml
+  register: k3s_cluster_kubeconfig_read
+  no_log: true
+  run_once: true
+
+- name: Your folder ~/.kube
   ansible.builtin.file:
-    path: "{{ k3s_cluster_manifests }}"
+    path: "{{ k3s_cluster_kubeconfig | dirname }}"
     state: directory
     mode: "0700"
+  delegate_to: localhost
+  become: false
   run_once: true
 
-- name: The manifest of nginx on every worker
-  ansible.builtin.template:
-    src: nginx.yaml.j2
-    dest: "{{ k3s_cluster_manifests }}/nginx.yaml"
+- name: Your kubeconfig of the cluster (only you may read it)
+  ansible.builtin.copy:
+    content: >-
+      {{ k3s_cluster_kubeconfig_read.content | b64decode
+         | replace('server: https://127.0.0.1:6443', 'server: https://127.0.0.1:' ~ k3s_cluster_api_local_port)
+         | replace('name: default', 'name: ' ~ config_json.prefix)
+         | replace('cluster: default', 'cluster: ' ~ config_json.prefix)
+         | replace('user: default', 'user: ' ~ config_json.prefix)
+         | replace('current-context: default', 'current-context: ' ~ config_json.prefix) }}
+    dest: "{{ k3s_cluster_kubeconfig }}"
     mode: "0600"
-  run_once: true
-
-- name: nginx in the cluster (applied every time, so whatever changed in the cluster comes back to the manifest)
-  ansible.builtin.command:
-    argv: "{{ k3s_cluster_kubectl + ['apply', '-f', k3s_cluster_manifests ~ '/nginx.yaml'] }}"
-  register: k3s_cluster_nginx
-  changed_when: k3s_cluster_nginx.stdout is search('created|configured')
-  run_once: true
-
-- name: nginx runs on every worker
-  ansible.builtin.command:
-    argv: "{{ k3s_cluster_kubectl + ['-n', 'edge', 'rollout', 'status', 'daemonset/nginx', '--timeout=300s'] }}"
-  changed_when: false
+  delegate_to: localhost
+  become: false
+  no_log: true
   run_once: true
 
 - name: The cluster
   ansible.builtin.command:
-    argv: "{{ k3s_cluster_kubectl + ['get', 'nodes,daemonsets,pods', '-A', '-o', 'wide'] }}"
+    argv: "{{ k3s_cluster_kubectl + ['get', 'nodes,daemonsets,deployments,clusterissuers,pods', '-A', '-o', 'wide'] }}"
   register: k3s_cluster_state
   changed_when: false
   run_once: true
@@ -57,4 +109,12 @@
 - name: The cluster, as it is now
   ansible.builtin.debug:
     msg: "{{ k3s_cluster_state.stdout_lines }}"
+  run_once: true
+
+- name: How to reach it from your computer
+  ansible.builtin.debug:
+    msg:
+      - "scripts/k3s-tunnel.sh"
+      - "export KUBECONFIG={{ k3s_cluster_kubeconfig }}"
+      - "kubectl get nodes"
   run_once: true

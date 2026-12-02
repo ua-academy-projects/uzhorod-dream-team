@@ -107,11 +107,17 @@ class SettingsTests(unittest.TestCase):
 
 
 class K3sTests(unittest.TestCase):
-    K3S = {"version": "v1", "api_nlb_ip_index": 60, "nginx_image": "nginx",
-           "nodes": {"control-1": {"role": "control_plane", "ip_index": 61, "size": "medium"}, "worker-1": {"role": "worker", "ip_index": 71}}}
+    K3S = {"version": "v1", "api_nlb_ip_index": 60, "api_local_port": 16443}
+    NODES = {"control-1": {"ip_index": 61, "size": "medium", "k3s": "control_plane"}, "worker-1": {"ip_index": 71, "k3s": "worker"}}
 
-    def config(self, **k3s):
-        return dict(CONFIG, k3s=dict(self.K3S, **k3s))
+    def config(self, **node):
+        """CONFIG with the k3s nodes among vms.instances (node: extra settings of every node, e.g. cloud="aws")."""
+        nodes = {name: dict(vm, **node) for name, vm in self.NODES.items()}
+        return dict(CONFIG, k3s=self.K3S, vms=dict(CONFIG["vms"], instances=dict(CONFIG["vms"]["instances"], **nodes)))
+
+    def test_the_nodes_are_the_vms_with_k3s(self):
+        self.assertEqual(sorted(gcp.k3s_nodes(self.config())), ["control-1", "worker-1"])
+        self.assertEqual(gcp.k3s_nodes(CONFIG), {})
 
     def test_a_node_is_a_vm_with_its_role_the_k3s_cloud_and_no_secrets(self):
         node = gcp.vm_settings(self.config(), "control-1")

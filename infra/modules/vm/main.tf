@@ -9,8 +9,14 @@ locals {
 
   bastion_secrets = concat(["ssh-host-key"], local.tailscale ? ["tailscale-auth-key"] : [])
 
-  k3s_nodes = try(var.config.k3s.nodes, {})
-  k3s_cloud = length(local.k3s_nodes) > 0 ? coalesce(var.config.k3s.cloud, var.config.default_cloud) : null
+  k3s_clouds = distinct([for vm in values(var.config.vms.instances) : coalesce(vm.cloud, var.config.default_cloud) if vm.k3s != null])
+  bastion_forwards = {
+    for cloud in local.bastion_clouds : cloud => (
+      contains(local.k3s_clouds, cloud) && var.config.k3s != null
+      ? ["${cidrhost(local.clouds[cloud].network.subnet_cidr, var.config.k3s.api_nlb_ip_index)}:6443"]
+      : []
+    )
+  }
 
   peers = {
     for cloud in local.bastion_clouds : cloud => [for other in local.bastion_clouds : local.clouds[other].network.subnet_cidr if other != cloud]
@@ -28,23 +34,9 @@ locals {
         disk_gb     = vm.disk_gb
         os          = vm.os
         permissions = vm.permissions
-        k3s         = null
-        secrets     = distinct(concat(vm.secrets, name == local.postgres_vm ? ["db-password"] : []))
-      }
-    },
-    {
-      for name, node in local.k3s_nodes : "${local.k3s_cloud}/${name}" => {
-        name        = name
-        cloud       = local.k3s_cloud
-        ip_index    = node.ip_index
-        bastion     = false
-        size        = node.size
-        disk_type   = node.disk_type
-        disk_gb     = node.disk_gb
-        os          = node.os
-        permissions = tolist([])
-        k3s         = node.role
-        secrets     = tolist([])
+        k3s         = vm.k3s
+
+        secrets = distinct(concat(vm.secrets, name == local.postgres_vm ? ["db-password"] : []))
       }
     },
     {
@@ -94,10 +86,10 @@ module "gcp" {
   subnet_cidr = local.clouds.gcp.network.subnet_cidr
   network_id  = var.networks.gcp.network_id
   subnet_id   = var.networks.gcp.subnet_id
-
-  firewall   = concat(var.firewall.gcp[each.value.bastion ? "bastion" : "vm"], each.value.k3s != null ? var.firewall.gcp.k3s : [])
-  secret_ids = { for secret in each.value.secrets : secret => var.secrets.gcp[secret] }
-  peer_cidrs = local.peers.gcp
+  firewall    = concat(var.firewall.gcp[each.value.bastion ? "bastion" : "vm"], each.value.k3s != null ? var.firewall.gcp.k3s : [])
+  secret_ids  = { for secret in each.value.secrets : secret => var.secrets.gcp[secret] }
+  peer_cidrs  = local.peers.gcp
+  forwards    = each.value.bastion ? local.bastion_forwards.gcp : []
 }
 
 module "aws" {
@@ -114,4 +106,5 @@ module "aws" {
   firewall               = concat(var.firewall.aws[each.value.bastion ? "bastion" : "vm"], each.value.k3s != null ? var.firewall.aws.k3s : [])
   secret_ids             = { for secret in each.value.secrets : secret => var.secrets.aws[secret] }
   peer_cidrs             = local.peers.aws
+  forwards               = each.value.bastion ? local.bastion_forwards.aws : []
 }

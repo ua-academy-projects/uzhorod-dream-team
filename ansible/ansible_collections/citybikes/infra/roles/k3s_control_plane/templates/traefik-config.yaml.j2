@@ -1,0 +1,29 @@
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    # one Traefik on every worker (a DaemonSet), on none of the control plane
+    deployment:
+      kind: DaemonSet
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: citybikes.io/role
+                  operator: In
+                  values: [worker]
+    ports:
+      web:
+        hostPort: 80
+      websecure:
+        hostPort: 443
+    # a new Traefik can start only after the old one has freed the ports
+    updateStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 1
+        maxSurge: 0

@@ -1,0 +1,36 @@
+---
+
+- name: This node may read every secret it copies (config.json, its "secrets")
+  ansible.builtin.assert:
+    that: k3s_secrets | map(attribute='secret') | reject('in', citybikes_vm.secrets) | list | length == 0
+    fail_msg: >-
+      {{ inventory_hostname }} may not read {{ k3s_secrets | map(attribute='secret') | reject('in', citybikes_vm.secrets) | join(', ') }}:
+      add it to the "secrets" of every control_plane VM in config.json, then terraform apply and the playbook secrets.
+    quiet: true
+  run_once: true
+
+- name: The namespaces of the secrets
+  ansible.builtin.shell:
+    cmd: "{{ k3s_secrets_kubectl }} create namespace {{ item }} --dry-run=client -o yaml | {{ k3s_secrets_kubectl }} apply -f -"
+    executable: /bin/bash
+  loop: "{{ k3s_secrets | map(attribute='namespace') | unique | list }}"
+  register: k3s_secrets_namespaces
+  changed_when: "'created' in k3s_secrets_namespaces.stdout"
+  run_once: true
+
+- name: The secrets, from the secret store into Kubernetes
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      gcloud secrets versions access latest --secret={{ k3s_secrets_prefix }}-{{ item.secret }}
+      | {{ k3s_secrets_kubectl }} create secret generic {{ item.name }} --namespace {{ item.namespace }}
+      --from-file={{ item.key }}=/dev/stdin --dry-run=client -o yaml
+      | {{ k3s_secrets_kubectl }} apply -f -
+    executable: /bin/bash
+  loop: "{{ k3s_secrets }}"
+  loop_control:
+    label: "{{ item.namespace }}/{{ item.name }} <- {{ k3s_secrets_prefix }}-{{ item.secret }}"
+  register: k3s_secrets_applied
+  changed_when: "'unchanged' not in k3s_secrets_applied.stdout"
+  no_log: true 
+  run_once: true

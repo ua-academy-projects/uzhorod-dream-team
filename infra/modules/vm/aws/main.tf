@@ -13,6 +13,7 @@ locals {
     private_subnet   = var.network.subnet_cidr
     tailscale        = var.vm.tailscale
     tailscale_secret = "${var.config.prefix}-tailscale-auth-key"
+    forwards         = var.forwards
     hostname         = "${var.config.prefix}-bastion-aws"
   })
 }
@@ -103,7 +104,6 @@ resource "aws_route" "nat" {
   network_interface_id   = aws_instance.vm.primary_network_interface_id
 }
 
-# with two clouds or more: the other clouds' subnets too, through the bastion (Tailscale)
 resource "aws_route" "to_peer" {
   for_each               = var.vm.bastion ? toset(var.peer_cidrs) : toset([])
   route_table_id         = var.private_route_table_id

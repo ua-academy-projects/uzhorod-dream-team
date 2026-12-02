@@ -5,7 +5,7 @@ variable "config" {
     default_cloud = string
     region        = string
     zone          = string
-    clouds        = any 
+    clouds        = any
     ssh = object({
       user         = string
       bastion_port = number

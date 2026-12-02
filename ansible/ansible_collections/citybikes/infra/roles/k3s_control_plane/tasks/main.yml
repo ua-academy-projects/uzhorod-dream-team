@@ -54,12 +54,17 @@
   when: not k3s_member.stat.exists
   notify: Restart k3s
 
-- name: The control plane node's configuration
+- name: The folder of k3s' own manifests
+  ansible.builtin.file:
+    path: /var/lib/rancher/k3s/server/manifests
+    state: directory
+    mode: "0700"
+
+- name: Traefik on the workers only (our values for k3s' Traefik chart)
   ansible.builtin.template:
-    src: config.yaml.j2
-    dest: "{{ k3s_config_dir }}/config.yaml"
-    mode: "0600"
-  notify: Restart k3s
+    src: traefik-config.yaml.j2
+    dest: /var/lib/rancher/k3s/server/manifests/traefik-config.yaml
+    mode: "0600"   
 
 - name: The control plane node's configuration
   ansible.builtin.template:
