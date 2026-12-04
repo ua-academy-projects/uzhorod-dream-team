@@ -15,7 +15,7 @@ locals {
   names = {
     for provider, vm_secrets in local.vm_secrets : provider => toset(concat(
       flatten([for secrets in values(vm_secrets) : tolist(secrets)]),
-      provider == module.topology.sql_provider ? local.sql_secrets : [],
+      provider == var.topology.sql_provider ? local.sql_secrets : [],
     ))
   }
 }
@@ -42,10 +42,4 @@ module "aws" {
   identities = var.identities.aws
   payloads   = var.payloads
   revisions  = var.revisions
-}
-
-module "topology" {
-  source = "../topology"
-
-  cfg = var.cfg
 }

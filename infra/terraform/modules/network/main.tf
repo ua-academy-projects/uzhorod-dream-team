@@ -4,7 +4,7 @@ locals {
     { for group in local.vm_groups : group => sort([for vm in values(var.cfg.vm.instances) : "${vm.private_ip}/32" if contains(vm.groups, group)]) },
     { cloudflare = sort(data.cloudflare_ip_ranges.proxy.ipv4_cidrs) },
   )
-  active_clouds = module.topology.active_clouds
+  active_clouds = var.topology.active_clouds
   remote_cidrs = {
     for cloud in local.active_clouds : cloud => merge([
       for other in local.active_clouds : {
@@ -16,19 +16,13 @@ locals {
 
 data "cloudflare_ip_ranges" "proxy" {}
 
-module "topology" {
-  source = "../topology"
-
-  cfg = var.cfg
-}
-
 module "gcp" {
   source = "./gcp"
   count  = contains(local.active_clouds, "gcp") ? 1 : 0
 
   cfg          = var.cfg
-  vms          = module.topology.vms.gcp
-  bastion      = module.topology.bastions.gcp
+  vms          = local.vms.gcp
+  bastion      = local.bastions.gcp
   group_ranges = local.group_ranges
   remote_cidrs = local.remote_cidrs.gcp
 }
@@ -38,8 +32,8 @@ module "aws" {
   count  = contains(local.active_clouds, "aws") ? 1 : 0
 
   cfg          = var.cfg
-  vms          = module.topology.vms.aws
-  bastion      = module.topology.bastions.aws
+  vms          = local.vms.aws
+  bastion      = local.bastions.aws
   group_ranges = local.group_ranges
   remote_cidrs = local.remote_cidrs.aws
 }

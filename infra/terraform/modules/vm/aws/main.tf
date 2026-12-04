@@ -3,7 +3,7 @@ resource "aws_instance" "vms" {
 
   ami                         = data.aws_ami.images[each.value.boot_disk.image].id
   instance_type               = local.mappings.vm_sizes[each.value.size]
-  subnet_id                   = var.network.subnet_ids[each.value.subnet]
+  subnet_id                   = each.value.subnet_id
   private_ip                  = each.value.private_ip
   vpc_security_group_ids      = [for group in sort(tolist(each.value.groups)) : var.network.security_group_ids[group]]
   associate_public_ip_address = each.value.public_ip == "ephemeral"

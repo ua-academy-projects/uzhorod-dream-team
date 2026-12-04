@@ -14,3 +14,10 @@ variable "identities" {
   type        = object({ gcp = any, aws = any })
   description = "Workload identities by provider and VM name, from the iam module. Only GCP is monitored for now."
 }
+
+variable "topology" {
+  type = object({
+    active_clouds = list(string)
+  })
+  description = "Outputs of the topology module"
+}

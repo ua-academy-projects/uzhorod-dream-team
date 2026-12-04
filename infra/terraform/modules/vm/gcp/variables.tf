@@ -30,7 +30,7 @@ variable "cfg" {
 variable "vms" {
   type = map(object({
     size       = string
-    subnet     = string
+    subnet_id  = string
     public_ip  = string
     private_ip = string
     groups     = set(string)
@@ -45,20 +45,19 @@ variable "vms" {
       name    = string
     })
   }))
-  description = "This cloud's VMs by name, from the topology module"
+  description = "This cloud's VMs by name, with config defaults applied"
 }
 
 variable "bastion" {
   type = object({
-    size   = string
-    subnet = string
+    size = string
     boot_disk = object({
       image   = string
       size_gb = number
       type    = string
     })
   })
-  description = "This cloud's bastion settings, from the topology module"
+  description = "This cloud's bastion settings, with config defaults applied"
 }
 
 variable "service_accounts" {
@@ -70,8 +69,12 @@ variable "service_accounts" {
 
 variable "network" {
   type = object({
-    network_id         = string
-    subnet_ids         = map(string)
+    network_id        = string
+    bastion_subnet_id = string
+    vms = map(object({
+      subnet_id = string
+      public_ip = string
+    }))
     bastion_private_ip = string
     public_ips         = optional(map(string), null)
   })

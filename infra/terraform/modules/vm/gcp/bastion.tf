@@ -40,7 +40,7 @@ resource "google_compute_instance" "bastion" {
   }
 
   network_interface {
-    subnetwork = var.network.subnet_ids[var.bastion.subnet]
+    subnetwork = var.network.bastion_subnet_id
     network_ip = var.network.bastion_private_ip
 
     access_config {

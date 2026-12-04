@@ -22,14 +22,8 @@ resource "tailscale_acl" "policy" {
   })
 }
 
-module "topology" {
-  source = "../topology"
-
-  cfg = var.cfg
-}
-
 resource "tailscale_tailnet_key" "bastion" {
-  for_each = toset(module.topology.active_clouds)
+  for_each = toset(var.topology.active_clouds)
 
   description         = "${var.cfg.name_prefix} ${each.key} bastion"
   reusable            = false

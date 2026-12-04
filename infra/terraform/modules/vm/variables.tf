@@ -20,3 +20,10 @@ variable "tailscale" {
   sensitive   = true
   description = "Outputs of the tailscale module"
 }
+
+variable "topology" {
+  type = object({
+    active_clouds = list(string)
+  })
+  description = "Outputs of the topology module"
+}

@@ -2,6 +2,12 @@ locals {
   cfg = jsondecode(file(var.config_path))
 }
 
+module "topology" {
+  source = "./modules/topology"
+
+  cfg = local.cfg
+}
+
 module "iam" {
   source = "./modules/iam"
 
@@ -11,7 +17,8 @@ module "iam" {
 module "network" {
   source = "./modules/network"
 
-  cfg = local.cfg
+  topology = module.topology
+  cfg      = local.cfg
 }
 
 module "registry" {
@@ -24,6 +31,7 @@ module "registry" {
 module "secrets" {
   source = "./modules/secrets"
 
+  topology   = module.topology
   cfg        = local.cfg
   identities = module.iam.identities
   revisions  = var.secret_revisions
@@ -33,14 +41,15 @@ module "secrets" {
 module "tailscale" {
   source = "./modules/tailscale"
 
-  cfg = local.cfg
+  topology = module.topology
+  cfg      = local.cfg
 }
-
 
 module "managed_sql" {
   source = "./modules/managed-sql"
   count  = local.cfg.modes.managed_sql ? 1 : 0
 
+  topology   = module.topology
   cfg        = local.cfg
   network    = module.network
   secrets    = module.secrets.secrets
@@ -51,6 +60,7 @@ module "managed_sql" {
 module "vm" {
   source = "./modules/vm"
 
+  topology   = module.topology
   cfg        = local.cfg
   identities = module.iam.identities
   network    = module.network
@@ -63,6 +73,7 @@ module "monitoring" {
   source = "./modules/monitoring"
   count  = contains(keys(local.cfg), "monitoring") && try(local.cfg.monitoring.enabled, true) ? 1 : 0
 
+  topology    = module.topology
   cfg         = local.cfg
   alert_email = var.alert_email
   identities  = module.iam.identities

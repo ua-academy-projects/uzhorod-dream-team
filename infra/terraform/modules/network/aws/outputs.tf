@@ -27,3 +27,13 @@ output "bastion_network_interface_id" {
 
   depends_on = [aws_route.nat, aws_route_table_association.subnets]
 }
+
+output "vms" {
+  value = {
+    for name, vm in var.vms : name => {
+      subnet_id = aws_subnet.subnets[vm.subnet].id
+      public_ip = vm.public_ip
+    }
+  }
+  description = "Placement of this cloud's VMs: subnet ID and public IP mode (none, ephemeral or static)"
+}

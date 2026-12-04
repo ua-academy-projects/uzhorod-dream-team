@@ -27,7 +27,7 @@ resource "google_compute_instance" "vms" {
   }
 
   network_interface {
-    subnetwork = var.network.subnet_ids[each.value.subnet]
+    subnetwork = each.value.subnet_id
     network_ip = each.value.private_ip
 
     dynamic "access_config" {

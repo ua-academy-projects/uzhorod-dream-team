@@ -23,3 +23,10 @@ variable "revisions" {
   description = "Map of secret names to their current version number"
   default     = {}
 }
+
+variable "topology" {
+  type = object({
+    sql_provider = string
+  })
+  description = "Outputs of the topology module"
+}

@@ -1,12 +1,6 @@
-module "topology" {
-  source = "../topology"
-
-  cfg = var.cfg
-}
-
 module "gcp" {
   source = "./gcp"
-  count  = module.topology.sql_provider == "gcp" ? 1 : 0
+  count  = var.topology.sql_provider == "gcp" ? 1 : 0
 
   cfg              = var.cfg
   network          = var.network.gcp
@@ -17,7 +11,7 @@ module "gcp" {
 
 module "aws" {
   source = "./aws"
-  count  = module.topology.sql_provider == "aws" ? 1 : 0
+  count  = var.topology.sql_provider == "aws" ? 1 : 0
 
   cfg       = var.cfg
   network   = var.network.aws
