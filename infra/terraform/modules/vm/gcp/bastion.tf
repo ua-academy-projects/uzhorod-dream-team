@@ -1,7 +1,9 @@
 locals {
   bastion_name = "${var.cfg.name_prefix}-bastion"
-  bastion_startup_script = templatefile("${path.module}/../templates/startup.sh.tftpl", {
-    script = base64encode(join("\n", [file("${path.module}/scripts/read-auth-key.sh"), file("${path.module}/../scripts/bastion.sh")]))
+  bastion_user_data = templatefile("${path.module}/../templates/bastion.cloud-config.tftpl", {
+    install_cli   = file("${path.module}/scripts/install-cli.sh")
+    read_auth_key = file("${path.module}/scripts/read-auth-key.sh")
+    bastion       = file("${path.module}/../scripts/bastion.sh")
     environment = {
       PROJECT_ID       = var.cfg.gcp.project_id
       AUTH_KEY_SECRET  = var.cfg.tailscale.auth_key_secret
@@ -54,7 +56,7 @@ resource "google_compute_instance" "bastion" {
   metadata = {
     enable-oslogin         = "TRUE"
     block-project-ssh-keys = "TRUE"
-    startup-script         = local.bastion_startup_script
+    user-data              = local.bastion_user_data
   }
 
   depends_on = [google_secret_manager_secret_iam_member.tailscale_auth_key, google_secret_manager_secret_version.tailscale_auth_key]

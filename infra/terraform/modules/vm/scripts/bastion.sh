@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 set -Eeuo pipefail
 
 : "${AUTH_KEY_SECRET:?Set AUTH_KEY_SECRET in the startup environment.}"
@@ -44,11 +45,6 @@ EOF
 
 sysctl -p /etc/sysctl.d/99-tailscale.conf
 
-if ! command -v jq >/dev/null; then
-  apt-get update
-  apt-get install -y jq
-fi
-
 command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh
 systemctl enable --now tailscaled
 
@@ -56,7 +52,7 @@ if ! tailscale_running; then
   key_file=$(mktemp)
   trap 'rm -f "$key_file"' EXIT
   for (( attempt=1; attempt<=KEY_ATTEMPTS; attempt++ )); do
-    read_auth_key > "$key_file" && [[ -s "$key_file" ]] && break
+    kyiv-air-read-auth-key > "$key_file" && [[ -s "$key_file" ]] && break
     (( attempt < KEY_ATTEMPTS )) || fail "Cannot read secret $AUTH_KEY_SECRET."
     sleep "$KEY_RETRY_SECONDS"
   done

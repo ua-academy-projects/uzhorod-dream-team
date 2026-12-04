@@ -1,0 +1,36 @@
+#cloud-config
+${yamlencode({
+  packages = ["jq"]
+  write_files = [
+    {
+      path        = "/etc/kyiv-air/bastion.env"
+      permissions = "0600"
+      content     = join("", [for key, value in environment : "${key}='${replace(value, "'", "'\"'\"'")}'\n"])
+    },
+    {
+      path        = "/usr/local/sbin/kyiv-air-install-cli"
+      permissions = "0700"
+      content     = install_cli
+    },
+    {
+      path        = "/usr/local/sbin/kyiv-air-read-auth-key"
+      permissions = "0700"
+      content     = read_auth_key
+    },
+    {
+      path        = "/usr/local/sbin/kyiv-air-bastion"
+      permissions = "0700"
+      content     = bastion
+    },
+  ]
+  runcmd = [
+    ["bash", "-c", join("\n", [
+      "set -Eeuo pipefail",
+      "/usr/local/sbin/kyiv-air-install-cli",
+      "set -a",
+      ". /etc/kyiv-air/bastion.env",
+      "set +a",
+      "exec /usr/local/sbin/kyiv-air-bastion",
+    ])],
+  ]
+})}
