@@ -3,7 +3,6 @@ tls-san:
   - {{ k3s_api_address }}
 node-label:
   - citybikes.io/role=control-plane
-
 node-taint:
   - CriticalAddonsOnly=true:NoExecute
 disable:

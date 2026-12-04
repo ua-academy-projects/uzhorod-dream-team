@@ -1,4 +1,3 @@
-
 {% for issuer in [
   {'name': 'letsencrypt', 'server': 'https://acme-v02.api.letsencrypt.org/directory'},
   {'name': 'letsencrypt-staging', 'server': 'https://acme-staging-v02.api.letsencrypt.org/directory'},
@@ -13,9 +12,7 @@ metadata:
 spec:
   acme:
     server: {{ issuer.server }}
-{% if config_json.tls.email != '' %}
     email: {{ config_json.tls.email }}
-{% endif %}
     privateKeySecretRef:
       name: {{ issuer.name }}-account-key
     solvers:

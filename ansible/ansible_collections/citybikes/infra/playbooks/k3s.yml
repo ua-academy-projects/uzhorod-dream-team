@@ -1,6 +1,5 @@
 ---
 
-
 - name: Validate the configuration (config.json), then an SSH key for the next minutes and your SSH config
   hosts: localhost
   gather_facts: false
@@ -24,20 +23,20 @@
 
 - name: The workers (the token from control-1; the control plane through the load balancer)
   hosts: workers
-  serial: 1        
+  serial: 1
   gather_facts: false
   become: true
   roles:
     - citybikes.infra.config
     - citybikes.infra.k3s_worker
 
-- name: The cluster as a whole (once, on control-1) - its secrets, every node Ready, Traefik on every worker, cert-manager and its ClusterIssuers, your kubeconfig
+- name: Kubeconfig of the cluster and cert-manager
   hosts: control_plane
   order: sorted
   gather_facts: false
   become: true
   roles:
     - citybikes.infra.config
-    - citybikes.infra.k3s_secrets
-    - citybikes.infra.k3s_cluster
-
+    - citybikes.infra.k3s_kubeconfig
+    - citybikes.infra.k3s_cert_manager
+    - citybikes.infra.k3s_external_secrets

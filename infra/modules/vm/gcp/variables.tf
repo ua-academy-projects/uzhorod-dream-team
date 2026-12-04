@@ -16,7 +16,6 @@ variable "vm" {
   type = object({
     ip_index  = number
     bastion   = bool
-    tailscale = bool
     size      = string
     disk_type = string
     disk_gb   = number
@@ -60,10 +59,4 @@ variable "secret_ids" {
 variable "peer_cidrs" {
   description = "The subnets of the other clouds in use: the bastion routes them through itself (Tailscale)"
   type        = list(string)
-}
-
-variable "forwards" {
-  description = "The bastion only: what it may forward to besides SSH (host:port), e.g. the k3s API's load balancer"
-  type        = list(string)
-  default     = []
 }

@@ -1,0 +1,27 @@
+---
+
+- name: The admin kubeconfig of the cluster
+  ansible.builtin.slurp:
+    src: /etc/rancher/k3s/k3s.yaml
+  register: k3s_cluster_kubeconfig_read
+  no_log: true
+  run_once: true
+
+- name: The folder ~/.kube
+  ansible.builtin.file:
+    path: "{{ k3s_cluster_kubeconfig | dirname }}"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Kubeconfig of the cluster
+  ansible.builtin.copy:
+    content: "{{ k3s_cluster_kubeconfig_read.content | b64decode | replace('https://127.0.0.1:6443', 'https://' ~ k3s_cluster_api_address ~ ':6443') | regex_replace(': default$', ': ' ~ config_json.prefix, multiline=True) }}"
+    dest: "{{ k3s_cluster_kubeconfig }}"
+    mode: "0600"
+  delegate_to: localhost
+  become: false
+  no_log: true
+  run_once: true

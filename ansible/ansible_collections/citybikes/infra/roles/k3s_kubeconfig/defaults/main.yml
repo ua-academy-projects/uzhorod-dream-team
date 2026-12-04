@@ -1,0 +1,4 @@
+---
+
+k3s_cluster_api_address: "{{ config_json.clouds[citybikes_vm.cloud].network.subnet_cidr | ansible.utils.nthhost(config_json.k3s.api_nlb_ip_index) }}"
+k3s_cluster_kubeconfig: "~/.kube/{{ config_json.prefix }}.yaml"

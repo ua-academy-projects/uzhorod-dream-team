@@ -2,51 +2,23 @@
 
 config_validate_schema_file: "{{ citybikes_config_file | dirname }}/config.schema.json"
 
-config_validate_hosts: "{{ groups['all'] | map('extract', hostvars) | selectattr('citybikes_vm', 'defined') | list }}"
-config_validate_vms: "{{ dict(config_validate_hosts | map(attribute='vm') | zip(config_validate_hosts | map(attribute='citybikes_vm'))) }}"
-config_validate_missing: "{{ citybikes_vms_expected | reject('in', config_validate_vms) | list }}"
+config_validate_found: "{{ groups['all'] | map('extract', hostvars) | selectattr('citybikes_vm', 'defined') | map(attribute='vm') | list }}"
+config_validate_missing: "{{ citybikes_vms_expected | reject('in', config_validate_found) | list }}"
 
 config_validate_instances: "{{ config_json.vms.instances }}"
-config_validate_services: "{{ config_validate_instances.values() | map(attribute='services', default=[]) | flatten }}"
-config_validate_tls_vm: "{{ config_validate_instances[config_json.tls.vm] | default({}) }}"
-
-config_validate_app_on_vms: "{{ config_validate_services | length > 0 }}"
-
-config_validate_k3s: "{{ config_json.k3s | default({}) }}"
-
-config_validate_k3s_nodes: "{{ config_validate_instances | dict2items | selectattr('value.k3s', 'defined') | list }}"
-config_validate_k3s_roles: "{{ config_validate_k3s_nodes | map(attribute='value.k3s') | list }}"
-config_validate_k3s_clouds: "{{ config_validate_k3s_nodes | map(attribute='value.cloud', default=config_json.default_cloud) | unique | list }}"
-
-config_validate_ip_indexes_vms: "{{ config_validate_instances | dict2items | map(attribute='value.ip_index') | list }}"
-config_validate_ip_indexes_api: "{{ [config_validate_k3s.api_nlb_ip_index] if 'api_nlb_ip_index' in config_validate_k3s else [] }}"
-config_validate_ip_indexes: "{{ config_validate_ip_indexes_vms + config_validate_ip_indexes_api + [config_json.vms.bastion.ip_index] }}"
-
-config_validate_images_needed: "{{ (config_validate_services + (['postgres'] if config_json.database.type == 'vm' and config_json.database.vm != '' else [])) | unique }}"
-config_validate_images_missing: "{{ config_validate_images_needed | reject('in', config_json.images | default({})) | list }}"
+config_validate_k3s_nodes: "{{ config_validate_instances.values() | selectattr('k3s', 'defined') | list }}"
+config_validate_control_plane: "{{ config_validate_k3s_nodes | selectattr('k3s', 'eq', 'control_plane') | list }}"
+config_validate_k3s_clouds: "{{ config_validate_k3s_nodes | map(attribute='cloud', default=config_json.default_cloud) | unique | list }}"
+config_validate_ip_indexes: "{{ (config_validate_instances.values() | map(attribute='ip_index') | list) + [config_json.vms.bastion.ip_index, config_json.k3s.api_nlb_ip_index | default(none)] | reject('none') | list }}"
 
 config_validate_checks:
-  - msg: 'no VM of vms.instances is named "bastion": the name of the bastion (built in every cloud from vms.bastion)'
+  - msg: 'no VM of vms.instances is named "bastion"'
     ok: "{{ 'bastion' not in config_validate_instances }}"
-  - msg: 'every ip_index is its own (vms.instances, k3s.api_nlb_ip_index, vms.bastion)'
+  - msg: 'every ip_index is its own (vms.instances, vms.bastion, k3s.api_nlb_ip_index)'
     ok: "{{ config_validate_ip_indexes | length == config_validate_ip_indexes | unique | length }}"
-  - msg: 'a VM with "cloud_logging" needs the permission "write_logs" (in its "permissions" or in vms.defaults.permissions)'
-    ok: "{{ config_validate_vms.values() | selectattr('cloud_logging') | rejectattr('permissions', 'contains', 'write_logs') | list | length == 0 }}"
-  - msg: 'a service may run on one VM only'
-    ok: "{{ config_validate_services | length == config_validate_services | unique | length }}"
-  - msg: 'queue_backend rabbitmq needs a VM with the "rabbitmq" service'
-    ok: "{{ not config_validate_app_on_vms or config_json.app.queue_backend != 'rabbitmq' or 'rabbitmq' in config_validate_services }}"
-  - msg: 'cache_backend redis needs a VM with the "redis" service'
-    ok: "{{ not config_validate_app_on_vms or config_json.app.cache_backend != 'redis' or 'redis' in config_validate_services }}"
-  - msg: 'tls.vm must run "ui" and have "cloudflare-api-token" in its "secrets"'
-    ok: "{{ not config_validate_app_on_vms or config_json.tls.domain == '' or ('ui' in config_validate_tls_vm.services | default([]) and 'cloudflare-api-token' in config_validate_tls_vm.secrets | default([])) }}"
-  - msg: 'database.vm must be a VM of vms.instances (or "" while no VM runs PostgreSQL)'
-    ok: "{{ config_json.database.vm == '' or config_json.database.vm in config_validate_instances }}"
-  - msg: 'images needs a tag for every service that runs ({{ config_validate_images_missing | join(", ") }} missing)'
-    ok: "{{ config_validate_images_missing | length == 0 }}"
-  - msg: 'the "k3s" of a VM is control_plane or worker'
-    ok: "{{ config_validate_k3s_roles | reject('in', ['control_plane', 'worker']) | list | length == 0 }}"
-  - msg: 'the k3s cluster: an odd number of VMs with "k3s": control_plane (1, 3, 5), all in one cloud'
-    ok: "{{ config_validate_k3s_nodes | length == 0 or (config_validate_k3s_roles | select('eq', 'control_plane') | list | length % 2 == 1 and config_validate_k3s_clouds | length == 1) }}"
-  - msg: 'VMs with "k3s" need the section k3s: version, api_nlb_ip_index, api_local_port, cert_manager_version'
-    ok: "{{ config_validate_k3s_nodes | length == 0 or ['version', 'api_nlb_ip_index', 'api_local_port', 'cert_manager_version'] | reject('in', config_validate_k3s) | list | length == 0 }}"
+  - msg: 'VMs with "k3s" need the section k3s'
+    ok: "{{ config_validate_k3s_nodes | length == 0 or 'k3s' in config_json }}"
+  - msg: 'an odd number of control_plane VMs (1, 3, 5)'
+    ok: "{{ config_validate_k3s_nodes | length == 0 or config_validate_control_plane | length % 2 == 1 }}"
+  - msg: 'all VMs with "k3s" in one cloud'
+    ok: "{{ config_validate_k3s_clouds | length <= 1 }}"

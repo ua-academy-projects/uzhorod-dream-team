@@ -48,15 +48,12 @@ variable "config" {
     })
   })
 
-  # The VMs together
-
   validation {
     condition     = !contains(keys(var.config.vms.instances), "bastion")
-    error_message = "config.json: the bastion is built by default in every cloud: remove it from vms.instances (its settings: vms.bastion)."
+    error_message = "config.json: \"bastion\" is the name of the bastion (built in every cloud from vms.bastion): give the VM another name."
   }
 
   validation {
-    # the VMs' ip_index (the k3s nodes' too), the bastion's and the k3s API's: each its own address in the subnet
     condition = length(distinct(concat(
       [for vm in values(var.config.vms.instances) : vm.ip_index],
       [var.config.vms.bastion.ip_index],
@@ -66,12 +63,9 @@ variable "config" {
   }
 
   validation {
-    # "" while no VM runs PostgreSQL (e.g. the application is not on the VMs, as while they are k3s nodes)
     condition     = var.config.database.type != "vm" || var.config.database.vm == "" || contains(keys(var.config.vms.instances), var.config.database.vm)
     error_message = "config.json: database.vm must be one of vms.instances (or \"\" while no VM runs PostgreSQL)."
   }
-
-  # The k3s cluster: its nodes are the VMs with "k3s"
 
   validation {
     condition     = alltrue([for vm in values(var.config.vms.instances) : vm.k3s == null ? true : contains(["control_plane", "worker"], vm.k3s)])
@@ -79,13 +73,11 @@ variable "config" {
   }
 
   validation {
-    # the control plane: 1, 3, 5... nodes (etcd keeps a majority)
     condition     = length([for vm in values(var.config.vms.instances) : vm if vm.k3s != null]) == 0 ? true : length([for vm in values(var.config.vms.instances) : vm if vm.k3s == "control_plane"]) % 2 == 1
     error_message = "config.json: the k3s cluster needs an odd number of VMs with \"k3s\": \"control_plane\" (1, 3, 5: etcd keeps a majority)."
   }
 
   validation {
-    # one cluster, one cloud: its nodes talk over one private network
     condition     = length(distinct([for vm in values(var.config.vms.instances) : coalesce(vm.cloud, var.config.default_cloud) if vm.k3s != null])) <= 1
     error_message = "config.json: the VMs with \"k3s\" must all be in one cloud."
   }
@@ -102,8 +94,6 @@ variable "config" {
     ])
     error_message = "config.json: a VM with cloud_logging needs the permission \"write_logs\" (in its permissions or in vms.defaults.permissions)."
   }
-
-  # The words of every VM must be in the tables of its cloud
 
   validation {
     condition = alltrue([

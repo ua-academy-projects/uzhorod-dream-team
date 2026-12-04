@@ -107,7 +107,7 @@ class SettingsTests(unittest.TestCase):
 
 
 class K3sTests(unittest.TestCase):
-    K3S = {"version": "v1", "api_nlb_ip_index": 60, "api_local_port": 16443}
+    K3S = {"version": "v1", "api_nlb_ip_index": 60}
     NODES = {"control-1": {"ip_index": 61, "size": "medium", "k3s": "control_plane"}, "worker-1": {"ip_index": 71, "k3s": "worker"}}
 
     def config(self, **node):

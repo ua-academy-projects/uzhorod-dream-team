@@ -11,9 +11,7 @@ locals {
     host_key_secret  = "${var.config.prefix}-ssh-host-key"
     region           = var.region
     private_subnet   = var.network.subnet_cidr
-    tailscale        = var.vm.tailscale
     tailscale_secret = "${var.config.prefix}-tailscale-auth-key"
-    forwards         = var.forwards
     hostname         = "${var.config.prefix}-bastion-aws"
   })
 }

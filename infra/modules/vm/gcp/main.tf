@@ -8,9 +8,7 @@ locals {
     prefix           = var.config.prefix
     ssh_port         = var.config.ssh.bastion_port
     host_key_secret  = "${var.config.prefix}-ssh-host-key"
-    tailscale        = var.vm.tailscale
     tailscale_secret = "${var.config.prefix}-tailscale-auth-key"
-    forwards         = var.forwards
     subnet           = var.subnet_cidr
     hostname         = "${var.config.prefix}-bastion-gcp"
   })
@@ -91,7 +89,7 @@ resource "google_compute_instance" "vm" {
     enable_secure_boot = true
   }
 
-  can_ip_forward = var.vm.tailscale
+  can_ip_forward = var.vm.bastion
 
   allow_stopping_for_update = true
 
