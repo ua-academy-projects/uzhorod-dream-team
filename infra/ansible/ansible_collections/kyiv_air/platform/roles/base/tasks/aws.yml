@@ -1,7 +1,13 @@
+- name: Install unzip for the AWS CLI installer
+  ansible.builtin.apt:
+    name: unzip
+    install_recommends: false
+
 - name: Install AWS CLI
-  community.general.snap:
-    name: aws-cli
-    classic: true
+  ansible.builtin.shell:
+    cmd: set -o pipefail && curl -fsSL https://awscli.amazonaws.com/v2/install.sh | bash -s -- --system --quiet
+    executable: /bin/bash
+    creates: /usr/local/bin/aws
 
 - name: Log in to ECR
   when: base_pulls_images

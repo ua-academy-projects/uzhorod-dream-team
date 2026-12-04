@@ -9,8 +9,6 @@ set -Eeuo pipefail
 readonly KEY_ATTEMPTS=30
 readonly KEY_RETRY_SECONDS=10
 
-export PATH=$PATH:/snap/bin
-
 fail() { echo "$*" >&2; exit 1; }
 
 configure_ssh() {
