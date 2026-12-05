@@ -30,7 +30,7 @@
     - citybikes.infra.config
     - citybikes.infra.k3s_worker
 
-- name: Kubeconfig of the cluster and cert-manager
+- name: Kubeconfig
   hosts: control_plane
   order: sorted
   gather_facts: false
@@ -38,5 +38,12 @@
   roles:
     - citybikes.infra.config
     - citybikes.infra.k3s_kubeconfig
-    - citybikes.infra.k3s_cert_manager
+
+- name: External Secrets and cert-manager, by Helm from localhost through Tailscale
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/{{ config_json.prefix }}.yaml"
+  roles:
     - citybikes.infra.k3s_external_secrets
+    - citybikes.infra.k3s_cert_manager

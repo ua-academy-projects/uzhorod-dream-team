@@ -1,31 +1,26 @@
 ---
 
-- name: External Secrets, installed by k3s from its Helm chart (k3s on control-plane has it's helm-controller)
-  ansible.builtin.command:
-    argv: [kubectl, apply, -f, -]
-    stdin: "{{ lookup('ansible.builtin.template', 'external-secrets.yaml.j2') }}"
-  register: k3s_external_secrets_chart
-  changed_when: "'unchanged' not in k3s_external_secrets_chart.stdout"
-  run_once: true
-
-- name: External Secrets runs
-  ansible.builtin.command:
-    argv: [kubectl, -n, external-secrets, rollout, status, "deployment/{{ item }}", --timeout=60s]
-  loop: [external-secrets, external-secrets-cert-controller, external-secrets-webhook]
-  register: k3s_external_secrets_rollout
-  until: k3s_external_secrets_rollout.rc == 0
-  retries: 30
-  delay: 10
-  changed_when: false
-  run_once: true
+- name: External Secrets installation
+  kubernetes.core.helm:
+    name: external-secrets
+    chart_repo_url: https://charts.external-secrets.io
+    chart_ref: external-secrets
+    chart_version: "{{ config_json.k3s.external_secrets_version }}"
+    release_namespace: external-secrets
+    create_namespace: true
+    wait: true
 
 - name: The ClusterSecretStore - Secret Manager, as the node
-  ansible.builtin.command:
-    argv: [kubectl, apply, -f, -]
-    stdin: "{{ lookup('ansible.builtin.file', 'cluster-secret-store.yaml') }}"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: external-secrets.io/v1
+      kind: ClusterSecretStore
+      metadata:
+        name: gcp-secret-manager
+      spec:
+        provider:
+          gcpsm: {}
   register: k3s_external_secrets_store
-  until: k3s_external_secrets_store.rc == 0
+  until: k3s_external_secrets_store is succeeded
   retries: 6
   delay: 10
-  changed_when: "'unchanged' not in k3s_external_secrets_store.stdout"
-  run_once: true

@@ -20,7 +20,10 @@
     - name: The install (the binary and its systemd unit; started below)
       ansible.builtin.command:
         argv: [sh, "{{ k3s_install_script }}"]
-      environment: "{{ k3s_install_env }}"
+      environment:
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+        INSTALL_K3S_EXEC: "{{ 'server' if k3s_role == 'control_plane' else 'agent' }}"
+        INSTALL_K3S_SKIP_START: "true"
       changed_when: true
       notify: Restart k3s
 

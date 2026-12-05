@@ -9,3 +9,5 @@ collections:
     version: ">=3.10.0"
   - name: cloud.terraform   
     version: ">=3.0.0"
+  - name: kubernetes.core
+    version: ">=6.5.0"
