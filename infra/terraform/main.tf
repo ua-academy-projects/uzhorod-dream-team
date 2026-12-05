@@ -11,7 +11,8 @@ module "topology" {
 module "iam" {
   source = "./modules/iam"
 
-  cfg = local.cfg
+  topology = module.topology
+  cfg      = local.cfg
 }
 
 module "network" {
@@ -24,6 +25,7 @@ module "network" {
 module "registry" {
   source = "./modules/registry"
 
+  topology   = module.topology
   cfg        = local.cfg
   identities = module.iam.identities
 }
@@ -31,11 +33,10 @@ module "registry" {
 module "secrets" {
   source = "./modules/secrets"
 
-  topology   = module.topology
-  cfg        = local.cfg
-  identities = module.iam.identities
-  revisions  = var.secret_revisions
-  payloads   = var.secret_payloads
+  topology  = module.topology
+  cfg       = local.cfg
+  revisions = var.secret_revisions
+  payloads  = var.secret_payloads
 }
 
 module "tailscale" {

@@ -25,7 +25,7 @@
     fetcher_rabbitmq_url: "amqp://kyiv_air:{{ kyiv_air_secrets['rabbitmq-password'] }}@{{ database_vm.private_ip }}:5672/kyiv-air"
   ansible.builtin.set_fact:
     fetcher_env: >-
-      {{ fetcher_vm.env | default({}) | combine(
+      {{ fetcher_service.env | default({}) | combine(
            {
              'PORT': '8080',
              'POSTGRES_ONLY': config_json.modes.postgres_only | string | lower,

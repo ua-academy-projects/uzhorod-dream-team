@@ -14,5 +14,5 @@
     - role: kyiv_air.platform.base
     - role: kyiv_air.platform.ops_agent
     - role: kyiv_air.platform.secrets
-      secrets_names: "{{ config_json.vm.instances.fetcher.secrets }}"
+      secrets_names: "{{ config_json.services.fetcher.secrets }}"
     - role: kyiv_air.platform.fetcher

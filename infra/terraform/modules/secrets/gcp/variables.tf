@@ -11,16 +11,6 @@ variable "names" {
   description = "Secrets to store"
 }
 
-variable "vm_secrets" {
-  type        = map(set(string))
-  description = "Secrets each VM may read, by VM name"
-}
-
-variable "identities" {
-  type        = map(object({ email = string }))
-  description = "VM service accounts used to grant secret access"
-}
-
 variable "payloads" {
   type        = map(string)
   description = "Map of secret names to their values. Only secrets being created or rotated need one; a missing value is stored as change_me, which Ansible rejects."

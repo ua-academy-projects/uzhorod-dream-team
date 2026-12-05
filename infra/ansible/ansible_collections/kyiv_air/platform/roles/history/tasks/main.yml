@@ -18,11 +18,11 @@
     history_redis_url: "redis://:{{ kyiv_air_secrets['redis-password'] }}@{{ database_vm.private_ip }}:6379/0"
     history_rabbitmq_url: "amqp://kyiv_air:{{ kyiv_air_secrets['rabbitmq-password'] }}@{{ database_vm.private_ip }}:5672/kyiv-air"
     history_origins: >-
-      {{ (((history_vm.env | default({})).ALLOWED_ORIGINS | default('')).split(',') | select | list
+      {{ (((history_service.env | default({})).ALLOWED_ORIGINS | default('')).split(',') | select | list
            + ['https://' ~ config_json.cloudflare.domain]) | unique | join(',') }}
   ansible.builtin.set_fact:
     history_env: >-
-      {{ history_vm.env | default({}) | combine(
+      {{ history_service.env | default({}) | combine(
            {
              'PORT': '8081',
              'POSTGRES_ONLY': config_json.modes.postgres_only | string | lower,

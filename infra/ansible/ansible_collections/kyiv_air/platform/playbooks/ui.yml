@@ -14,6 +14,6 @@
     - role: kyiv_air.platform.base
     - role: kyiv_air.platform.ops_agent
     - role: kyiv_air.platform.secrets
-      secrets_names: "{{ config_json.vm.instances.ui.secrets }}"
+      secrets_names: "{{ config_json.services.ui.secrets }}"
     - role: kyiv_air.platform.certbot
     - role: kyiv_air.platform.ui

@@ -4,12 +4,12 @@ variable "cfg" {
   })
 }
 
-variable "vm_images" {
-  type        = map(set(string))
-  description = "Images each VM may pull, by VM name"
+variable "images" {
+  type        = set(string)
+  description = "Images to create a repository for"
 }
 
 variable "identities" {
   type        = map(object({ role_name = string }))
-  description = "VM roles used to grant pull access"
+  description = "VM roles, by VM name. Each may pull every image."
 }

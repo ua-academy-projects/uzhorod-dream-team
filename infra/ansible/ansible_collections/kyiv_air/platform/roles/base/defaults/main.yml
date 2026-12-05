@@ -4,5 +4,4 @@ base_packages:
   - gnupg
   - jq
 base_docker_min_major: 28
-base_vm: "{{ config_json.vm.instances[inventory_hostname | replace(config_json.name_prefix ~ '-', '', 1)] }}"
-base_pulls_images: "{{ base_vm.registry_images | default([], true) | length > 0 }}"
+base_pulls_images: "{{ config_json.registry.images | default([], true) | length > 0 }}"

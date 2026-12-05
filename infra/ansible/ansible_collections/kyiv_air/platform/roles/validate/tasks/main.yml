@@ -185,18 +185,15 @@
         validate_subnet_zone: "{{ item.value.zone | default(config_json.zone) }}"
         validate_zones: "{{ (config_json.mappings.aws.regions[config_json.region] | default({})).zones | default({}) }}"
 
-    - name: Check that every VM's registry images are built by the images role
+    - name: Check that the registry images are built by the images role
       assert:
         that: validate_unknown_images | length == 0
-        fail_msg: "VM {{ item.key }}: registry_images has images that Ansible does not build: {{ validate_unknown_images | join(', ') }}"
+        fail_msg: "registry.images has images that Ansible does not build: {{ validate_unknown_images | join(', ') }}"
         quiet: true
-      loop: "{{ config_json.vm.instances | dict2items }}"
-      loop_control:
-        label: "{{ item.key }}"
       vars:
         validate_built_images: >-
           {{ (lookup('file', role_path ~ '/../images/defaults/main.yml') | from_yaml).images_components | map(attribute='name') | list }}
-        validate_unknown_images: "{{ item.value.registry_images | default([]) | difference(validate_built_images) }}"
+        validate_unknown_images: "{{ config_json.registry.images | default([]) | difference(validate_built_images) }}"
 
     - name: Check that every VM's neutral values have mappings for its provider
       assert:
@@ -252,21 +249,6 @@
         validate_sql: "{{ config_json.managed_sql | default({}) }}"
         validate_disk: "{{ [validate_sql.disk_size_gb | default(10), 20 if validate_sql_provider == 'aws' else 0] | max }}"
         validate_max_disk: "{{ validate_sql.max_disk_size_gb | default(100) }}"
-
-    - name: Check that Cloud SQL clients run on GCP
-      assert:
-        that: validate_off_gcp | length == 0
-        fail_msg: >-
-          Cloud SQL clients reach the database through the Cloud SQL Auth Proxy with their GCP service account,
-          so they must run on GCP: {{ validate_off_gcp | join(', ') }}
-        quiet: true
-      when: config_json.modes.managed_sql and validate_sql_provider == 'gcp'
-      vars:
-        validate_clients: "{{ ['history'] + (['fetcher'] if config_json.modes.postgres_only else []) }}"
-        validate_off_gcp: >-
-          {{ validate_clients | select('in', config_json.vm.instances)
-             | reject('in', validate_resolved | dict2items | selectattr('value.provider', 'eq', 'gcp') | map(attribute='key') | list)
-             | list }}
 
     - name: Check that firewall rules reference existing VM groups
       assert:

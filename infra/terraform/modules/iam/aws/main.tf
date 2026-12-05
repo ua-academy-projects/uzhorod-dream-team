@@ -1,10 +1,3 @@
-locals {
-  vms = {
-    for name, vm in var.cfg.vm.instances : name => vm
-    if coalesce(vm.provider, var.cfg.provider) == "aws" && (length(vm.registry_images) > 0 || length(vm.secrets) > 0)
-  }
-}
-
 data "aws_iam_policy_document" "assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -17,7 +10,7 @@ data "aws_iam_policy_document" "assume" {
 }
 
 resource "aws_iam_role" "vm" {
-  for_each = local.vms
+  for_each = var.vm_names
 
   name               = "${var.cfg.name_prefix}-${each.key}"
   path               = "/${var.cfg.name_prefix}/"

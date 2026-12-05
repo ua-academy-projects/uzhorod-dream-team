@@ -1,17 +1,15 @@
-locals {
-  providers = toset([for vm in values(var.cfg.vm.instances) : lookup(vm, "provider", var.cfg.provider)])
-}
-
 module "gcp" {
   source = "./gcp"
-  count  = contains(local.providers, "gcp") ? 1 : 0
+  count  = length(var.topology.vm_names.gcp) > 0 ? 1 : 0
 
-  cfg = var.cfg
+  cfg      = var.cfg
+  vm_names = var.topology.vm_names.gcp
 }
 
 module "aws" {
   source = "./aws"
-  count  = contains(local.providers, "aws") ? 1 : 0
+  count  = length(var.topology.vm_names.aws) > 0 ? 1 : 0
 
-  cfg = var.cfg
+  cfg      = var.cfg
+  vm_names = var.topology.vm_names.aws
 }

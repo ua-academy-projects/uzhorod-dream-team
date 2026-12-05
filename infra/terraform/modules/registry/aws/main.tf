@@ -1,9 +1,5 @@
-locals {
-  images = toset(flatten([for images in values(var.vm_images) : tolist(images)]))
-}
-
 resource "aws_ecr_repository" "image" {
-  for_each = local.images
+  for_each = var.images
 
   name                 = "${var.cfg.name_prefix}/${each.value}"
   image_tag_mutability = "IMMUTABLE"

@@ -5,18 +5,16 @@
   changed_when: false
   failed_when: images_status.stdout | length > 0 or images_status.rc != 0
 
-- name: Group the registry images by the provider of the VMs that pull them
+- name: Push every registry image to each cloud that runs VMs
   ansible.builtin.set_fact:
-    images_by_provider: >-
-      {{ images_by_provider | default({}) | combine({
-           images_vm_provider: ((images_by_provider | default({}))[images_vm_provider] | default([])
-                                + item.value.registry_images | default([], true)) | unique
-         }) }}
-  loop: "{{ config_json.vm.instances | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
+    images_by_provider: "{{ dict(images_providers | product([config_json.registry.images | default([])])) }}"
   vars:
-    images_vm_provider: "{{ item.value.provider | default(config_json.provider, true) }}"
+    images_skip_db: "{{ config_json.modes.managed_sql and config_json.modes.postgres_only }}"
+    images_providers: >-
+      {{ config_json.vm.instances | dict2items
+         | rejectattr('key', 'in', ['db'] if images_skip_db else [])
+         | map(attribute='value') | map(attribute='provider', default=config_json.provider)
+         | unique | list }}
 
 - name: Build and push the images for each registry
   ansible.builtin.include_tasks: push.yml

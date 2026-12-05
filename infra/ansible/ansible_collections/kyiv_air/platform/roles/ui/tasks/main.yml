@@ -13,7 +13,7 @@
 
 - name: Build the UI environment
   ansible.builtin.set_fact:
-    ui_env: "{{ (ui_vm.env | default({})) | combine({'HISTORY_URL': 'http://' ~ ui_history_ip ~ ':8081', 'CERTBOT_DOMAIN': config_json.cloudflare.domain}) }}"
+    ui_env: "{{ (ui_service.env | default({})) | combine({'HISTORY_URL': 'http://' ~ ui_history_ip ~ ':8081', 'CERTBOT_DOMAIN': config_json.cloudflare.domain}) }}"
     ui_mounts:
       - type: bind
         source: /etc/letsencrypt
