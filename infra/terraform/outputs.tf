@@ -17,3 +17,7 @@ output "managed_sql" {
 output "bastions" {
   value = module.vm.bastions
 }
+
+output "load_balancers" {
+  value = module.load_balancer.ips
+}

@@ -2,7 +2,7 @@ resource "cloudflare_dns_record" "ui" {
   zone_id = var.cloudflare_zone
   name    = local.cfg.cloudflare.domain
   type    = "A"
-  content = module.network.public_ips["ui"]
+  content = module.load_balancer.ips[local.cfg.cloudflare.load_balancer]
   proxied = true
   ttl     = 1
 }

@@ -69,6 +69,15 @@ module "vm" {
   depends_on = [module.tailscale]
 }
 
+module "load_balancer" {
+  source = "./modules/load-balancer"
+
+  topology = module.topology
+  cfg      = local.cfg
+  network  = module.network
+  vms      = module.vm.instances
+}
+
 module "monitoring" {
   source = "./modules/monitoring"
   count  = contains(keys(local.cfg), "monitoring") && try(local.cfg.monitoring.enabled, true) ? 1 : 0
