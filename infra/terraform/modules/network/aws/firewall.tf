@@ -6,6 +6,7 @@ locals {
     for name, rule in var.cfg.network.firewall_rules : name => {
       target_groups = sort([for group in rule.target_groups : group if contains(local.sg_groups, group)])
       ports         = sort([for port in rule.ports : tostring(port)])
+      protocol      = rule.protocol
       source_ranges = sort(distinct(concat(
         tolist(rule.source_ranges),
         flatten([for group in rule.source_groups : lookup(var.group_ranges, group, [])]),
@@ -18,9 +19,10 @@ locals {
   ingress_rules = merge([
     for name, rule in local.aws_firewall_rules : {
       for pair in setproduct(rule.target_groups, rule.ports) : "${name}-${pair[0]}-${pair[1]}" => {
-        rule  = name
-        group = pair[0]
-        port  = tonumber(pair[1])
+        rule     = name
+        group    = pair[0]
+        port     = tonumber(pair[1])
+        protocol = rule.protocol
       }
     }
   ]...)
@@ -77,7 +79,7 @@ resource "aws_vpc_security_group_ingress_rule" "ingress" {
 
   security_group_id = aws_security_group.groups[each.value.group].id
   prefix_list_id    = aws_ec2_managed_prefix_list.ingress[each.value.rule].id
-  ip_protocol       = "tcp"
+  ip_protocol       = each.value.protocol
   from_port         = each.value.port
   to_port           = each.value.port
 }

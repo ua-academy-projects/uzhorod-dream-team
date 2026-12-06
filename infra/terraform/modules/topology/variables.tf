@@ -7,8 +7,7 @@ variable "cfg" {
       }))
     })
     modes = object({
-      postgres_only = bool
-      managed_sql   = bool
+      managed_sql = bool
     })
     managed_sql = optional(object({
       provider = optional(string)

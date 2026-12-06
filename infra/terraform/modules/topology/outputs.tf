@@ -10,5 +10,5 @@ output "sql_provider" {
 
 output "vm_names" {
   value       = local.vm_names
-  description = "Names of the VMs deployed on each cloud. The db VM is left out when managed SQL serves Postgres"
+  description = "Names of the VMs deployed on each cloud"
 }

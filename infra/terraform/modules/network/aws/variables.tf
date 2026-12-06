@@ -24,6 +24,7 @@ variable "cfg" {
         source_ranges = optional(set(string), [])
         target_groups = set(string)
         ports         = set(number)
+        protocol      = optional(string, "tcp")
       }))
     })
   })

@@ -2,11 +2,10 @@ module "gcp" {
   source = "./gcp"
   count  = var.topology.sql_provider == "gcp" ? 1 : 0
 
-  cfg              = var.cfg
-  network          = var.network.gcp
-  secrets          = var.secrets.gcp
-  service_accounts = var.identities.gcp
-  revisions        = var.revisions
+  cfg       = var.cfg
+  network   = var.network.gcp
+  secrets   = var.secrets.gcp
+  revisions = var.revisions
 }
 
 module "aws" {

@@ -7,6 +7,7 @@ locals {
     for name, rule in var.cfg.network.firewall_rules : name => {
       target_groups = rule.target_groups
       ports         = rule.ports
+      protocol      = rule.protocol
       source_ranges = sort(distinct(concat(
         tolist(rule.source_ranges),
         flatten([for group in rule.source_groups : lookup(var.group_ranges, group, [])]),
@@ -100,7 +101,7 @@ resource "google_compute_firewall" "ingress" {
   }
 
   allow {
-    protocol = "tcp"
+    protocol = each.value.protocol
     ports    = sort([for port in each.value.ports : tostring(port)])
   }
 }

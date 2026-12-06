@@ -50,12 +50,11 @@ module "managed_sql" {
   source = "./modules/managed-sql"
   count  = local.cfg.modes.managed_sql ? 1 : 0
 
-  topology   = module.topology
-  cfg        = local.cfg
-  network    = module.network
-  secrets    = module.secrets.secrets
-  identities = module.iam.identities
-  revisions  = var.secret_revisions
+  topology  = module.topology
+  cfg       = local.cfg
+  network   = module.network
+  secrets   = module.secrets.secrets
+  revisions = var.secret_revisions
 }
 
 module "vm" {

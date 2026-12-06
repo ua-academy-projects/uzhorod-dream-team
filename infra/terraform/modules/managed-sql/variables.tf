@@ -13,11 +13,6 @@ variable "secrets" {
   description = "Secrets by provider and name, from the secrets module"
 }
 
-variable "identities" {
-  type        = object({ gcp = any, aws = any })
-  description = "Workload identities by provider and VM name, from the iam module"
-}
-
 variable "revisions" {
   type        = map(number)
   description = "Map of secret names to their current version number"

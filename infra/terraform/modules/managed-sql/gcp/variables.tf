@@ -21,7 +21,6 @@ variable "cfg" {
       name           = string
       migration_user = optional(string, "kyiv_air_migrate")
     })
-    modes = object({ postgres_only = bool })
     managed_sql = object({
       version               = string
       size                  = optional(string, "micro")
@@ -55,10 +54,4 @@ variable "secrets" {
 variable "revisions" {
   type    = map(number)
   default = {}
-}
-
-variable "service_accounts" {
-  type        = map(object({ email = string }))
-  description = "VM service accounts granted Cloud SQL client access"
-  default     = {}
 }
