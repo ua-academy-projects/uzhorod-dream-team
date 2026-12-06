@@ -34,7 +34,7 @@ variable "group_ranges" {
 
 variable "remote_cidrs" {
   type        = map(string)
-  description = "Subnet CIDRs of the other active clouds, reachable through the bastion, keyed by <provider>-<subnet>"
+  description = "CIDRs reachable through the bastion: the tailnet (key tailnet) and the subnets of the other active clouds (keys <provider>-<subnet>)"
 }
 
 variable "vms" {

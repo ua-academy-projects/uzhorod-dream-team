@@ -5,12 +5,16 @@ locals {
     { cloudflare = sort(data.cloudflare_ip_ranges.proxy.ipv4_cidrs) },
   )
   active_clouds = var.topology.active_clouds
+  tailnet_cidr  = try(var.cfg.tailscale.cidr, "100.64.0.0/10")
   remote_cidrs = {
-    for cloud in local.active_clouds : cloud => merge([
-      for other in local.active_clouds : {
-        for name, subnet in var.cfg.network.subnets[other] : "${other}-${name}" => subnet.cidr
-      } if other != cloud
-    ]...)
+    for cloud in local.active_clouds : cloud => merge(
+      { tailnet = local.tailnet_cidr },
+      [
+        for other in local.active_clouds : {
+          for name, subnet in var.cfg.network.subnets[other] : "${other}-${name}" => subnet.cidr
+        } if other != cloud
+      ]...
+    )
   }
 }
 
