@@ -25,18 +25,19 @@ module "network" {
 module "registry" {
   source = "./modules/registry"
 
-  topology   = module.topology
-  cfg        = local.cfg
-  identities = module.iam.identities
+  topology     = module.topology
+  cfg          = local.cfg
+  image_puller = module.iam.image_puller
 }
 
 module "secrets" {
   source = "./modules/secrets"
 
-  topology  = module.topology
-  cfg       = local.cfg
-  revisions = var.secret_revisions
-  payloads  = var.secret_payloads
+  topology   = module.topology
+  cfg        = local.cfg
+  revisions  = var.secret_revisions
+  payloads   = var.secret_payloads
+  principals = module.iam.principals
 }
 
 module "tailscale" {

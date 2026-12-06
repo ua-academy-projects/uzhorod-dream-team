@@ -3,9 +3,9 @@ variable "cfg" {
   description = "Deployment config"
 }
 
-variable "identities" {
-  type        = object({ gcp = any, aws = any })
-  description = "Workload identities by provider and VM name, from the iam module"
+variable "image_puller" {
+  type        = object({ email = string })
+  description = "GCP service account the k3s cluster pulls images with, from the iam module"
 }
 
 variable "topology" {

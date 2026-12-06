@@ -13,10 +13,11 @@ module "gcp" {
   source = "./gcp"
   count  = length(local.names.gcp) > 0 ? 1 : 0
 
-  cfg       = var.cfg
-  names     = local.names.gcp
-  payloads  = var.payloads
-  revisions = var.revisions
+  cfg        = var.cfg
+  names      = local.names.gcp
+  payloads   = var.payloads
+  revisions  = var.revisions
+  principals = var.principals
 }
 
 module "aws" {

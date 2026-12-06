@@ -23,3 +23,8 @@ variable "topology" {
   })
   description = "Outputs of the topology module"
 }
+
+variable "principals" {
+  type        = map(string)
+  description = "GCP IAM principals of the services' Kubernetes service accounts, from the iam module"
+}

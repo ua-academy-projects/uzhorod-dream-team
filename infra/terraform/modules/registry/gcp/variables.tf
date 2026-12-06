@@ -16,7 +16,7 @@ variable "cfg" {
   })
 }
 
-variable "identities" {
-  type        = map(object({ email = string }))
-  description = "VM service accounts, by VM name. Each may pull every image."
+variable "image_puller" {
+  type        = object({ email = string })
+  description = "Service account the k3s cluster pulls images with. It may pull every image."
 }
