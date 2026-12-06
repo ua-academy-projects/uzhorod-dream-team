@@ -4,6 +4,21 @@
     fail_msg: "load_balancers.{{ k3s_server_api_load_balancer }} must exist and set private_ip; k3s adds it to the API certificate."
     quiet: true
 
+- name: Create the k3s manifests directory
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - "{{ k3s_server_data_dir }}"
+    - "{{ k3s_server_data_dir }}/manifests"
+
+- name: Keep Traefik off the servers, through a manifest k3s applies itself
+  ansible.builtin.copy:
+    src: traefik-config.yaml
+    dest: "{{ k3s_server_data_dir }}/manifests/traefik-config.yaml"
+    mode: "0600"
+
 - name: Look for an existing k3s server
   ansible.builtin.stat:
     path: "{{ k3s_server_token_path }}"

@@ -1,0 +1,9 @@
+- name: Install cert-manager
+  kubernetes.core.helm:
+    name: "{{ k8s_cert_manager_release }}"
+    chart_ref: "{{ k8s_cert_manager_chart }}"
+    chart_version: "{{ k8s_cert_manager_version }}"
+    release_namespace: "{{ k8s_cert_manager_namespace }}"
+    create_namespace: true
+    values: "{{ k8s_cert_manager_values }}"
+    wait: true

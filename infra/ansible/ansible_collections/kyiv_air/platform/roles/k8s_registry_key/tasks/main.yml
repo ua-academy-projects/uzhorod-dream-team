@@ -1,0 +1,24 @@
+- name: Read the stored pull key
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - secrets
+      - versions
+      - access
+      - latest
+      - "--project={{ k8s_registry_key_project }}"
+      - "--secret={{ k8s_registry_key_secret }}"
+  register: k8s_registry_key_stored
+  changed_when: false
+  no_log: true
+
+- name: Create a key for the image puller and store it, while the secret holds the placeholder
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail &&
+      gcloud iam service-accounts keys create - --iam-account={{ k8s_registry_key_account | quote }} --project={{ k8s_registry_key_project | quote }}
+      | gcloud secrets versions add {{ k8s_registry_key_secret | quote }} --project={{ k8s_registry_key_project | quote }} --data-file=-
+    executable: /bin/bash
+  when: k8s_registry_key_stored.stdout | trim == k8s_registry_key_placeholder
+  changed_when: true
+  no_log: true

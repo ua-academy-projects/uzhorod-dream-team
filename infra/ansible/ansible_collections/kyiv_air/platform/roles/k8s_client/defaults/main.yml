@@ -1,0 +1,4 @@
+k8s_client_kubeconfig: "{{ lookup('env', 'KYIV_AIR_KUBECONFIG') or (lookup('env', 'HOME') ~ '/.kube/' ~ config_json.name_prefix ~ '.yaml') }}"
+k8s_client_environment:
+  KUBECONFIG: "{{ k8s_client_kubeconfig }}"
+  K8S_AUTH_KUBECONFIG: "{{ k8s_client_kubeconfig }}"

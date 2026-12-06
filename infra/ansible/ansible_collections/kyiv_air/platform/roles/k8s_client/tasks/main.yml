@@ -1,0 +1,39 @@
+- name: Look up the kubeconfig
+  ansible.builtin.stat:
+    path: "{{ k8s_client_kubeconfig }}"
+  register: k8s_client_kubeconfig_file
+
+- name: Require the kubeconfig
+  ansible.builtin.assert:
+    that: k8s_client_kubeconfig_file.stat.exists
+    fail_msg: "No kubeconfig at {{ k8s_client_kubeconfig }}. Run the k3s playbook first, or point KYIV_AIR_KUBECONFIG at it."
+    quiet: true
+
+- name: Look for the client tools
+  ansible.builtin.command:
+    argv: "{{ item.argv }}"
+  loop:
+    - { name: kubectl, argv: [kubectl, version, --client] }
+    - { name: helm, argv: [helm, version, --short] }
+    - { name: the kubernetes Python package, argv: ["{{ ansible_playbook_python }}", -c, import kubernetes] }
+  loop_control:
+    label: "{{ item.name }}"
+  register: k8s_client_tools
+  changed_when: false
+  failed_when: false
+
+- name: Require the client tools
+  ansible.builtin.assert:
+    that: k8s_client_missing | length == 0
+    fail_msg: >-
+      Missing {{ k8s_client_missing | join(', ') }}. Install kubectl and helm, and add the kubernetes package
+      to Ansible's Python (pipx inject ansible kubernetes, or pip install -r requirements.txt).
+    quiet: true
+  vars:
+    k8s_client_missing: "{{ k8s_client_tools.results | rejectattr('rc', 'eq', 0) | map(attribute='item.name') | list }}"
+
+- name: Reach the kube API
+  ansible.builtin.command:
+    argv: [kubectl, get, --raw, /readyz]
+  changed_when: false
+  environment: "{{ k8s_client_environment }}"

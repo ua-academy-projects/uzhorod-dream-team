@@ -1,0 +1,10 @@
+- name: Install External Secrets Operator
+  kubernetes.core.helm:
+    name: "{{ k8s_external_secrets_release }}"
+    chart_repo_url: "{{ k8s_external_secrets_repo }}"
+    chart_ref: "{{ k8s_external_secrets_chart }}"
+    chart_version: "{{ k8s_external_secrets_version }}"
+    release_namespace: "{{ k8s_external_secrets_namespace }}"
+    create_namespace: true
+    values: "{{ k8s_external_secrets_values }}"
+    wait: true

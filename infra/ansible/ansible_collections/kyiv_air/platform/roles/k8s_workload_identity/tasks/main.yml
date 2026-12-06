@@ -1,0 +1,93 @@
+- name: Require a valid provider ID
+  ansible.builtin.assert:
+    that: k8s_workload_identity_provider is match('^[a-z0-9-]{4,32}$')
+    fail_msg: "Provider ID {{ k8s_workload_identity_provider }} must be 4 to 32 characters of lowercase letters, digits and dashes."
+    quiet: true
+
+- name: Read the workload identity pool
+  ansible.builtin.command:
+    argv: "{{ ['gcloud', 'iam', 'workload-identity-pools', 'describe', k8s_workload_identity_pool, '--format=json'] + k8s_workload_identity_gcloud_scope }}"
+  register: k8s_workload_identity_pool_read
+  changed_when: false
+
+- name: Remember the audience that federated tokens are issued for
+  ansible.builtin.set_fact:
+    k8s_workload_identity_audience: >-
+      //iam.googleapis.com/{{ (k8s_workload_identity_pool_read.stdout | from_json).name }}/providers/{{ k8s_workload_identity_provider }}
+
+- name: Read the cluster's service account token issuer
+  ansible.builtin.command:
+    argv: [kubectl, get, --raw, /.well-known/openid-configuration]
+  register: k8s_workload_identity_discovery
+  changed_when: false
+
+- name: Read the cluster's token signing keys
+  ansible.builtin.command:
+    argv: [kubectl, get, --raw, /openid/v1/jwks]
+  register: k8s_workload_identity_jwks
+  changed_when: false
+
+- name: Read the pool's providers, deleted ones included
+  ansible.builtin.command:
+    argv: >-
+      {{ ['gcloud', 'iam', 'workload-identity-pools', 'providers', 'list',
+          '--workload-identity-pool=' ~ k8s_workload_identity_pool, '--show-deleted', '--format=json']
+         + k8s_workload_identity_gcloud_scope }}
+  register: k8s_workload_identity_providers
+  changed_when: false
+
+- name: Compare the provider with the cluster
+  ansible.builtin.set_fact:
+    k8s_workload_identity_state: "{{ k8s_workload_identity_current.state | default('MISSING') }}"
+    k8s_workload_identity_in_sync: >-
+      {{ k8s_workload_identity_current.oidc is defined
+         and k8s_workload_identity_current.oidc.issuerUri == k8s_workload_identity_issuer
+         and (k8s_workload_identity_current.oidc.jwksJson | default('{}') | from_json) == k8s_workload_identity_keys
+         and k8s_workload_identity_current.attributeMapping == k8s_workload_identity_mapping }}
+  vars:
+    k8s_workload_identity_current: >-
+      {{ k8s_workload_identity_providers.stdout | from_json
+         | selectattr('name', 'search', '/providers/' ~ k8s_workload_identity_provider ~ '$') | first | default({}) }}
+    k8s_workload_identity_issuer: "{{ (k8s_workload_identity_discovery.stdout | from_json).issuer }}"
+    k8s_workload_identity_keys: "{{ k8s_workload_identity_jwks.stdout | from_json }}"
+    k8s_workload_identity_mapping: "{{ dict([k8s_workload_identity_attribute_mapping.split('=', 1)]) }}"
+
+- name: Restore a deleted provider
+  ansible.builtin.command:
+    argv: >-
+      {{ ['gcloud', 'iam', 'workload-identity-pools', 'providers', 'undelete', k8s_workload_identity_provider,
+          '--workload-identity-pool=' ~ k8s_workload_identity_pool] + k8s_workload_identity_gcloud_scope }}
+  when: k8s_workload_identity_state == 'DELETED'
+  changed_when: true
+
+- name: Create or update the provider from the cluster's keys
+  when: k8s_workload_identity_state == 'DELETED' or not k8s_workload_identity_in_sync
+  block:
+    - name: Create a file for the signing keys
+      ansible.builtin.tempfile:
+        suffix: .jwks.json
+      register: k8s_workload_identity_jwks_file
+
+    - name: Write the signing keys
+      ansible.builtin.copy:
+        content: "{{ k8s_workload_identity_jwks.stdout }}"
+        dest: "{{ k8s_workload_identity_jwks_file.path }}"
+        mode: "0600"
+
+    - name: Create or update the provider
+      ansible.builtin.command:
+        argv: >-
+          {{ ['gcloud', 'iam', 'workload-identity-pools', 'providers',
+              'create-oidc' if k8s_workload_identity_state == 'MISSING' else 'update-oidc',
+              k8s_workload_identity_provider,
+              '--workload-identity-pool=' ~ k8s_workload_identity_pool,
+              '--issuer-uri=' ~ (k8s_workload_identity_discovery.stdout | from_json).issuer,
+              '--attribute-mapping=' ~ k8s_workload_identity_attribute_mapping,
+              '--jwk-json-path=' ~ k8s_workload_identity_jwks_file.path] + k8s_workload_identity_gcloud_scope }}
+      changed_when: true
+  always:
+    - name: Remove the signing keys file
+      ansible.builtin.file:
+        path: "{{ k8s_workload_identity_jwks_file.path }}"
+        state: absent
+      when: k8s_workload_identity_jwks_file.path is defined

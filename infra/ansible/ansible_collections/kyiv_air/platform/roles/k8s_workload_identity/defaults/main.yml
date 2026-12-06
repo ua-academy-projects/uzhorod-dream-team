@@ -1,0 +1,7 @@
+k8s_workload_identity_project: "{{ config_json.gcp.project_id }}"
+k8s_workload_identity_pool: "{{ config_json.k8s.workload_identity_pool }}"
+k8s_workload_identity_provider: k3s-cluster
+k8s_workload_identity_attribute_mapping: google.subject=assertion.sub
+k8s_workload_identity_gcloud_scope:
+  - "--project={{ k8s_workload_identity_project }}"
+  - --location=global

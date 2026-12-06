@@ -1,0 +1,7 @@
+k8s_external_secrets_release: external-secrets
+k8s_external_secrets_namespace: external-secrets
+k8s_external_secrets_repo: https://charts.external-secrets.io
+k8s_external_secrets_chart: external-secrets
+k8s_external_secrets_version: "{{ config_json.k8s.charts.external_secrets }}"
+k8s_external_secrets_values:
+  installCRDs: true

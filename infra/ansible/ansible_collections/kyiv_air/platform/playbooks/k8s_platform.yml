@@ -1,0 +1,22 @@
+- name: Validate the deployment config
+  hosts: localhost
+  gather_facts: false
+  tags: [always]
+  roles:
+    - role: kyiv_air.platform.validate
+
+- name: Cluster platform
+  hosts: localhost
+  gather_facts: false
+  environment: "{{ k8s_client_environment }}"
+  roles:
+    - role: kyiv_air.platform.k8s_client
+      tags: [always]
+    - role: kyiv_air.platform.k8s_workload_identity
+      tags: [workload_identity]
+    - role: kyiv_air.platform.k8s_registry_key
+      tags: [registry_key]
+    - role: kyiv_air.platform.k8s_external_secrets
+      tags: [external_secrets]
+    - role: kyiv_air.platform.k8s_cert_manager
+      tags: [cert_manager]

@@ -1,7 +1,7 @@
 k3s_server_api_load_balancer: kube-api
 k3s_server_api_ip: "{{ (config_json.load_balancers[k3s_server_api_load_balancer] | default({})).private_ip | default('') }}"
 k3s_server_join_ip: "{{ '' if inventory_hostname == k3s_bootstrap_host else hostvars[k3s_bootstrap_host].ansible_host }}"
-k3s_server_token_path: /var/lib/rancher/k3s/server/token
+k3s_server_token_path: "{{ k3s_server_data_dir }}/token"
 k3s_server_taints:
   - CriticalAddonsOnly=true:NoExecute
 k3s_server_config: >-
@@ -16,3 +16,4 @@ k3s_server_config: >-
        {'server': 'https://' ~ k3s_server_join_ip ~ ':6443', 'token': k3s_cluster_token}
        if k3s_server_join_ip | length > 0 else {'cluster-init': true}
      ) }}
+k3s_server_data_dir: /var/lib/rancher/k3s/server

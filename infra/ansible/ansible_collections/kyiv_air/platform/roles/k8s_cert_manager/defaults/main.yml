@@ -1,0 +1,7 @@
+k8s_cert_manager_release: cert-manager
+k8s_cert_manager_namespace: cert-manager
+k8s_cert_manager_chart: oci://quay.io/jetstack/charts/cert-manager
+k8s_cert_manager_version: "{{ config_json.k8s.charts.cert_manager }}"
+k8s_cert_manager_values:
+  crds:
+    enabled: true

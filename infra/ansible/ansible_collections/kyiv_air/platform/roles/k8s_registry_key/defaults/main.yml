@@ -1,0 +1,4 @@
+k8s_registry_key_project: "{{ config_json.gcp.project_id }}"
+k8s_registry_key_secret: registry-pull-key
+k8s_registry_key_account: "{{ config_json.name_prefix }}-image-puller@{{ k8s_registry_key_project }}.iam.gserviceaccount.com"
+k8s_registry_key_placeholder: change_me
