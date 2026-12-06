@@ -8,3 +8,13 @@ validate_providers: >-
       + (validate_vms | map(attribute='provider', default=config_json.provider) | list)) | unique }}
 validate_provider_names: [gcp, aws]
 validate_base_defaults: "{{ config_json.vm.defaults | dict2items | rejectattr('key', 'in', validate_provider_names) | items2dict }}"
+validate_load_balancers: "{{ config_json.load_balancers | default({}) }}"
+validate_private_ips: >-
+  {{ (validate_vms | map(attribute='private_ip') | list)
+     + (validate_load_balancers.values() | selectattr('private_ip', 'defined') | map(attribute='private_ip') | list) }}
+validate_lb_members: >-
+  {%- for lb_name, lb in validate_load_balancers.items() -%}
+  {%- for vm_name, vm in config_json.vm.instances.items() if vm.groups | intersect(lb.target_groups) | length > 0 -%}
+  {{ lb_name }}={{ vm_name }}{{ ' ' }}
+  {%- endfor -%}
+  {%- endfor -%}

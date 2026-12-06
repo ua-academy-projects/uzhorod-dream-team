@@ -17,7 +17,7 @@ locals {
           type    = coalesce(try(vm.boot_disk.type, null), try(local.defaults[cloud].boot_disk.type, null), local.defaults.boot_disk.type)
         }
       }
-      if contains(keys(try(var.network[cloud].vms, {})), name)
+      if contains(var.topology.vm_names[cloud], name)
     }
   }
 

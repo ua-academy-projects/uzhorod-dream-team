@@ -1,6 +1,6 @@
 output "secrets" {
   value = {
-    gcp = try(module.gcp[0].secrets, {})
-    aws = try(module.aws[0].secrets, {})
+    gcp = merge(module.gcp[*].secrets...)
+    aws = merge(module.aws[*].secrets...)
   }
 }

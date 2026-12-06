@@ -47,10 +47,8 @@
 
     - name: Check that private IPs are unique
       assert:
-        that: >-
-          (validate_vms | map(attribute='private_ip') | list | length)
-          == (validate_vms | map(attribute='private_ip') | list | unique | length)
-        fail_msg: "Two VMs share a private IP: {{ validate_vms | map(attribute='private_ip') | list }}"
+        that: validate_private_ips | length == validate_private_ips | unique | length
+        fail_msg: "Two VMs or load balancers share a private IP: {{ validate_private_ips }}"
         quiet: true
 
     - name: Check that subnet CIDRs do not overlap
@@ -262,3 +260,53 @@
              + (validate_rules | map(attribute='source_groups', default=[]) | flatten | difference(['cloudflare'])) }}
         validate_vm_groups: "{{ (validate_vms | map(attribute='groups') | flatten) + ['bastion'] }}"
         validate_unknown_groups: "{{ validate_rule_groups | unique | difference(validate_vm_groups) }}"
+
+    - name: Check that load balancers are only used on GCP
+      assert:
+        that: config_json.provider == 'gcp'
+        fail_msg: Load balancers are only implemented for GCP; set provider to gcp or remove load_balancers.
+        quiet: true
+      when: validate_load_balancers | length > 0
+
+    - name: Check that every load balancer has VMs
+      assert:
+        that: validate_lb_members.split() | select('match', '^' ~ item ~ '=') | list | length > 0
+        fail_msg: "Load balancer {{ item }}: no VM has any of its target_groups {{ validate_load_balancers[item].target_groups }}"
+        quiet: true
+      loop: "{{ validate_load_balancers | list }}"
+
+    - name: Check that no VM serves two load balancers
+      assert:
+        that: validate_shared | length == 0
+        fail_msg: "VMs serving more than one load balancer (GCP allows a VM in only one load-balanced instance group): {{ validate_shared | join(', ') }}"
+        quiet: true
+      vars:
+        validate_served: "{{ validate_lb_members.split() | map('regex_replace', '^[^=]*=', '') | list }}"
+        validate_shared: "{{ validate_served | community.general.counter | dict2items | selectattr('value', 'gt', 1) | map(attribute='key') | list }}"
+
+    - name: Check that internal load balancer subnets exist and hold their private IPs
+      assert:
+        that:
+          - validate_subnet_name in validate_gcp_subnets
+          - item.value.private_ip is not defined
+            or validate_gcp_subnets[validate_subnet_name].cidr | ansible.utils.network_in_usable(item.value.private_ip)
+        fail_msg: >-
+          Load balancer {{ item.key }}: subnet {{ validate_subnet_name }} must exist in network.subnets.gcp
+          and contain private_ip {{ item.value.private_ip | default('') }}
+        quiet: true
+      loop: "{{ validate_load_balancers | dict2items | selectattr('value.scheme', 'eq', 'internal') | list }}"
+      loop_control:
+        label: "{{ item.key }}"
+      vars:
+        validate_gcp_subnets: "{{ config_json.network.subnets.gcp | default({}) }}"
+        validate_subnet_name: >-
+          {{ item.value.subnet
+             | default((config_json.vm.defaults.gcp | default({})).subnet | default(config_json.vm.defaults.subnet)) }}
+
+    - name: Check that the Cloudflare record points at an external load balancer
+      assert:
+        that:
+          - config_json.cloudflare.load_balancer in validate_load_balancers
+          - validate_load_balancers[config_json.cloudflare.load_balancer].scheme | default('') == 'external'
+        fail_msg: "cloudflare.load_balancer {{ config_json.cloudflare.load_balancer }} must name an external load balancer in load_balancers"
+        quiet: true
