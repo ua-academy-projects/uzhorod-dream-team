@@ -1,0 +1,24 @@
+- name: Require the kube API load balancer and a join token
+  ansible.builtin.assert:
+    that:
+      - k3s_agent_api_ip | length > 0
+      - k3s_agent_token | length > 0
+    fail_msg: >-
+      Configure the {{ k3s_agent_server_group }} servers first (they share the join token),
+      and give load_balancers.{{ k3s_agent_api_load_balancer }} a private_ip.
+    quiet: true
+
+- name: Install the k3s agent
+  ansible.builtin.import_role:
+    name: kyiv_air.platform.k3s_install
+  vars:
+    k3s_install_exec: agent
+    k3s_install_config: "{{ k3s_agent_config }}"
+
+
+- name: Wait for the kubelet, which starts once the agent has joined
+  ansible.builtin.import_role:
+    name: kyiv_air.platform.probe
+  vars:
+    probe_type: http
+    probe_url: http://127.0.0.1:10248/healthz

@@ -1,0 +1,52 @@
+- name: Require server or agent mode
+  ansible.builtin.assert:
+    that: k3s_install_exec in ['server', 'agent']
+    fail_msg: Set k3s_install_exec to server or agent.
+    quiet: true
+
+- name: Create the k3s config directory
+  ansible.builtin.file:
+    path: "{{ k3s_install_config_path | dirname }}"
+    state: directory
+    mode: "0755"
+
+- name: Write the k3s config
+  ansible.builtin.copy:
+    content: "{{ k3s_install_config | to_nice_yaml(indent=2) }}"
+    dest: "{{ k3s_install_config_path }}"
+    mode: "0600"
+  register: k3s_install_config_file
+  diff: false
+  no_log: true
+
+- name: Read the installed k3s version
+  ansible.builtin.command: k3s --version
+  register: k3s_install_installed
+  changed_when: false
+  failed_when: false
+
+- name: Install k3s at the pinned version
+  ansible.builtin.shell:
+    cmd: set -o pipefail && curl -sfL {{ k3s_install_script_url }} | sh -s -
+    executable: /bin/bash
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_install_version }}"
+    INSTALL_K3S_EXEC: "{{ k3s_install_exec }}"
+  when: k3s_install_version not in k3s_install_installed.stdout | default('')
+  register: k3s_install_run
+  throttle: 1
+
+- name: Restart k3s after a config change
+  ansible.builtin.systemd_service:
+    name: "{{ k3s_install_service }}"
+    state: restarted
+  when:
+    - k3s_install_config_file is changed
+    - k3s_install_run is not defined or k3s_install_run is skipped
+  throttle: 1
+
+- name: Enable and start k3s
+  ansible.builtin.systemd_service:
+    name: "{{ k3s_install_service }}"
+    enabled: true
+    state: started

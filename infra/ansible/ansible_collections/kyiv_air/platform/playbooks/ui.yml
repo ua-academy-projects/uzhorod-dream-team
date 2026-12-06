@@ -13,6 +13,7 @@
     - role: kyiv_air.platform.wait
     - role: kyiv_air.platform.base
     - role: kyiv_air.platform.ops_agent
+      ops_agent_environment: nginx
     - role: kyiv_air.platform.secrets
       secrets_names: "{{ config_json.services.ui.secrets }}"
     - role: kyiv_air.platform.certbot

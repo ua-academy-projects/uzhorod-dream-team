@@ -1,0 +1,72 @@
+- name: Require the kube API load balancer's private IP
+  ansible.builtin.assert:
+    that: k3s_server_api_ip | length > 0
+    fail_msg: "load_balancers.{{ k3s_server_api_load_balancer }} must exist and set private_ip; k3s adds it to the API certificate."
+    quiet: true
+
+- name: Look for an existing k3s server
+  ansible.builtin.stat:
+    path: "{{ k3s_server_token_path }}"
+  register: k3s_server_existing
+  tags: [k3s_agent, kubeconfig]
+
+- name: Pick the server that starts or already runs the cluster
+  ansible.builtin.set_fact:
+    k3s_bootstrap_host: >-
+      {{ (ansible_play_hosts_all | sort
+          | select('in', ansible_play_hosts_all | map('extract', hostvars) | selectattr('k3s_server_existing.stat.exists')
+                         | map(attribute='inventory_hostname') | list) | list
+          + ansible_play_hosts_all | sort) | first }}
+  tags: [k3s_agent, kubeconfig]
+
+- name: Start or update the cluster on the bootstrap server
+  when: inventory_hostname == k3s_bootstrap_host
+  block:
+    - name: Install the k3s server
+      ansible.builtin.import_role:
+        name: kyiv_air.platform.k3s_install
+      vars:
+        k3s_install_exec: server
+        k3s_install_config: "{{ k3s_server_config }}"
+
+    - name: Wait for the bootstrap server to be Ready
+      ansible.builtin.command:
+        argv: [k3s, kubectl, wait, --for=condition=Ready, "node/{{ inventory_hostname }}", --timeout=5s]
+      register: k3s_server_ready
+      until: k3s_server_ready.rc == 0
+      retries: 60
+      delay: 5
+      changed_when: false
+
+- name: Read the cluster token
+  ansible.builtin.slurp:
+    src: "{{ k3s_server_token_path }}"
+  register: k3s_server_token_file
+  when: inventory_hostname == k3s_bootstrap_host
+  no_log: true
+  tags: [k3s_agent]
+
+- name: Share the cluster token with the joining nodes
+  ansible.builtin.set_fact:
+    k3s_cluster_token: "{{ hostvars[k3s_bootstrap_host].k3s_server_token_file.content | b64decode | trim }}"
+  no_log: true
+  tags: [k3s_agent]
+
+- name: Join the other servers, one at a time
+  when: inventory_hostname != k3s_bootstrap_host
+  block:
+    - name: Install the k3s server
+      ansible.builtin.import_role:
+        name: kyiv_air.platform.k3s_install
+      vars:
+        k3s_install_exec: server
+        k3s_install_config: "{{ k3s_server_config }}"
+
+    - name: Wait for this server to be Ready
+      ansible.builtin.command:
+        argv: [k3s, kubectl, wait, --for=condition=Ready, "node/{{ inventory_hostname }}", --timeout=5s]
+      register: k3s_server_joined
+      until: k3s_server_joined.rc == 0
+      retries: 60
+      delay: 5
+      changed_when: false

@@ -1,3 +1,9 @@
+- name: Require a known Ops Agent environment
+  ansible.builtin.assert:
+    that: ops_agent_environment in ops_agent_configs
+    fail_msg: "ops_agent_environment must be one of: {{ ops_agent_configs | join(', ') }}"
+    quiet: true
+
 - name: Install the Ops Agent on GCP VMs
   ansible.builtin.include_tasks: gcp.yml
   when: kyiv_air_provider == 'gcp'

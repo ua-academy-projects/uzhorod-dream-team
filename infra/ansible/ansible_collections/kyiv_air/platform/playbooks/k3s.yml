@@ -1,0 +1,35 @@
+- name: Validate the deployment config
+  hosts: localhost
+  gather_facts: false
+  tags: [always]
+  roles:
+    - role: kyiv_air.platform.validate
+
+- name: k3s nodes
+  hosts: k3s_control_plane:k3s_worker
+  gather_facts: false
+  roles:
+    - role: kyiv_air.platform.connection
+    - role: kyiv_air.platform.wait
+      tags: [wait]
+    - role: kyiv_air.platform.ops_agent
+      ops_agent_environment: k8s
+      tags: [ops_agent]
+
+- name: k3s servers
+  hosts: k3s_control_plane
+  gather_facts: false
+  roles:
+    - role: kyiv_air.platform.connection
+    - role: kyiv_air.platform.k3s_server
+      tags: [k3s_server]
+    - role: kyiv_air.platform.k8s_kubeconfig
+      tags: [kubeconfig]
+
+- name: k3s agents
+  hosts: k3s_worker
+  gather_facts: false
+  roles:
+    - role: kyiv_air.platform.connection
+    - role: kyiv_air.platform.k3s_agent
+      tags: [k3s_agent]

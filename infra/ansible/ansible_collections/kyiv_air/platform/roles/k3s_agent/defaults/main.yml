@@ -1,0 +1,12 @@
+k3s_agent_api_load_balancer: kube-api
+k3s_agent_api_ip: "{{ (config_json.load_balancers[k3s_agent_api_load_balancer] | default({})).private_ip | default('') }}"
+k3s_agent_server_group: k3s_control_plane
+k3s_agent_token: "{{ hostvars[groups[k3s_agent_server_group] | first].k3s_cluster_token | default('') }}"
+k3s_agent_labels:
+  - svccontroller.k3s.cattle.io/enablelb=true
+k3s_agent_config:
+  node-name: "{{ inventory_hostname }}"
+  node-ip: "{{ ansible_host }}"
+  server: "https://{{ k3s_agent_api_ip }}:6443"
+  token: "{{ k3s_agent_token }}"
+  node-label: "{{ k3s_agent_labels }}"

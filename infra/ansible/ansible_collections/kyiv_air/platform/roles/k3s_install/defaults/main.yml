@@ -1,0 +1,6 @@
+k3s_install_version: "{{ config_json.k8s.k3s_version }}"
+k3s_install_exec: ""
+k3s_install_config: {}
+k3s_install_config_path: /etc/rancher/k3s/config.yaml
+k3s_install_script_url: https://get.k3s.io
+k3s_install_service: "{{ 'k3s' if k3s_install_exec == 'server' else 'k3s-agent' }}"

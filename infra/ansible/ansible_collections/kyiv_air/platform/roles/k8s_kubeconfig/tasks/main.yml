@@ -1,0 +1,41 @@
+- name: Write the local kubeconfig from one server
+  when: inventory_hostname == k8s_kubeconfig_host
+  block:
+    - name: Read the k3s admin kubeconfig
+      ansible.builtin.slurp:
+        src: "{{ k8s_kubeconfig_source }}"
+      register: k8s_kubeconfig_file
+      no_log: true
+
+    - name: Parse the k3s admin kubeconfig
+      ansible.builtin.set_fact:
+        k8s_kubeconfig_admin: "{{ k8s_kubeconfig_file.content | b64decode | from_yaml }}"
+      no_log: true
+
+    - name: Write the kubeconfig on this machine
+      delegate_to: localhost
+      vars:
+        ansible_become: false
+      block:
+        - name: Create the local kubeconfig directory
+          ansible.builtin.file:
+            path: "{{ k8s_kubeconfig_path | dirname }}"
+            state: directory
+            mode: "0700"
+
+        - name: Write the local kubeconfig, with the k3s admin credentials and the kube API load balancer as server
+          ansible.builtin.copy:
+            content: "{{ k8s_kubeconfig | to_nice_yaml(indent=2) }}"
+            dest: "{{ k8s_kubeconfig_path }}"
+            mode: "0600"
+          diff: false
+          no_log: true
+
+        - name: Reach the kube API through the tailnet
+          ansible.builtin.wait_for:
+            host: "{{ k8s_kubeconfig_api_ip }}"
+            port: 6443
+            timeout: 30
+            msg: >-
+              Cannot reach {{ k8s_kubeconfig_api_ip }}:6443 from this machine. Accept the bastion's subnet routes
+              (tailscale up --accept-routes on Linux) and check the tailnet grant and the kube-api firewall rule.

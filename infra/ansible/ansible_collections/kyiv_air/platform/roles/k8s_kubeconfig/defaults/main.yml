@@ -1,0 +1,24 @@
+k8s_kubeconfig_api_load_balancer: kube-api
+k8s_kubeconfig_api_ip: "{{ (config_json.load_balancers[k8s_kubeconfig_api_load_balancer] | default({})).private_ip | default('') }}"
+k8s_kubeconfig_name: "{{ config_json.name_prefix }}"
+k8s_kubeconfig_path: "{{ lookup('env', 'KYIV_AIR_KUBECONFIG') or (lookup('env', 'HOME') ~ '/.kube/' ~ k8s_kubeconfig_name ~ '.yaml') }}"
+k8s_kubeconfig_source: /etc/rancher/k3s/k3s.yaml
+k8s_kubeconfig_host: "{{ k3s_bootstrap_host | default(ansible_play_hosts_all | sort | first) }}"
+
+k8s_kubeconfig:
+  apiVersion: v1
+  kind: Config
+  clusters:
+    - name: "{{ k8s_kubeconfig_name }}"
+      cluster:
+        server: "https://{{ k8s_kubeconfig_api_ip }}:6443"
+        certificate-authority-data: "{{ k8s_kubeconfig_admin.clusters[0].cluster['certificate-authority-data'] }}"
+  users:
+    - name: "{{ k8s_kubeconfig_name }}"
+      user: "{{ k8s_kubeconfig_admin.users[0].user }}"
+  contexts:
+    - name: "{{ k8s_kubeconfig_name }}"
+      context:
+        cluster: "{{ k8s_kubeconfig_name }}"
+        user: "{{ k8s_kubeconfig_name }}"
+  current-context: "{{ k8s_kubeconfig_name }}"
