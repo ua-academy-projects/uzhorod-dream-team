@@ -258,7 +258,7 @@
         validate_rule_groups: >-
           {{ (validate_rules | map(attribute='target_groups') | flatten)
              + (validate_rules | map(attribute='source_groups', default=[]) | flatten | difference(['cloudflare'])) }}
-        validate_vm_groups: "{{ (validate_vms | map(attribute='groups') | flatten) + ['bastion'] }}"
+        validate_vm_groups: "{{ validate_vms | map(attribute='groups') | flatten }}"
         validate_unknown_groups: "{{ validate_rule_groups | unique | difference(validate_vm_groups) }}"
 
     - name: Check that load balancers are only used on GCP
