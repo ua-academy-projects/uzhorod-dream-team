@@ -19,6 +19,9 @@ readonly SERVICES=(
   dns.googleapis.com
   monitoring.googleapis.com
   iap.googleapis.com
+  iam.googleapis.com
+  sts.googleapis.com
+  orgpolicy.googleapis.com
 )
 readonly ROLES=(
   roles/compute.admin
@@ -34,11 +37,20 @@ readonly ROLES=(
   roles/servicedirectory.editor
   roles/monitoring.editor
   roles/logging.configWriter
+  roles/iam.workloadIdentityPoolAdmin
 )
 readonly CALLER_ROLES=(
   roles/compute.osAdminLogin
   roles/iam.serviceAccountUser
   roles/iap.tunnelResourceAccessor
+  roles/iam.workloadIdentityPoolAdmin
+  roles/iam.serviceAccountKeyAdmin
+  roles/secretmanager.secretVersionAdder
+  roles/secretmanager.secretAccessor
+)
+readonly KEY_CREATION_CONSTRAINTS=(
+  iam.disableServiceAccountKeyCreation
+  iam.managed.disableServiceAccountKeyCreation
 )
 IAM_RETRY_PATTERN='does not exist|not found|NOT_FOUND|concurrent policy|Please retry'
 
@@ -91,6 +103,17 @@ gcloud iam service-accounts describe "$ACCOUNT" --project="$BOOTSTRAP_PROJECT_ID
 # Enabling services
 gcloud services enable "${SERVICES[@]}" --project="$BOOTSTRAP_PROJECT_ID" --quiet
 
+# Checking that service account keys may be created (the k3s image puller needs one)
+for constraint in "${KEY_CREATION_CONSTRAINTS[@]}"; do
+  if ! policy=$(gcloud org-policies describe "$constraint" --effective --project="$BOOTSTRAP_PROJECT_ID" --format=json 2>/dev/null); then
+    printf 'Warning: could not read org policy %s; make sure it is not enforced.\n' "$constraint" >&2
+    continue
+  fi
+  if jq -e 'any(.spec.rules[]?; .enforce == true)' <<< "$policy" >/dev/null; then
+    die "Org policy $constraint is enforced on $BOOTSTRAP_PROJECT_ID. Ansible can't create the image puller key until it is lifted for this project."
+  fi
+done
+
 # Checking zone accessibility
 gcloud compute zones describe "$ZONE" --project="$BOOTSTRAP_PROJECT_ID" --format='value(name)' >/dev/null
 
@@ -100,7 +123,8 @@ for role in "${ROLES[@]}"; do
     --member="serviceAccount:$ACCOUNT" --role="$role" --condition=None --quiet
 done
 
-# Granting the caller SSH access through OS Login and IAP
+# Granting the caller SSH access through OS Login and IAP, and what Ansible needs for the k3s cluster:
+# the pool's OIDC provider, the image puller key and its secret version
 case "$caller" in
   *.gserviceaccount.com) caller_member=serviceAccount:$caller ;;
   *) caller_member=user:$caller ;;
