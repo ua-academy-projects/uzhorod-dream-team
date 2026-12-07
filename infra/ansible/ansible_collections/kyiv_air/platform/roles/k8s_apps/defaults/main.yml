@@ -20,7 +20,7 @@ k8s_apps_values:
     projectID: "{{ k8s_apps_project }}"
     workloadIdentityAudience: "{{ k8s_workload_identity_audience }}"
   database:
-    host: "{{ k8s_apps_sql.dnsName.rstrip('.') }}"
+    host: "{{ k8s_apps_sql.dnsName }}"
     name: "{{ config_json.database.name }}"
     migrationUser: "{{ config_json.database.migration_user | default('kyiv_air_migrate') }}"
     ca: "{{ k8s_apps_sql.serverCaCert.cert }}"
