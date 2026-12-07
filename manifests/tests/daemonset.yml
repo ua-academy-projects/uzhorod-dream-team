@@ -1,0 +1,18 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: pull-test
+  namespace: osm
+spec:
+  selector:
+    matchLabels: { app: pull-test }
+  template:
+    metadata:
+      labels: { app: pull-test }
+    spec:
+      # no imagePullSecrets: tests the identity of the node
+      containers:
+        - name: t
+          image: europe-west4-docker.pkg.dev/uzhorodosmproject51/osm/osm-frontend:v1.0
+          imagePullPolicy: Always    # pull from the registry even when cached
+          command: ["sleep", "3600"] # drop it if the image has no sleep (distroless)

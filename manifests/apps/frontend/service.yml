@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: osm-frontend
+  namespace: osm
+spec:
+  selector:
+    app: osm-frontend
+  ports:
+    - port: 80
+      targetPort: 80

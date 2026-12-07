@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: osm-fetcher
+  namespace: osm
+spec:
+  selector:
+    matchLabels:
+      app: osm-fetcher
+  template:
+    metadata:
+      labels:
+        app: osm-fetcher
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      containers:
+        - name: osm-fetcher
+          image: europe-west4-docker.pkg.dev/uzhorodosmproject51/osm/osm-fetcher:v2.0
+          ports:
+            - containerPort: 8080
+          env:
+            - name: QUEUE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: osm-backend-01
+                  key: rabbitmq_url
+            - name: REDIS_URL
+              value: redis://osm-redis:6379
+            - name: OVERPASS_URLS
+              value: https://overpass.private.coffee/api/interpreter,https://ovp.dresel.systems/api/interpreter
+          readinessProbe:
+            tcpSocket:
+              port: 8080

@@ -1,0 +1,7 @@
+---
+# A new installation starts with the config already in place, so only existing ones are restarted
+- name: Restart k3s
+  ansible.builtin.systemd:
+    name: "{{ k3s_service }}"
+    state: restarted
+  when: k3s_installed

@@ -1,0 +1,60 @@
+---
+# k3s: control planes (servers with embedded etcd) and workers (agents); then, on the first server, helm charts and
+# manifests. Values from config.json and the OpenTofu outputs are read here so they can be overridden.
+
+k3s_version: "{{ lookup('ian.main.osm_config', 'k3s.version') }}"
+k3s_first_server: "{{ lookup('ian.main.osm_config', 'k3s.first_server') }}"
+k3s_write_kubeconfig_mode: "{{ lookup('ian.main.osm_config', 'k3s.write_kubeconfig_mode') }}"
+# the cluster runs in the default cloud of config.json
+k3s_cluster_cloud: "{{ lookup('ian.main.osm_config', 'default_provider') }}"
+# the k8s API behind the internal load balancer: a static IP (GCP) or the DNS name of the NLB (AWS). It is in the API
+# certificate and in the kubeconfig, and reachable from the tailnet, so kubectl needs no tunnel.
+k3s_api_address: "{{ lookup('ian.main.tofu_output', 'api_address') }}"
+# names and addresses of the API certificate: the load balancer and config.json k3s.tls_san
+k3s_tls_san: "{{ [k3s_api_address] + lookup('ian.main.osm_config', 'k3s.tls_san') }}"
+# workers register at the load balancer; servers join a peer directly (a backend of a passthrough balancer reaches only itself)
+k3s_registration_address: "{{ k3s_api_address }}"
+
+# inventory group of the control planes; every other host is a worker
+k3s_server_group: k3s_control_plane
+k3s_api_port: 6443
+k3s_install_url: https://get.k3s.io
+
+# kubelet credential provider: pulls from Artifact Registry with the service account of the VM.
+# The binary is the object <artifacts_prefix>/auth-provider-gcp of the project bucket (config.json storage); gcloud on the node
+# downloads it. Push it: gcloud storage cp bins/auth-provider-gcp gs://<bucket>/<artifacts_prefix>/
+k3s_credential_provider_url: >-
+  gs://{{ lookup('ian.main.osm_config', 'storage.bucket') }}/{{ lookup('ian.main.osm_config', 'storage.artifacts_prefix') }}/{{ k3s_credential_provider_name }}
+k3s_credential_provider_match_images:
+  - "*.pkg.dev"
+
+# helm (tasks_from: helm): change the version to upgrade; https://github.com/helm/helm/releases
+k3s_helm_version: v4.3.2
+# helm releases: config.json k3s.helm_charts ({name, chart, repo, version, namespace, values}), installed in this order
+k3s_helm_charts: "{{ lookup('ian.main.osm_config', 'k3s.helm_charts') }}"
+
+# manifests (tasks_from: manifests): files or globs relative to k3s_manifests_dir on the machine running ansible, in this order.
+# They are Jinja templates (k3s_cluster_cloud, k3s_tls_issuer, k3s_gcp_project, k3s_aws_region, ...).
+k3s_manifests_dir: "{{ (ansible_config_file | dirname ~ '/../manifests') | ansible.builtin.realpath }}"
+k3s_manifests:
+  - traefik/helm-chart-config.yml
+  - apps/namespace.yml
+  - external-secrets/*.yml
+  - certificates/cluster-issuer.yml
+  - backend01/*.yml
+  - apps/*/*.yml
+# ClusterIssuer of the Ingress certificates: letsencrypt-<staging|prod> (config.json tls.issuer)
+k3s_tls_issuer: "{{ lookup('ian.main.osm_config', 'tls.issuer') }}"
+# ACME account email of both ClusterIssuers (config.json tls.email)
+k3s_tls_email: "{{ lookup('ian.main.osm_config', 'tls.email') }}"
+k3s_gcp_project: "{{ lookup('ian.main.osm_config', 'providers.gcp.project_id') }}"
+k3s_aws_region: "{{ lookup('ian.main.osm_config', 'providers.aws.region') }}"
+
+# local kubeconfig (tasks_from: kubeconfig): the API at the load balancer, reached over Tailscale; cluster, user and context
+# are named <config name>-<cloud> (k3s-gcp), so kubeconfigs of several clusters merge (KUBECONFIG=a:b)
+k3s_kubeconfig_dest: "{{ lookup('ian.main.osm_config', 'k3s.kubeconfig') }}"
+k3s_kubeconfig_server: "{{ k3s_api_address }}"
+k3s_kubeconfig_context: "{{ lookup('ian.main.osm_config', 'name') }}-{{ k3s_cluster_cloud }}"
+
+k3s_ready_retries: 30
+k3s_ready_delay: 10

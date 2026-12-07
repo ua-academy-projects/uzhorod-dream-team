@@ -1,0 +1,69 @@
+variable "clouds" {
+  type = list(string)
+}
+
+variable "name" {
+  type = string
+}
+
+variable "networks" {
+  description = "Output networks of the network module"
+  type        = any
+}
+
+variable "bastion_cidrs" {
+  description = "Who may ssh to the bastion"
+  type        = list(string)
+}
+
+variable "bastion_ports" {
+  description = "Ports of the nodes the bastion may reach (also what the tailnet reaches through it)"
+  type        = list(string)
+}
+
+variable "tailscale_port" {
+  description = "UDP port of Tailscale on the bastion"
+  type        = number
+  default     = 41641
+}
+
+variable "cluster_tcp_ports" {
+  type = list(string)
+}
+
+variable "cluster_udp_ports" {
+  type = list(string)
+}
+
+variable "lb_ports" {
+  description = "Ports of the internal load balancer; AWS: open to the VPC (the balancer is the source, not the client)"
+  type        = list(string)
+}
+
+variable "health_check_ports" {
+  description = "Health check ports of the load balancers"
+  type        = list(string)
+}
+
+variable "ingress_tag" {
+  description = "Network tag of the nodes behind the external load balancer"
+  type        = string
+}
+
+variable "ingress_ports" {
+  description = "Ports of the external load balancer"
+  type        = list(string)
+}
+
+variable "ingress_source_ranges" {
+  description = "Who may reach the external load balancer ports"
+  type        = list(string)
+}
+
+variable "node_tag" {
+  type = string
+}
+
+variable "bastion_tag" {
+  type = string
+}

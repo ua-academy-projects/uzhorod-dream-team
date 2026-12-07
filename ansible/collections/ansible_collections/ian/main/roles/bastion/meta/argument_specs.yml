@@ -1,0 +1,34 @@
+---
+# Defaults are in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: Bastion of a cloud, Tailscale subnet router of its VPC
+    description:
+      - Installs Tailscale, enables IP forwarding, logs the node in with the auth key of OpenTofu (only while it is not logged in)
+        and keeps the advertised routes, the tag and SNAT in line.
+      - Needs C(tofu apply) with the Tailscale OAuth client (outputs C(tailscale_authkey)); the routes are approved by the tailnet
+        policy (C(autoApprovers)) that OpenTofu writes.
+    options:
+      bastion_tailscale_routes:
+        type: list
+        elements: str
+        description: CIDRs to advertise (the VPC of the bastion's cloud, config.json providers.<cloud>.cidr).
+      bastion_tailscale_hostname:
+        type: str
+        description: Name of the node in the tailnet.
+      bastion_tailscale_tag:
+        type: str
+        description: Tag the node advertises (config.json tailscale.tag); the auth key carries the same tag.
+      bastion_tailscale_snat_subnet_routes:
+        type: bool
+        description: Source-NAT the traffic forwarded into the VPC, so the VPC needs no route to the tailnet.
+      bastion_tailscale_repo_release:
+        type: str
+        description: Ubuntu release name of the Tailscale apt repository (defaults to the host's).
+      bastion_tailscale_repo_url:
+        type: str
+        description: Base URL of the Tailscale apt repository.
+      bastion_tailscale_authkey:
+        type: str
+        no_log: true
+        description: Auth key for the first login. Not needed once the node is logged in.

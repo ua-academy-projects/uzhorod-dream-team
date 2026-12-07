@@ -1,0 +1,75 @@
+---
+# Full deployment: base packages, the bastions (Tailscale), the k3s cluster, the Ops Agent, helm charts, manifests,
+# the local kubeconfig.
+# Requires: tofu apply.
+#   ansible-playbook ian.main.site --check --diff     (preview)
+#   ansible-playbook ian.main.site
+- name: Inventory guard
+  ansible.builtin.import_playbook: ian.main.assert_project
+
+- name: Base packages
+  hosts: all
+  roles: [ian.main.common]
+  tags: [common]
+
+# Tailscale on the bastion of every cloud: the tailnet reaches the VMs and the k8s API by their private addresses
+- name: Bastions
+  hosts: bastions
+  roles: [ian.main.bastion]
+  tags: [bastion]
+
+# the first server initialises the cluster, the other servers join it, then the workers; one at a time, so a restart
+# never takes the etcd quorum (or all the workers) away
+- name: "Cluster nodes: first server"
+  hosts: "{{ lookup('ian.main.osm_config', 'k3s.first_server') }}"
+  any_errors_fatal: true
+  roles: [ian.main.k3s]
+  tags: [k3s]
+
+- name: "Cluster nodes: other servers"
+  hosts: "k3s_control_plane:!{{ lookup('ian.main.osm_config', 'k3s.first_server') }}"
+  serial: 1
+  any_errors_fatal: true
+  roles: [ian.main.k3s]
+  tags: [k3s]
+
+- name: "Cluster nodes: workers"
+  hosts: k3s_worker
+  serial: 1
+  any_errors_fatal: true
+  roles: [ian.main.k3s]
+  tags: [k3s]
+
+# Ops Agent on the workers: the access log of osm-frontend for the 5xx alert (modules/monitoring); GCP only
+- name: Monitoring
+  hosts: k3s_worker
+  roles: [ian.main.monitoring]
+  tags: [monitoring]
+
+- name: Cluster contents
+  hosts: "{{ lookup('ian.main.osm_config', 'k3s.first_server') }}"
+  gather_facts: false
+  tasks:
+    - name: Helm charts
+      ansible.builtin.include_role:
+        name: ian.main.k3s
+        tasks_from: helm
+        apply:
+          tags: [helm]
+      tags: [helm]
+
+    - name: Manifests
+      ansible.builtin.include_role:
+        name: ian.main.k3s
+        tasks_from: manifests
+        apply:
+          tags: [manifests]
+      tags: [manifests]
+
+    - name: Local kubeconfig
+      ansible.builtin.include_role:
+        name: ian.main.k3s
+        tasks_from: kubeconfig
+        apply:
+          tags: [kubeconfig]
+      tags: [kubeconfig]

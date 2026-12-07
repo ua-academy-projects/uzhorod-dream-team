@@ -1,0 +1,115 @@
+---
+- name: Tailscale apt key
+  ansible.builtin.get_url:
+    url: "{{ bastion_tailscale_repo_url }}/{{ bastion_tailscale_repo_release }}.noarmor.gpg"
+    dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+    mode: "0644"
+
+- name: Tailscale apt repository
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] {{ bastion_tailscale_repo_url }} {{ bastion_tailscale_repo_release }} main
+    filename: tailscale
+    state: present
+    update_cache: true
+
+- name: Tailscale
+  ansible.builtin.apt:
+    name: tailscale
+    state: present
+
+# a subnet router forwards packets between the tunnel and its interface
+- name: IP forwarding
+  ansible.posix.sysctl:
+    name: "{{ item }}"
+    value: "1"
+    sysctl_file: /etc/sysctl.d/99-tailscale.conf
+    sysctl_set: true
+    state: present
+    reload: true
+  loop: [net.ipv4.ip_forward, net.ipv6.conf.all.forwarding]
+
+- name: Enable and start tailscaled
+  ansible.builtin.systemd:
+    name: tailscaled
+    enabled: true
+    state: started
+
+- name: Is the node logged in
+  ansible.builtin.command: tailscale status --json
+  register: bastion_tailscale_status
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Remember the state
+  ansible.builtin.set_fact:
+    bastion_tailscale_state: >-
+      {{ (bastion_tailscale_status.stdout | from_json).BackendState | default('NoState')
+         if bastion_tailscale_status.stdout is match('^\s*\{') else 'NoState' }}
+
+- name: An auth key is needed to log in
+  ansible.builtin.assert:
+    that: bastion_tailscale_authkey | length > 0
+    fail_msg: >-
+      {{ inventory_hostname }} is not logged in to the tailnet (state: {{ bastion_tailscale_state }}) and OpenTofu has no auth key:
+      set tailscale_oauth_client_id / tailscale_oauth_client_secret in terraform.tfvars and run tofu apply.
+    quiet: true
+  when: bastion_tailscale_state != 'Running'
+
+# the flags are repeated here: `up` refuses to run when it would silently change a setting that is not mentioned
+- name: Log in to the tailnet
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - up
+      - "--authkey={{ bastion_tailscale_authkey }}"
+      - "--hostname={{ bastion_tailscale_hostname }}"
+      - "--advertise-tags={{ bastion_tailscale_tag }}"
+      - "--advertise-routes={{ bastion_tailscale_routes | join(',') }}"
+      - --accept-routes=false
+      - "--snat-subnet-routes={{ bastion_tailscale_snat_subnet_routes | lower }}"
+  changed_when: true
+  no_log: true
+  when: bastion_tailscale_state != 'Running' and not ansible_check_mode
+
+- name: Current settings
+  ansible.builtin.command: tailscale debug prefs
+  register: bastion_tailscale_prefs_raw
+  changed_when: false
+  check_mode: false
+  when: bastion_tailscale_state == 'Running' or not ansible_check_mode
+
+# later runs only converge the settings; no key is needed for that
+- name: Keep routes, SNAT and the host name as configured
+  vars:
+    bastion_tailscale_prefs: "{{ bastion_tailscale_prefs_raw.stdout | from_json }}"
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - set
+      - "--hostname={{ bastion_tailscale_hostname }}"
+      - "--advertise-routes={{ bastion_tailscale_routes | join(',') }}"
+      - --accept-routes=false
+      - "--snat-subnet-routes={{ bastion_tailscale_snat_subnet_routes | lower }}"
+  changed_when: true
+  when:
+    - bastion_tailscale_prefs_raw is not skipped
+    - >-
+      (bastion_tailscale_prefs.AdvertiseRoutes | default([], true) | sort) != (bastion_tailscale_routes | sort)
+      or (bastion_tailscale_prefs.RouteAll | default(false))
+      or (bastion_tailscale_prefs.NoSNAT | default(false)) == bastion_tailscale_snat_subnet_routes
+      or (bastion_tailscale_prefs.Hostname | default('')) != bastion_tailscale_hostname
+
+- name: Tailscale address of the node
+  ansible.builtin.command: tailscale ip -4
+  register: bastion_tailscale_ip
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Joined
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }} is {{ bastion_tailscale_ip.stdout | default('?', true) }} in the tailnet and routes
+      {{ bastion_tailscale_routes | join(', ') }} into its VPC

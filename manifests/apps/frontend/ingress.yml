@@ -1,0 +1,25 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: osm-frontend
+  namespace: osm
+  annotations:
+    # cert-manager creates the Certificate (secret frontend-tls) itself; the issuer is config.json tls.issuer (staging | prod).
+    # Switching it changes the issuer of the Certificate, and cert-manager issues a new one.
+    cert-manager.io/cluster-issuer: letsencrypt-{{ k3s_tls_issuer }}
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [osm.zmeypavel.com]
+      secretName: frontend-tls
+  rules:
+    - host: osm.zmeypavel.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: osm-frontend
+                port:
+                  number: 80

@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: osm-history
+  namespace: osm
+spec:
+  selector:
+    matchLabels:
+      app: osm-history
+  template:
+    metadata:
+      labels:
+        app: osm-history
+    spec:
+      # run containers only on worker nodes
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      containers:
+        - name: osm-history
+          image: europe-west4-docker.pkg.dev/uzhorodosmproject51/osm/osm-history:v2.0
+          ports:
+            - containerPort: 8081
+          readinessProbe:
+            tcpSocket:
+              port: 8081
+          env: 
+            # - name: PORT
+              # value: "8081"
+            - name: RUST_LOG
+              value: "info,sqlx=error"
+            - name: QUEUE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: osm-backend-01
+                  key: rabbitmq_url
+            # - name: REDIS_URL
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: osm-backend-01
+            #       key: redis_url
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: osm-history-db
+                  key: url
+          args:
+            - --database-url=$(DATABASE_URL)
+            - --listen=0.0.0.0:8081

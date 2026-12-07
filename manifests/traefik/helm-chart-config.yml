@@ -1,0 +1,33 @@
+# Tuning of the Traefik that k3s ships: helm-controller merges valuesContent over the values of k3s (its tolerations,
+# priorityClassName, ipFamilyPolicy stay). Keys checked against the chart of k3s v1.37.2+k3s1 (traefik 41.6.101); after a
+# k3s upgrade check them again: kubectl -n kube-system get helmchart traefik -o yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    # one pod on every worker: the same nodes the external load balancer sends traffic to
+    deployment:
+      kind: DaemonSet
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: node-role.kubernetes.io/control-plane
+                  operator: DoesNotExist
+    service:
+      spec:
+        # the external load balancer is a passthrough one: Local keeps the client address, and as every worker has
+        # a Traefik pod, every worker passes the health check
+        externalTrafficPolicy: Local
+    ports:
+      web:
+        http:
+          redirections:
+            entryPoint:
+              to: websecure
+              scheme: https
+              permanent: true

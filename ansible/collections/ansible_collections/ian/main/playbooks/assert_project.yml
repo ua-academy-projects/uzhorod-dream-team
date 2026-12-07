@@ -1,0 +1,52 @@
+---
+# Guard: the inventory has what config.json says should exist. The cloud plugin silently returns nothing if the VMs are not created yet
+# (tofu apply), the VMs are not running, or there is no access (application default credentials).
+- name: Check the inventory has the VMs
+  hosts: localhost
+  gather_facts: false
+  vars:
+    assert_project_instances: "{{ lookup('ian.main.osm_config', 'instances') | dict2items }}"
+    # a bastion per cloud in use: <bastion.name>-<cloud>
+    assert_project_default_cloud: "{{ lookup('ian.main.osm_config', 'default_provider') }}"
+    assert_project_clouds: >-
+      {{ ([assert_project_default_cloud] + (assert_project_instances | map(attribute='value')
+          | map(attribute='cloud', default=assert_project_default_cloud) | list)) | unique }}
+    assert_project_bastions: >-
+      {{ assert_project_clouds | map('regex_replace', '^', lookup('ian.main.osm_config', 'bastion.name') ~ '-') | list }}
+    assert_project_expected: "{{ (assert_project_instances | map(attribute='key') | list) + assert_project_bastions }}"
+    # inventory group => role in config.json
+    assert_project_roles:
+      k3s_control_plane: k3s-control-plane
+      k3s_worker: k3s-worker-node
+  tasks:
+    - name: Inventory is not empty
+      ansible.builtin.assert:
+        that: groups['all'] | length > 0
+        fail_msg: >-
+          The inventory is empty: no running VMs of this project
+          (tofu apply not done, or no access: see the credentials in inventory/multicloud.yml).
+        quiet: true
+      tags: [always]
+
+    - name: Every VM from config.json is in the inventory
+      ansible.builtin.assert:
+        that: assert_project_expected | difference(groups['all']) | length == 0
+        fail_msg: "Not in the inventory (not created or not running): {{ assert_project_expected | difference(groups['all']) | join(', ') }}"
+        quiet: true
+      tags: [always]
+
+    - name: The role labels of the VMs match config.json
+      vars:
+        assert_project_wanted: >-
+          {{ assert_project_instances | selectattr('value.role', 'equalto', item.value) | map(attribute='key') | list }}
+        assert_project_labelled: "{{ groups[item.key] | default([]) }}"
+      ansible.builtin.assert:
+        that: assert_project_wanted | symmetric_difference(assert_project_labelled) | length == 0
+        fail_msg: >-
+          Role {{ item.value }}: config.json has [{{ assert_project_wanted | join(', ') }}], the cloud labels give
+          [{{ assert_project_labelled | join(', ') }}]. Run tofu apply.
+        quiet: true
+      loop: "{{ assert_project_roles | dict2items }}"
+      loop_control:
+        label: "{{ item.value }}"
+      tags: [always]

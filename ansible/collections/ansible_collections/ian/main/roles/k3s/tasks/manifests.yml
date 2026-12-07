@@ -1,0 +1,25 @@
+---
+# The manifests of the repository (k3s_manifests, Jinja templates rendered on the machine running ansible), applied like
+# kubectl apply, in order.
+# Run on the first server only, after helm (the CRDs of cert-manager and External Secrets).
+- name: Manifests
+  kubernetes.core.k8s:
+    # rendered here, not on the node (`src` would be a path on the node); `select` drops empty documents
+    definition: "{{ lookup('ansible.builtin.template', item) | ansible.builtin.from_yaml_all | select | list }}"
+    state: present
+    apply: true
+  loop: >-
+    {{ k3s_manifests | map('regex_replace', '^', k3s_manifests_dir ~ '/')
+       | map('ansible.builtin.fileglob') | map('sort') | flatten }}
+  loop_control:
+    label: "{{ item | ansible.builtin.relpath(k3s_manifests_dir) }}"
+  vars:
+    ansible_python_interpreter: "{{ k3s_kube_python }}"
+  environment:
+    KUBECONFIG: "{{ k3s_admin_kubeconfig }}"
+  register: k3s_manifest
+  # right after the helm release the webhook of cert-manager may refuse its resources for a few seconds
+  until: k3s_manifest is succeeded
+  retries: 6
+  delay: "{{ k3s_ready_delay }}"
+  when: not ansible_check_mode

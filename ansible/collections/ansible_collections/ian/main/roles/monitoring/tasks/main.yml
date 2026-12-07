@@ -1,0 +1,42 @@
+---
+- name: Ops Agent
+  when: monitoring_ops_agent | bool and cloud == 'gcp'
+  block:
+    - name: Ops Agent apt key
+      ansible.builtin.get_url:
+        url: "{{ monitoring_apt_url }}/doc/apt-key.gpg"
+        dest: /usr/share/keyrings/google-cloud-ops-agent.asc
+        mode: "0644"
+
+    - name: Ops Agent apt repository
+      ansible.builtin.apt_repository:
+        repo: >-
+          deb [signed-by=/usr/share/keyrings/google-cloud-ops-agent.asc] {{ monitoring_apt_url }}
+          google-cloud-ops-agent-{{ monitoring_apt_release }}-all main
+        filename: google-cloud-ops-agent
+        state: present
+        update_cache: true
+      register: monitoring_repo
+
+    # check mode on a new node: the repository is not really added, so there is no package and no config directory yet
+    - name: Install and configure
+      when: not (ansible_check_mode and monitoring_repo is changed)
+      block:
+        - name: Ops Agent
+          ansible.builtin.apt:
+            name: google-cloud-ops-agent
+            state: present
+
+        - name: Ops Agent config
+          ansible.builtin.template:
+            src: config.yaml.j2
+            dest: /etc/google-cloud-ops-agent/config.yaml
+            mode: "0644"
+          notify: Restart ops agent
+
+        - name: The agent is enabled and running
+          ansible.builtin.systemd:
+            name: google-cloud-ops-agent
+            state: started
+            enabled: true
+          when: not ansible_check_mode

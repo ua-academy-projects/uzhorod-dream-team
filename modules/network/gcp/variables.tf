@@ -1,0 +1,12 @@
+variable "name" {
+  type = string
+}
+
+variable "region" {
+  type = string
+}
+
+variable "subnets" {
+  type = map(object({ name = string, cidr = string }))
+}
+

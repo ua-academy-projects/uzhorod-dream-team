@@ -1,0 +1,48 @@
+# Secrets of the osm applications; the values come from tofu (Secret Manager of the cluster cloud) (database module, random_password.rabbitmq)
+# DATABASE_URL of apps/history
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: osm-history-db
+  namespace: osm
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: cloud-secrets
+  target:
+    name: osm-history-db
+    creationPolicy: Owner
+  data:
+    - secretKey: url
+      remoteRef:
+        key: db-url
+        version: latest
+---
+# RabbitMQ of backend01; rabbitmq_url is QUEUE_URL of apps/fetcher and apps/history
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: osm-backend-01
+  namespace: osm
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: cloud-secrets
+  target:
+    name: osm-backend-01
+    creationPolicy: Owner
+  data:
+    - secretKey: rabbitmq_user
+      remoteRef:
+        key: rabbitmq-user
+        version: latest
+    - secretKey: rabbitmq_password
+      remoteRef:
+        key: rabbitmq-password
+        version: latest
+    - secretKey: rabbitmq_url
+      remoteRef:
+        key: rabbitmq-url
+        version: latest

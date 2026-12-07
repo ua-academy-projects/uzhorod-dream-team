@@ -1,0 +1,13 @@
+# Managed by Ansible (ian.main.k3s)
+{% if k3s_cluster_init %}
+cluster-init: true
+{% else %}
+server: "https://{{ k3s_join_address }}:{{ k3s_api_port }}"
+{% endif %}
+{% if k3s_is_server %}
+write-kubeconfig-mode: "{{ k3s_write_kubeconfig_mode }}"
+tls-san:
+{% for san in k3s_tls_san %}
+  - "{{ san }}"
+{% endfor %}
+{% endif %}

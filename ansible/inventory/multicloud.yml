@@ -1,0 +1,20 @@
+---
+# Dynamic inventory: the running VMs of this project (GCP label / AWS tag project=<config.json name>); see `ansible-doc -t inventory ian.main.multicloud`.
+#
+#   GCP: gcloud auth application-default login
+#   AWS: any credentials boto3 understands, for example AWS_PROFILE=<profile>
+#   SSH: the private key of config.json ssh.public_key; with a passphrase, load it first (ssh-add)
+#
+# Host names = VM names, unique across clouds. Groups: gcp, aws, bastions, k3s_control_plane, k3s_worker.
+# Private VMs are reached through the bastion of their cloud (ProxyCommand); config.json holds no IPs.
+plugin: ian.main.multicloud
+
+# By default only the clouds config.json uses are queried. To query AWS while config.json has no AWS VMs:
+# clouds: [gcp, aws]
+
+# Optional overrides of the options passed to google.cloud.gcp_compute, for example:
+# gcp:
+#   auth_kind: serviceaccount
+#   service_account_file: ~/keys/ansible.json
+# aws:
+#   profile: tofu

@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (ignored by git) and fill in. Never commit the real values.
+cloudflare_api_token = "<token>"
+
+# Tailscale admin console -> Settings -> OAuth clients: scopes "auth_keys" (write) and "policy_file" (write), tag tag:router
+tailscale_oauth_client_id     = "<client id>"
+tailscale_oauth_client_secret = "<client secret>"

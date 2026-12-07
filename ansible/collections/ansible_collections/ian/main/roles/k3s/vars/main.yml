@@ -1,0 +1,39 @@
+---
+k3s_binary: /usr/local/bin/k3s
+k3s_installer: /usr/local/sbin/k3s-install.sh
+k3s_server_unit_file: /etc/systemd/system/k3s.service
+k3s_config_dir: /etc/rancher/k3s
+k3s_admin_kubeconfig: "{{ k3s_config_dir }}/k3s.yaml"
+k3s_token_file: /var/lib/rancher/k3s/server/token
+
+k3s_credential_provider_name: auth-provider-gcp
+k3s_credential_provider_dir: /var/lib/rancher/credentialprovider
+
+# helm: the release tarball of k3s_helm_version, unpacked into its own directory, linked into the PATH
+k3s_helm_dist: helm-{{ k3s_helm_version }}-linux-amd64.tar.gz
+k3s_helm_dir: /opt/helm/{{ k3s_helm_version }}
+k3s_helm_binary: /usr/local/bin/helm
+
+# the kubernetes.core modules run on the first server with the python of this venv (the apt client of Ubuntu is too old)
+k3s_python_venv: /opt/ansible-k8s
+k3s_kube_python: "{{ k3s_python_venv }}/bin/python"
+
+# the type of this node
+k3s_is_server: "{{ inventory_hostname in groups[k3s_server_group] }}"
+k3s_service: "{{ 'k3s' if k3s_is_server else 'k3s-agent' }}"
+k3s_unit_file: /etc/systemd/system/{{ k3s_service }}.service
+
+# k3s_installed: this node (the installer writes the unit last); k3s_peers_installed: other servers that already run k3s (only looked up for a new node).
+# `cluster-init` only on the first server, and never while another server already has a cluster to join (a rebuilt first
+# server joins instead of starting a second cluster).
+k3s_installed: "{{ k3s_unit_stat.stat.exists }}"
+k3s_peers_installed: >-
+  {{ k3s_peer_units.results | default([]) | selectattr('stat', 'defined') | selectattr('stat.exists')
+     | map(attribute='item') | list }}
+k3s_cluster_init: >-
+  {{ k3s_is_server and inventory_hostname == k3s_first_server and (k3s_installed or k3s_peers_installed | length == 0) }}
+# the server a node takes the token from (and a server joins)
+k3s_join_host: >-
+  {{ k3s_first_server if (k3s_installed or k3s_first_server in k3s_peers_installed)
+     else (k3s_peers_installed | first | default(k3s_first_server)) }}
+k3s_join_address: "{{ hostvars[k3s_join_host].private_ip if k3s_is_server else k3s_registration_address }}"

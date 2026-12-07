@@ -1,0 +1,17 @@
+---
+# Ops Agent on the workers: sends the access log of nginx in the osm-frontend pods to Cloud Logging (log osm_frontend_access).
+# OpenTofu (modules/monitoring) makes a log-based metric of it and alerts on the share of 5xx. GCP only.
+
+# config.json monitoring.ops_agent; the agent is installed only on GCP VMs
+monitoring_ops_agent: "{{ lookup('ian.main.osm_config', 'monitoring.ops_agent') }}"
+
+# container logs of osm-frontend on the node (kubelet: <pod>_<namespace>_<container>-<id>.log, CRI format)
+monitoring_frontend_log_paths:
+  - /var/log/containers/osm-frontend-*_osm_frontend-*.log
+
+# log name in Cloud Logging = the receiver id; modules/monitoring (variable frontend_log) filters on it
+monitoring_frontend_log: osm_frontend_access
+
+# packages.cloud.google.com has one repository per Ubuntu release
+monitoring_apt_release: "{{ ansible_facts['distribution_release'] | default('noble') }}"
+monitoring_apt_url: https://packages.cloud.google.com/apt

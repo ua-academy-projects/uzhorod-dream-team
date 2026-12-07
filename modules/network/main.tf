@@ -1,0 +1,19 @@
+# A network per cloud in use: GCP from providers.gcp, AWS from providers.aws (config.json)
+module "gcp" {
+  source = "./gcp"
+  count  = contains(var.clouds, "gcp") ? 1 : 0
+
+  name    = var.name
+  region  = var.gcp.region
+  subnets = var.gcp.subnets
+}
+
+module "aws" {
+  source = "./aws"
+  count  = contains(var.clouds, "aws") ? 1 : 0
+
+  name    = var.name
+  cidr    = var.aws.cidr
+  zones   = values(var.aws.zones)
+  subnets = var.aws.subnets
+}

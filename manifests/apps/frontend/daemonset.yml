@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: osm-frontend
+  namespace: osm
+spec:
+  selector:
+    matchLabels:
+      app: osm-frontend
+  template:
+    metadata:
+      labels:
+        app: osm-frontend
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      containers:
+        - name: frontend
+          image: europe-west4-docker.pkg.dev/uzhorodosmproject51/osm/osm-frontend:v2.0
+          ports:
+            - containerPort: 80
+          env:
+            - name: FETCHER_UPSTREAM
+              value: osm-fetcher:8080
+          readinessProbe:
+            tcpSocket:
+              port: 80

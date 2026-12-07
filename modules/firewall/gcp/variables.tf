@@ -1,0 +1,57 @@
+variable "name" {
+  type = string
+}
+
+variable "network_name" {
+  type = string
+}
+
+variable "bastion_cidrs" {
+  type = list(string)
+}
+
+variable "bastion_ports" {
+  type = list(string)
+}
+
+variable "cluster_tcp_ports" {
+  type = list(string)
+}
+
+variable "cluster_udp_ports" {
+  type = list(string)
+}
+
+variable "health_check_ports" {
+  description = "Health check ports of the load balancers"
+  type        = list(string)
+}
+
+variable "ingress_tag" {
+  description = "Network tag of the nodes behind the external load balancer"
+  type        = string
+}
+
+variable "ingress_ports" {
+  description = "Ports of the external load balancer"
+  type        = list(string)
+}
+
+variable "ingress_source_ranges" {
+  description = "Who may reach the external load balancer ports"
+  type        = list(string)
+}
+
+variable "node_tag" {
+  type = string
+}
+
+variable "bastion_tag" {
+  type = string
+}
+
+
+variable "tailscale_port" {
+  description = "UDP port of Tailscale on the bastion (direct connections instead of DERP relays)"
+  type        = number
+}

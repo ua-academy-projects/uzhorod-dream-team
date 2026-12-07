@@ -1,0 +1,135 @@
+---
+# Defaults are in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: k3s control plane (embedded etcd) or worker
+    description:
+      - A host in C(k3s_server_group) is a control plane, any other host is a worker.
+      - Run it on the first server, then on the other servers one at a time, then on the workers (see C(ian.main.site)).
+      - Needs the C(private_ip) host variable (inventory), C(tofu apply) (output C(api_address)) and gcloud on the nodes
+        (credential provider).
+    options:
+      k3s_version:
+        type: str
+        description: k3s release of new nodes (installed ones are never upgraded).
+      k3s_first_server:
+        type: str
+        description: Inventory name of the server that initialises the cluster; the kubernetes.core modules run there.
+      k3s_write_kubeconfig_mode:
+        type: str
+        description: File mode of /etc/rancher/k3s/k3s.yaml.
+      k3s_cluster_cloud:
+        type: str
+        choices: [gcp, aws]
+        description: Cloud of the cluster (config.json default_provider).
+      k3s_api_address:
+        type: str
+        description: Address of the k8s API (internal load balancer); a static IP or a DNS name.
+      k3s_tls_san:
+        type: list
+        elements: str
+        description: Extra names and addresses of the API certificate.
+      k3s_registration_address:
+        type: str
+        description: Address the workers register at (the load balancer).
+      k3s_server_group:
+        type: str
+        description: Inventory group of the control planes.
+      k3s_api_port:
+        type: int
+        description: API port.
+      k3s_install_url:
+        type: str
+        description: Installer script.
+      k3s_credential_provider_url:
+        type: str
+        description: gs:// URL of the auth-provider-gcp binary (config.json storage.bucket / storage.artifacts_prefix).
+      k3s_credential_provider_match_images:
+        type: list
+        elements: str
+        description: Images the credential provider serves.
+      k3s_ready_retries:
+        type: int
+        description: Attempts while waiting for the node to be Ready.
+      k3s_ready_delay:
+        type: int
+        description: Seconds between the attempts.
+  helm:
+    short_description: Helm and the releases of k3s_helm_charts (first server only)
+    options:
+      k3s_helm_version:
+        type: str
+        description: Helm release installed on the first server, for example v4.3.2.
+      k3s_helm_charts:
+        type: list
+        elements: dict
+        description: Helm releases, installed in this order (config.json k3s.helm_charts).
+        options:
+          name:
+            type: str
+            required: true
+            description: Release name.
+          chart:
+            type: str
+            required: true
+            description: Chart name in the repository.
+          repo:
+            type: str
+            required: true
+            description: Chart repository URL.
+          version:
+            type: str
+            required: true
+            description: Chart version.
+          namespace:
+            type: str
+            required: true
+            description: Namespace of the release (created if missing).
+          values:
+            type: dict
+            description: Chart values.
+  manifests:
+    short_description: Apply the manifests of the repository (first server only, after helm)
+    options:
+      k3s_manifests_dir:
+        type: path
+        description: Directory of the manifests on the machine running ansible.
+      k3s_manifests:
+        type: list
+        elements: str
+        description: Files or globs relative to C(k3s_manifests_dir), applied in this order (a glob sorted by name). Jinja templates.
+      k3s_cluster_cloud:
+        type: str
+        choices: [gcp, aws]
+        description: Cloud of the cluster; picks the provider of the ClusterSecretStore.
+      k3s_tls_issuer:
+        type: str
+        choices: [staging, prod]
+        description: ClusterIssuer of the Ingress certificates, letsencrypt-<issuer> (config.json tls.issuer).
+      k3s_tls_email:
+        type: str
+        description: ACME account email of the ClusterIssuers (config.json tls.email).
+      k3s_gcp_project:
+        type: str
+        description: GCP project (Secret Manager of a GCP cluster).
+      k3s_aws_region:
+        type: str
+        description: AWS region (Secrets Manager of an AWS cluster).
+      k3s_ready_delay:
+        type: int
+        description: Seconds between the attempts while the cert-manager webhook starts.
+  kubeconfig:
+    short_description: Write the kubeconfig on the machine running ansible
+    options:
+      k3s_kubeconfig_server:
+        type: str
+        description: API address written into the kubeconfig (the load balancer, reached over Tailscale).
+      k3s_kubeconfig_context:
+        type: str
+        description: Name of the cluster, user and context in the kubeconfig.
+      k3s_kubeconfig_dest:
+        type: str
+        description: Destination path.
+      k3s_api_port:
+        type: int
+        description: API port.

@@ -1,0 +1,25 @@
+---
+# The bastion of a cloud: Tailscale subnet router for the VPC of that cloud. From a machine on the tailnet (with
+# `tailscale up --accept-routes`) every VM of the VPC and the k8s API (internal load balancer) are reachable by their private address.
+# The auth key and the tailnet policy (tag, auto-approved routes) come from OpenTofu (modules/tailscale).
+
+# The VPC of the cloud of this bastion (providers.<cloud>.cidr)
+bastion_tailscale_routes:
+  - "{{ lookup('ian.main.osm_config', 'providers.' ~ cloud ~ '.cidr') }}"
+
+bastion_tailscale_hostname: "{{ inventory_hostname }}"
+
+# Tag of the node (config.json tailscale.tag): a tagged node is a machine, not tied to a person, without key expiry
+bastion_tailscale_tag: "{{ lookup('ian.main.osm_config', 'tailscale.tag') }}"
+
+# Traffic from the tailnet leaves the bastion with the address of the bastion: the VPC needs no route back to the tailnet,
+# and the firewall rules "bastion -> nodes" (config.json k3s.bastion_ports) decide what the tailnet reaches.
+bastion_tailscale_snat_subnet_routes: true
+
+# pkgs.tailscale.com has one apt repository per Ubuntu release; if your release is not published yet, set an older one (for example noble)
+# (the facts of the host; without facts, e.g. a run with gathering off, noble = Ubuntu 24.04 of config.json)
+bastion_tailscale_repo_release: "{{ ansible_facts['distribution_release'] | default('noble') }}"
+bastion_tailscale_repo_url: https://pkgs.tailscale.com/stable/ubuntu
+
+# Only read while the node is not logged in: the reusable, pre-authorized key of OpenTofu (output tailscale_authkey)
+bastion_tailscale_authkey: "{{ lookup('ian.main.tofu_output', 'tailscale_authkey', default='') }}"

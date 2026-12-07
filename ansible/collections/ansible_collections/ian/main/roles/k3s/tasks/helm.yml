@@ -1,0 +1,60 @@
+---
+# Helm and the releases of k3s_helm_charts. Run on the first server only, after the k3s plays.
+- name: Helm directory
+  ansible.builtin.file:
+    path: "{{ k3s_helm_dir }}"
+    state: directory
+    mode: "0755"
+
+# checked against the published sha256; a hanging CDN fails after the timeout and is retried
+- name: Download helm
+  ansible.builtin.get_url:
+    url: https://get.helm.sh/{{ k3s_helm_dist }}
+    checksum: sha256:https://get.helm.sh/{{ k3s_helm_dist }}.sha256sum
+    dest: "{{ k3s_helm_dir }}/{{ k3s_helm_dist }}"
+    mode: "0644"
+    timeout: 30
+  register: k3s_helm_download
+  until: k3s_helm_download is succeeded
+  retries: 5
+  delay: 10
+
+- name: Unpack helm
+  ansible.builtin.unarchive:
+    src: "{{ k3s_helm_dir }}/{{ k3s_helm_dist }}"
+    dest: "{{ k3s_helm_dir }}"
+    remote_src: true
+    include: [linux-amd64/helm]
+    extra_opts: [--strip-components=1]
+    creates: "{{ k3s_helm_dir }}/helm"
+  when: not ansible_check_mode
+
+- name: Helm in the PATH
+  ansible.builtin.file:
+    src: "{{ k3s_helm_dir }}/helm"
+    dest: "{{ k3s_helm_binary }}"
+    state: link
+    force: true
+  when: not ansible_check_mode
+
+- name: Releases
+  kubernetes.core.helm:
+    name: "{{ item.name }}"
+    chart_ref: "{{ item.chart }}"
+    chart_repo_url: "{{ item.repo }}"
+    chart_version: "{{ item.version }}"
+    release_namespace: "{{ item.namespace }}"
+    create_namespace: true
+    # item['values'], not item.values: that is the method of the dict
+    values: "{{ item['values'] | default({}) }}"
+    binary_path: "{{ k3s_helm_binary }}"
+    wait: true
+  loop: "{{ k3s_helm_charts }}"
+  loop_control:
+    label: "{{ item.namespace }}/{{ item.name }}"
+  vars:
+    ansible_python_interpreter: "{{ k3s_kube_python }}"
+  environment:
+    KUBECONFIG: "{{ k3s_admin_kubeconfig }}"
+  # in check mode a new node has no helm yet
+  when: not ansible_check_mode
