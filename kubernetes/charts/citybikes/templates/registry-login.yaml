@@ -1,0 +1,26 @@
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: GCRAccessToken
+metadata:
+  name: artifact-registry
+spec:
+  projectID: {{ .Values.project }}
+  auth: {}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: artifact-registry
+spec:
+  refreshInterval: 30m
+  target:
+    name: artifact-registry
+    template:
+      type: kubernetes.io/dockerconfigjson
+      data:
+        .dockerconfigjson: '{"auths":{"{{ .Values.registry_host }}":{"username":"{{ "{{ .username }}" }}","password":"{{ "{{ .password }}" }}"}}}'
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: GCRAccessToken
+          name: artifact-registry

@@ -47,3 +47,10 @@
   roles:
     - citybikes.infra.k3s_external_secrets
     - citybikes.infra.k3s_cert_manager
+
+- name: CityBikes in the k3s cluster, by Helm from this computer (through Tailscale)
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - citybikes.infra.config
+    - citybikes.infra.k3s_citybikes_deploy

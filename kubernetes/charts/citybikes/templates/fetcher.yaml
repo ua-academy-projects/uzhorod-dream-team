@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fetcher
+spec:
+  selector:
+    matchLabels:
+      app: fetcher
+  template:
+    metadata:
+      labels:
+        app: fetcher
+    spec:
+      serviceAccountName: citybikes
+      containers:
+        - name: fetcher
+          image: {{ .Values.registry }}/fetcher:{{ .Values.images.fetcher }}
+          env:
+            - name: QUEUE_BACKEND
+              value: {{ .Values.app.queue_backend }}
+            - name: CITYBIKES_NETWORK_ID
+              value: {{ .Values.app.citybikes_network }}
+            - name: RABBITMQ_HOST
+              value: rabbitmq
+            - name: RABBITMQ_PORT
+              value: "5672"
+            - name: RABBITMQ_USER
+              value: {{ .Values.app.rabbitmq_user }}
+            - name: RABBITMQ_VHOST
+              value: {{ .Values.app.rabbitmq_vhost }}
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: citybikes
+                  key: rabbitmq-password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

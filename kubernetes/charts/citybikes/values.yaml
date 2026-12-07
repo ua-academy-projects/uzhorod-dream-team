@@ -1,0 +1,14 @@
+prefix: citybikes
+project: ""
+registry_host: ""
+registry: ""
+images: {}
+domain: ""
+issuer: letsencrypt-staging
+app: {}
+db:
+  host: ""
+  sslmode: require
+storage:
+  redis: 1Gi
+  rabbitmq: 1Gi

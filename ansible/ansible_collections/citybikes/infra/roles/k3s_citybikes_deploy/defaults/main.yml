@@ -1,0 +1,17 @@
+---
+
+k3s_citybikes_deploy_chart: "{{ citybikes_config_file | dirname | dirname }}/kubernetes/charts/citybikes"
+k3s_citybikes_deploy_project: "{{ (lookup('ansible.builtin.file', lookup('ansible.builtin.env', 'GOOGLE_APPLICATION_CREDENTIALS')) | from_json).project_id }}"
+k3s_citybikes_deploy_registry_host: "{{ config_json.clouds.gcp.location.regions[config_json.region] }}-docker.pkg.dev"
+
+k3s_citybikes_deploy_values:
+  prefix: "{{ config_json.prefix }}"
+  project: "{{ k3s_citybikes_deploy_project }}"
+  registry_host: "{{ k3s_citybikes_deploy_registry_host }}"
+  registry: "{{ k3s_citybikes_deploy_registry_host }}/{{ k3s_citybikes_deploy_project }}/{{ config_json.prefix }}"
+  images: "{{ config_json.images }}"
+  domain: "{{ config_json.tls.domain }}"
+  issuer: "{{ 'letsencrypt-staging' if config_json.tls.staging else 'letsencrypt' }}"
+  app: "{{ config_json.app }}"
+  db:
+    host: "{{ k3s_citybikes_deploy_db.private_ip }}"

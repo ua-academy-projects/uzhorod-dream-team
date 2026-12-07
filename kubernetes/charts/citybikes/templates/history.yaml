@@ -1,0 +1,84 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: history
+spec:
+  selector:
+    app: history
+  ports:
+    - port: 8002
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: history
+spec:
+  selector:
+    matchLabels:
+      app: history
+  template:
+    metadata:
+      labels:
+        app: history
+    spec:
+      serviceAccountName: citybikes
+      containers:
+        - name: history
+          image: {{ .Values.registry }}/history:{{ .Values.images.history }}
+          ports:
+            - containerPort: 8002
+          env:
+            - name: QUEUE_BACKEND
+              value: {{ .Values.app.queue_backend }}
+            - name: CACHE_BACKEND
+              value: {{ .Values.app.cache_backend }}
+            - name: POLL_INTERVAL
+              value: {{ .Values.app.poll_interval | quote }}
+            - name: DB_HOST
+              value: {{ .Values.db.host }}
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: {{ .Values.app.db_name }}
+            - name: DB_USER
+              value: {{ .Values.app.db_user }}
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: citybikes
+                  key: db-password
+            - name: PGSSLMODE
+              value: {{ .Values.db.sslmode }}
+            - name: RABBITMQ_HOST
+              value: rabbitmq
+            - name: RABBITMQ_PORT
+              value: "5672"
+            - name: RABBITMQ_USER
+              value: {{ .Values.app.rabbitmq_user }}
+            - name: RABBITMQ_VHOST
+              value: {{ .Values.app.rabbitmq_vhost }}
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: citybikes
+                  key: rabbitmq-password
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PORT
+              value: "6379"
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: citybikes
+                  key: redis-password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

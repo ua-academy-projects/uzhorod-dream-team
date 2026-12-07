@@ -1,0 +1,15 @@
+---
+
+- name: The private address of Cloud SQL
+  citybikes.infra.gcp_sql_instance:
+    name: "{{ config_json.prefix }}-pg"
+  register: k3s_citybikes_deploy_db
+
+- name: CityBikes
+  kubernetes.core.helm:
+    name: citybikes
+    chart_ref: "{{ k3s_citybikes_deploy_chart }}"
+    release_namespace: citybikes
+    create_namespace: true
+    kubeconfig: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/{{ config_json.prefix }}.yaml"
+    values: "{{ k3s_citybikes_deploy_values }}"
