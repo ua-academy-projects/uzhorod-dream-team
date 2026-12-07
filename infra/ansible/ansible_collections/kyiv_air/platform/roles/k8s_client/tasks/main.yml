@@ -15,6 +15,7 @@
   loop:
     - { name: kubectl, argv: [kubectl, version, --client] }
     - { name: helm, argv: [helm, version, --short] }
+    - { name: the helm diff plugin, argv: [helm, diff, version] }
     - { name: the kubernetes Python package, argv: ["{{ ansible_playbook_python }}", -c, import kubernetes] }
   loop_control:
     label: "{{ item.name }}"
@@ -26,8 +27,9 @@
   ansible.builtin.assert:
     that: k8s_client_missing | length == 0
     fail_msg: >-
-      Missing {{ k8s_client_missing | join(', ') }}. Install kubectl and helm, and add the kubernetes package
-      to Ansible's Python (pipx inject ansible kubernetes, or pip install -r requirements.txt).
+      Missing {{ k8s_client_missing | join(', ') }}. Install kubectl and helm, the helm diff plugin
+      (helm plugin install https://github.com/databus23/helm-diff; without it, chart template changes are not deployed),
+      and add the kubernetes package to Ansible's Python (pipx inject ansible kubernetes, or pip install -r requirements.txt).
     quiet: true
   vars:
     k8s_client_missing: "{{ k8s_client_tools.results | rejectattr('rc', 'eq', 0) | map(attribute='item.name') | list }}"
