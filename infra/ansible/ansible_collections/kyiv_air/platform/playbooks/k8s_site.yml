@@ -1,0 +1,4 @@
+- import_playbook: kyiv_air.platform.build
+- import_playbook: kyiv_air.platform.k3s
+- import_playbook: kyiv_air.platform.k8s_platform
+- import_playbook: kyiv_air.platform.k8s_apps

@@ -17,3 +17,5 @@ test_*.py
 
 # Components will have their own specific .gitignore files
 infra/config/
+
+docs/*.vtt

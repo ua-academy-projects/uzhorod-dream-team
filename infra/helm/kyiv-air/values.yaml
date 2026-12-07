@@ -1,0 +1,25 @@
+domain: ""
+
+image:
+  repository: ""
+  tag: ""
+
+images:
+  redis: ""
+  rabbitmq: ""
+
+gcp:
+  projectID: ""
+  workloadIdentityAudience: ""
+
+database:
+  host: ""
+  name: ""
+  migrationUser: ""
+  ca: ""
+
+acme:
+  email: ""
+  server: https://acme-v02.api.letsencrypt.org/directory
+
+services: {}

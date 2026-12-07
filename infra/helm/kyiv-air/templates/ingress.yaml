@@ -1,0 +1,36 @@
+{{- $domain := required "domain is required" .Values.domain }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kyiv-air
+  labels:
+    {{- include "kyiv-air.labels" "ingress" | nindent 4 }}
+  annotations:
+    cert-manager.io/issuer: letsencrypt
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - {{ $domain }}
+        - www.{{ $domain }}
+      secretName: kyiv-air-tls
+  rules:
+    {{- range list $domain (printf "www.%s" $domain) }}
+    - host: {{ . }}
+      http:
+        paths:
+          - path: /api/v1
+            pathType: Prefix
+            backend:
+              service:
+                name: history
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ui
+                port:
+                  name: http
+    {{- end }}

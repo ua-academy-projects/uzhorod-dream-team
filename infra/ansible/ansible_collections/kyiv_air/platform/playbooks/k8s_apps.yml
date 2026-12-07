@@ -1,0 +1,17 @@
+- name: Validate the deployment config
+  hosts: localhost
+  gather_facts: false
+  tags: [always]
+  roles:
+    - role: kyiv_air.platform.validate
+
+- name: Application
+  hosts: localhost
+  gather_facts: false
+  environment: "{{ k8s_client_environment }}"
+  roles:
+    - role: kyiv_air.platform.k8s_client
+      tags: [always]
+    - role: kyiv_air.platform.registry
+    - role: kyiv_air.platform.k8s_workload_identity
+    - role: kyiv_air.platform.k8s_apps

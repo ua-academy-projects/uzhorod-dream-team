@@ -1,0 +1,89 @@
+- name: Require the mode the chart supports
+  ansible.builtin.assert:
+    that:
+      - config_json.modes.managed_sql
+      - not config_json.modes.postgres_only
+      - (config_json.managed_sql | default({})).provider | default(config_json.provider) == 'gcp'
+    fail_msg: The k3s deployment needs Cloud SQL on GCP with RabbitMQ and Redis (modes.managed_sql true, modes.postgres_only false).
+    quiet: true
+
+- name: Look up the chart
+  ansible.builtin.stat:
+    path: "{{ k8s_apps_chart }}/Chart.yaml"
+  register: k8s_apps_chart_file
+
+- name: Require the chart
+  ansible.builtin.assert:
+    that: k8s_apps_chart_file.stat.exists
+    fail_msg: "No chart at {{ k8s_apps_chart }}. Point KYIV_AIR_SOURCE_DIR at the repository. Source env.sh from bootstrap."
+    quiet: true
+
+- name: Read the Cloud SQL instance's DNS name and server CA
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - sql
+      - instances
+      - describe
+      - "{{ k8s_apps_sql_instance }}"
+      - "--project={{ k8s_apps_project }}"
+      - --format=json(dnsName,serverCaCert.cert)
+  register: k8s_apps_sql_read
+  changed_when: false
+
+- name: Remember the Cloud SQL details
+  ansible.builtin.set_fact:
+    k8s_apps_sql: "{{ k8s_apps_sql_read.stdout | from_json }}"
+
+- name: Read the ACME account email
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - secrets
+      - versions
+      - access
+      - latest
+      - "--project={{ k8s_apps_project }}"
+      - "--secret={{ k8s_apps_email_secret }}"
+  register: k8s_apps_email
+  changed_when: false
+  no_log: true
+
+- name: Require a real email
+  ansible.builtin.assert:
+    that: k8s_apps_email.stdout | trim is match('^[^@\s]+@[^@\s]+$')
+    fail_msg: "Secret {{ k8s_apps_email_secret }} must hold the ACME account email."
+    quiet: true
+
+- name: Install the application
+  kubernetes.core.helm:
+    name: "{{ k8s_apps_release }}"
+    chart_ref: "{{ k8s_apps_chart }}"
+    release_namespace: "{{ k8s_apps_namespace }}"
+    create_namespace: true
+    values: "{{ k8s_apps_values }}"
+    wait: true
+    wait_timeout: "{{ k8s_apps_wait_timeout }}s"
+
+- name: Wait for the certificate
+  kubernetes.core.k8s_info:
+    api_version: cert-manager.io/v1
+    kind: Certificate
+    name: kyiv-air-tls
+    namespace: "{{ k8s_apps_namespace }}"
+    wait: true
+    wait_condition:
+      type: Ready
+      status: "True"
+    wait_timeout: "{{ k8s_apps_wait_timeout }}"
+  register: k8s_apps_certificate
+  failed_when: k8s_apps_certificate.resources | length == 0
+
+- name: Reach the application through Cloudflare
+  ansible.builtin.uri:
+    url: "https://{{ k8s_apps_domain }}{{ item }}"
+  register: k8s_apps_probe
+  until: k8s_apps_probe.status == 200
+  retries: 12
+  delay: 10
+  loop: [/, /api/v1/session]

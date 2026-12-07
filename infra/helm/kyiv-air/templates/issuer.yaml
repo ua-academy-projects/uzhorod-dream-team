@@ -1,0 +1,18 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: letsencrypt
+  labels:
+    {{- include "kyiv-air.labels" "acme" | nindent 4 }}
+spec:
+  acme:
+    server: {{ .Values.acme.server }}
+    email: {{ required "acme.email is required" .Values.acme.email }}
+    privateKeySecretRef:
+      name: letsencrypt-account-key
+    solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: acme
+              key: cloudflare-dns-token

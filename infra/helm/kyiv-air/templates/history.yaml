@@ -1,0 +1,138 @@
+{{- $origins := list (printf "https://%s" .Values.domain) (printf "https://www.%s" .Values.domain) }}
+{{- with (.Values.services.history.env | default dict).ALLOWED_ORIGINS }}
+{{- $origins = concat (splitList "," .) $origins }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: history
+  labels:
+    {{- include "kyiv-air.labels" "history" | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: history
+  template:
+    metadata:
+      labels:
+        {{- include "kyiv-air.labels" "history" | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: regcred
+      securityContext:
+        {{- include "kyiv-air.podSecurity" . | nindent 8 }}
+      initContainers:
+        - name: migrate
+          image: {{ include "kyiv-air.image" (dict "root" $ "name" "migrate") }}
+          args: [up]
+          env:
+            - name: MIGRATION_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: migrate
+                  key: postgres-migration-password
+            - name: HISTORY_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: migrate
+                  key: postgres-history-password
+            - name: GOOSE_DBSTRING
+              value: {{ include "kyiv-air.databaseURL" (dict "root" $ "user" (required "database.migrationUser is required" .Values.database.migrationUser) "passwordVar" "MIGRATION_PASSWORD") }}
+            - name: POSTGRES_ONLY
+              value: "false"
+          volumeMounts:
+            - name: cloudsql-ca
+              mountPath: /etc/kyiv-air/cloudsql
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            {{- include "kyiv-air.containerSecurity" . | nindent 12 }}
+      containers:
+        - name: history
+          image: {{ include "kyiv-air.image" (dict "root" $ "name" "history") }}
+          ports:
+            - name: http
+              containerPort: 8081
+          env:
+            {{- include "kyiv-air.configEnv" (dict "service" .Values.services.history "fixed" (list "PORT" "POSTGRES_ONLY" "DATABASE_URL" "REDIS_URL" "RABBITMQ_URL" "FETCHER_SERVICE_URL" "ALLOWED_ORIGINS")) | nindent 12 }}
+            - name: PORT
+              value: "8081"
+            - name: POSTGRES_ONLY
+              value: "false"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: history
+                  key: postgres-history-password
+            - name: DATABASE_URL
+              value: {{ include "kyiv-air.databaseURL" (dict "root" $ "user" "kyiv_air" "passwordVar" "DB_PASSWORD") }}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: history
+                  key: redis-password
+            - name: REDIS_URL
+              value: redis://:$(REDIS_PASSWORD)@redis:6379/0
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: history
+                  key: rabbitmq-password
+            - name: RABBITMQ_URL
+              value: amqp://kyiv_air:$(RABBITMQ_PASSWORD)@rabbitmq:5672/kyiv-air
+            - name: FETCHER_SERVICE_URL
+              value: http://fetcher:8080
+            - name: ALLOWED_ORIGINS
+              value: {{ $origins | uniq | join "," | quote }}
+          volumeMounts:
+            - name: cloudsql-ca
+              mountPath: /etc/kyiv-air/cloudsql
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            {{- include "kyiv-air.containerSecurity" . | nindent 12 }}
+      volumes:
+        - name: cloudsql-ca
+          configMap:
+            name: cloudsql-ca
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: history
+  labels:
+    {{- include "kyiv-air.labels" "history" | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: history
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http

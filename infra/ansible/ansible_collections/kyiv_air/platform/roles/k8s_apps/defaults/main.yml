@@ -1,0 +1,30 @@
+k8s_apps_release: kyiv-air
+k8s_apps_namespace: "{{ config_json.k8s.namespace }}"
+k8s_apps_chart: "{{ lookup('env', 'KYIV_AIR_SOURCE_DIR') }}/infra/helm/kyiv-air"
+k8s_apps_project: "{{ config_json.gcp.project_id }}"
+k8s_apps_domain: "{{ config_json.cloudflare.domain }}"
+k8s_apps_sql_instance: "{{ config_json.name_prefix }}-postgres"
+k8s_apps_email_secret: certbot-email
+k8s_apps_acme_server: https://acme-v02.api.letsencrypt.org/directory
+k8s_apps_wait_timeout: 600
+
+k8s_apps_values:
+  domain: "{{ k8s_apps_domain }}"
+  image:
+    repository: "{{ registry_url }}"
+    tag: "{{ registry_tag }}"
+  images:
+    redis: "{{ config_json.images.REDIS_IMAGE }}"
+    rabbitmq: "{{ config_json.images.RABBITMQ_IMAGE }}"
+  gcp:
+    projectID: "{{ k8s_apps_project }}"
+    workloadIdentityAudience: "{{ k8s_workload_identity_audience }}"
+  database:
+    host: "{{ k8s_apps_sql.dnsName.rstrip('.') }}"
+    name: "{{ config_json.database.name }}"
+    migrationUser: "{{ config_json.database.migration_user | default('kyiv_air_migrate') }}"
+    ca: "{{ k8s_apps_sql.serverCaCert.cert }}"
+  acme:
+    email: "{{ k8s_apps_email.stdout | trim }}"
+    server: "{{ k8s_apps_acme_server }}"
+  services: "{{ config_json.services }}"
