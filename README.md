@@ -2,7 +2,7 @@
 
 HA k3s cluster for the `osm` apps: 3 control planes (embedded etcd) and 3 workers on private VMs.
 
-- **OpenTofu** builds the infrastructure: VPC, NAT, VMs, load balancers, Cloud SQL, Secret Manager, Cloudflare DNS, Tailscale and monitoring.
+- **Terraform/OpenTofu** builds the infrastructure: VPC, NAT, VMs, load balancers, Cloud SQL, Secret Manager, Cloudflare DNS, Tailscale and monitoring.
 - **Ansible** sets up k3s, Traefik, cert-manager, External Secrets and the apps.
 - **`config.json`** is the single source of truth for both.
 
