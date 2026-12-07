@@ -1,0 +1,59 @@
+---
+- name: Install the Let's Encrypt issuer for public mode
+  when: iss_config.public.enabled
+  block:
+    - name: Read the Cloudflare token on localhost
+      ansible.builtin.set_fact:
+        cert_manager_token: >-
+          {{ cert_manager_public_token if cert_manager_public_token | length > 0
+             else lookup('google.cloud.gcp_secret_manager', key='CLOUDFLARE_API_TOKEN', project=iss_config.project.id) }}
+      no_log: true
+
+    - name: Check the Cloudflare token
+      ansible.builtin.assert:
+        that: cert_manager_token is string and cert_manager_token is match('^[^\s$#"\x27]+$')
+        fail_msg: CLOUDFLARE_API_TOKEN is empty or has whitespace, $, # or quotes; set it with ./scripts/secret-set.sh CLOUDFLARE_API_TOKEN
+        quiet: true
+      no_log: true
+
+    - name: Store the token as Secret cloudflare-api-token with server-side apply
+      kubernetes.core.k8s:
+        definition:
+          apiVersion: v1
+          kind: Secret
+          type: Opaque
+          metadata:
+            name: cloudflare-api-token
+            namespace: "{{ cert_manager_namespace }}"
+            labels: "{{ cert_manager_labels }}"
+          stringData:
+            api-token: "{{ cert_manager_token }}"
+        apply: true
+        server_side_apply:
+          field_manager: iss
+          force_conflicts: true
+      no_log: true
+
+    - name: Apply the Let's Encrypt issuer
+      kubernetes.core.k8s:
+        definition: "{{ cert_manager_public_manifests }}"
+        apply: true
+
+- name: Remove the public mode issuer, token and account key
+  when: not iss_config.public.enabled
+  block:
+    - name: Delete the Let's Encrypt issuer
+      kubernetes.core.k8s:
+        api_version: cert-manager.io/v1
+        kind: ClusterIssuer
+        name: letsencrypt
+        state: absent
+
+    - name: Delete the Cloudflare token and the ACME account key
+      kubernetes.core.k8s:
+        api_version: v1
+        kind: Secret
+        namespace: "{{ cert_manager_namespace }}"
+        name: "{{ item }}"
+        state: absent
+      loop: [cloudflare-api-token, letsencrypt-account]

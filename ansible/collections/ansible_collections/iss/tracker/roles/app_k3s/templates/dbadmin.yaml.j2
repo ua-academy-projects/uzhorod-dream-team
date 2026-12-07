@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: dbadmin
+  namespace: {{ app_k3s_namespace }}
+  labels: {{ app_k3s_labels | combine({'app.kubernetes.io/name': 'dbadmin'}) | to_json }}
+spec:
+  serviceAccountName: dbadmin
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  restartPolicy: Always
+  securityContext: {{ app_k3s_pod_security | to_json }}
+  containers:
+    - name: cloudsql-proxy
+      image: {{ app_k3s_mirrored.cloudsql_proxy }}
+      args: {{ ['--private-ip', '--address', '127.0.0.1', '--port', '5432', app_k3s_cloudsql_instance] | to_json }}
+      env: {{ app_k3s_wif_env | to_json }}
+      securityContext: {{ app_k3s_container_security | to_json }}
+      resources: {{ app_k3s_resources.small | to_json }}
+      volumeMounts: {{ app_k3s_wif_mounts | to_json }}
+  volumes:
+    - name: gcp-token
+      projected:
+        sources:
+          - serviceAccountToken: {{ {'audience': app_k3s_wif_audience, 'expirationSeconds': 3600, 'path': 'token'} | to_json }}
+    - name: gcp-wif
+      configMap: {name: gcp-wif-dbadmin}

@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: iss-viewer
+  labels: {{ toJson (merge (dict "pod-security.kubernetes.io/enforce" "restricted" "pod-security.kubernetes.io/enforce-version" "latest") .Values.labels) }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: headlamp-viewer
+  namespace: iss-viewer
+  labels: {{ include "iss.labels" . }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: iss-headlamp-viewer
+  labels: {{ include "iss.labels" . }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: headlamp-viewer
+    namespace: iss-viewer

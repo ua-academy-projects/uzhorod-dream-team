@@ -10,8 +10,8 @@ server {
 
     access_log /dev/stdout iss_json;
 
-    ssl_certificate /etc/letsencrypt/live/${UI_HOST}/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/${UI_HOST}/privkey.pem;
+    ssl_certificate ${UI_TLS_CERT};
+    ssl_certificate_key ${UI_TLS_KEY};
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_session_cache shared:SSL:10m;
 

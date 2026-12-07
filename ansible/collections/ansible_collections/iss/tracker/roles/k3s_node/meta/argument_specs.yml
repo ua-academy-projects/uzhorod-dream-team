@@ -1,0 +1,13 @@
+---
+argument_specs:
+  main:
+    short_description: Wait for cloud-init, then configure sshd and the Ops Agent on a k3s server.
+    description:
+      - Start the play with gather_facts false, become true and force_handlers true.
+      - Needs the bastion group in the inventory with gce_internal_ip.
+      - Installs no Docker; k3s brings its own containerd.
+    options:
+      iss_config:
+        type: dict
+        required: true
+        description: Parsed config.json.

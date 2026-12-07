@@ -1,0 +1,89 @@
+---
+- name: Prepare the k3s cluster
+  hosts: k3s:k3s_agent
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: /etc/rancher/k3s/k3s.yaml
+  tasks:
+    - name: Check the configuration
+      ansible.builtin.import_role:
+        name: iss.tracker.config
+
+    - name: Read the token and find the entry server
+      ansible.builtin.import_role:
+        name: iss.tracker.k3s_cluster
+
+- name: Start or update the entry server
+  hosts: k3s_entry
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: /etc/rancher/k3s/k3s.yaml
+  tasks:
+    - name: Check the configuration
+      ansible.builtin.import_role:
+        name: iss.tracker.config
+
+    - name: Install k3s
+      ansible.builtin.import_role:
+        name: iss.tracker.k3s_cluster
+        tasks_from: server
+
+- name: Join the other servers one at a time
+  hosts: k3s_join
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: /etc/rancher/k3s/k3s.yaml
+  tasks:
+    - name: Check the configuration
+      ansible.builtin.import_role:
+        name: iss.tracker.config
+
+    - name: Install k3s
+      ansible.builtin.import_role:
+        name: iss.tracker.k3s_cluster
+        tasks_from: server
+
+- name: Join the agents
+  hosts: k3s_agent
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: /etc/rancher/k3s/k3s.yaml
+  tasks:
+    - name: Check the configuration
+      ansible.builtin.import_role:
+        name: iss.tracker.config
+
+    - name: Install k3s
+      ansible.builtin.import_role:
+        name: iss.tracker.k3s_cluster
+        tasks_from: agent
+
+- name: Check the cluster and write the kubeconfig
+  hosts: k3s_entry
+  gather_facts: false
+  become: true
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: /etc/rancher/k3s/k3s.yaml
+  tasks:
+    - name: Check the configuration
+      ansible.builtin.import_role:
+        name: iss.tracker.config
+
+    - name: Check every node and write the kubeconfig
+      ansible.builtin.import_role:
+        name: iss.tracker.k3s_cluster
+        tasks_from: finish

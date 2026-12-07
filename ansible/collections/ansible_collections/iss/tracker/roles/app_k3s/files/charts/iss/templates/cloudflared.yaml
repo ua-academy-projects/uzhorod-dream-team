@@ -1,0 +1,41 @@
+{{- if not .Values.public }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+  namespace: {{ .Release.Namespace }}
+  labels: {{ include "iss.labels" . }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: cloudflared}
+  template:
+    metadata:
+      labels: {{ include "iss.podLabels" (dict "root" . "name" "cloudflared") }}
+      annotations: {{ toJson (dict "iss/jwks-hash" .Values.jwksHash) }}
+    spec:
+      serviceAccountName: cloudflared
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {{ toJson .Values.podSecurity }}
+      initContainers:
+        - name: secrets
+          image: {{ .Values.images.secrets }}
+          args: [--out, /secrets, CF_TUNNEL_TOKEN]
+          env: {{ toJson .Values.wifEnv }}
+          securityContext: {{ toJson .Values.containerSecurity }}
+          resources: {{ toJson .Values.resources.tiny }}
+          volumeMounts: {{ include "iss.wifMountsWith" (dict "root" . "extra" (dict "name" "secrets" "mountPath" "/secrets")) }}
+      containers:
+        - name: cloudflared
+          image: {{ .Values.mirrored.cloudflared }}
+          args: [tunnel, --no-autoupdate, run, --token-file, /secrets/CF_TUNNEL_TOKEN]
+          securityContext: {{ toJson .Values.containerSecurity }}
+          resources: {{ toJson .Values.resources.small }}
+          volumeMounts:
+            - {name: secrets, mountPath: /secrets, readOnly: true}
+      volumes:
+        - name: secrets
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+{{ include "iss.wifVolumes" (dict "root" . "name" "cloudflared") | indent 8 }}
+{{- end }}

@@ -1,0 +1,58 @@
+---
+argument_specs:
+  images:
+    short_description: Build the own images on localhost and push the missing ones to Artifact Registry.
+    description:
+      - Runs only on localhost.
+      - Each image iss-<name> is built from <services dir>/<name> and tagged with the sha256 of its config and layers.
+      - An image is pushed only when its tag is missing in the registry, whose tags are immutable; app_k3s_images maps each name to <ref>:<content hash>.
+      - Docker logs in with an access token of gcloud on stdin into a temporary DOCKER_CONFIG that is removed afterwards.
+    options:
+      iss_config:
+        type: dict
+        required: true
+        description: Parsed config.json.
+      app_k3s_registry_url:
+        type: str
+        default: ""
+        description: Registry path used instead of <region>-docker.pkg.dev/<project>/<repository> (tests).
+      app_k3s_gcloud:
+        type: str
+        default: gcloud
+        description: gcloud command that prints the access token.
+      app_k3s_services_dir:
+        type: str
+        description: Directory with one build context per image.
+      app_k3s_image_names:
+        type: list
+        elements: str
+        default: [ui, history, fetcher, secrets]
+        description: Own images to build.
+  mirror:
+    short_description: Copy the foreign images by tag into the mirror path of Artifact Registry.
+    description:
+      - Runs only on localhost.
+      - Each entry of images and cert_manager.images is copied once with docker buildx imagetools create from <upstream>:<tag> to <registry>/mirror/<last path element>:<tag> when that tag is missing there; an existing mirror tag is never overwritten.
+      - app_k3s_mirrored maps each config key (cert_manager_<name> for chart images) to <mirror>:<tag>.
+      - Docker logs in with an access token of gcloud on stdin into a temporary DOCKER_CONFIG that is removed afterwards.
+    options:
+      iss_config:
+        type: dict
+        required: true
+        description: Parsed config.json.
+      app_k3s_registry_url:
+        type: str
+        default: ""
+        description: Registry path used instead of <region>-docker.pkg.dev/<project>/<repository> (tests).
+      app_k3s_gcloud:
+        type: str
+        default: gcloud
+        description: gcloud command that prints the access token.
+      app_k3s_skip_gcp:
+        type: bool
+        default: false
+        description: Test mode without GCP; the upstream references are used as they are.
+      app_k3s_mirror_skip:
+        type: bool
+        default: false
+        description: Use the upstream references without mirroring.

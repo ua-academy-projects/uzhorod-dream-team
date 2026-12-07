@@ -10,3 +10,9 @@ postgres_pgmq_sql: "{{ lookup('ansible.builtin.env', 'ISS_ANSIBLE_CACHE') }}/pgm
 postgres_admin_password: "{{ app_deploy_secret_values.POSTGRES_PASSWORD }}"
 postgres_history_password: "{{ app_deploy_secret_values.POSTGRES_HISTORY_PASSWORD | default('') }}"
 postgres_fetcher_password: "{{ app_deploy_secret_values.POSTGRES_FETCHER_PASSWORD | default('') }}"
+postgres_history_stop: ["{{ postgres_compose }}", stop, history]
+postgres_history_start: ["{{ postgres_compose }}", start, history]
+postgres_rerun_hint: ./scripts/ansible.sh deploy.yml --limit {{ inventory_hostname }}
+postgres_k3s_namespace: iss
+postgres_k3s_forward_port: 15432
+postgres_k3s_dbadmin: {}

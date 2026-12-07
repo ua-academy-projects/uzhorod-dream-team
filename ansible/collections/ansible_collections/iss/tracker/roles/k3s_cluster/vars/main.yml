@@ -1,0 +1,38 @@
+---
+k3s_cluster_servers: "{{ ((iss_config.vms.values() | selectattr('role', 'undefined') | list) + (iss_config.vms.values() | selectattr('role', 'defined') | selectattr('role', 'equalto', 'server') | list)) }}"
+k3s_cluster_agents: "{{ (iss_config.vms.values() | selectattr('role', 'defined') | selectattr('role', 'equalto', 'agent') | list) }}"
+k3s_cluster_server_count: "{{ k3s_cluster_servers | length }}"
+k3s_cluster_node_count: "{{ (k3s_cluster_servers | length) + (k3s_cluster_agents | length) }}"
+k3s_cluster_tls_san: "{{ ['127.0.0.1', iss_config.k3s.api_ip] + (k3s_cluster_servers | map(attribute='ip') | sort) }}"
+k3s_cluster_etcd_dir: /var/lib/rancher/k3s/server/db/etcd
+k3s_cluster_server_dir: /var/lib/rancher/k3s/server
+k3s_cluster_agent_dir: /var/lib/rancher/k3s/agent
+k3s_cluster_is_server: "{{ inventory_hostname in groups['k3s'] | default([]) }}"
+k3s_cluster_entry_url: https://{{ hostvars[k3s_cluster_entry].gce_internal_ip }}:6443
+k3s_cluster_prefix: "{{ iss_config.project.name_prefix }}"
+k3s_cluster_provider_dir: /usr/local/lib/k3s/credential-provider
+k3s_cluster_provider_config: /etc/rancher/k3s/credential-provider.yaml
+k3s_cluster_provider_built: "{{ k3s_cluster_credential_provider_cache }}/{{ iss_config.k3s.credential_provider.commit }}/auth-provider-gcp"
+k3s_cluster_provider_local: >-
+  {{ k3s_cluster_credential_provider_bin if k3s_cluster_credential_provider_bin | length > 0 else k3s_cluster_provider_built }}
+k3s_cluster_provider_settings:
+  apiVersion: kubelet.config.k8s.io/v1
+  kind: CredentialProviderConfig
+  providers:
+    - name: auth-provider-gcp
+      apiVersion: credentialprovider.kubelet.k8s.io/v1
+      matchImages: ["*-docker.pkg.dev"]
+      defaultCacheDuration: 10m
+      args: [get-credentials, --v=3]
+k3s_cluster_kubelet_config:
+  kubelet-arg:
+    - image-credential-provider-config={{ k3s_cluster_provider_config }}
+    - image-credential-provider-bin-dir={{ k3s_cluster_provider_dir }}
+k3s_cluster_server_config: "{{ k3s_cluster_kubelet_config | combine({'secrets-encryption': true}) }}"
+k3s_cluster_kubeconfigs: >-
+  {{ [{'path': k3s_cluster_kubeconfig_path, 'server': 'https://127.0.0.1:6443'}]
+  + ([{'path': k3s_cluster_ts_kubeconfig_path, 'server': 'https://' ~ iss_config.k3s.api_ip ~ ':6443'}] if k3s_cluster_tailscale else []) }}
+k3s_cluster_tailscale: "{{ iss_config.tailscale.enabled | default(false) }}"
+k3s_cluster_agent_ready: >-
+  {{ (k3s_cluster_agent_node.resources | default([]) | map(attribute='status.conditions') | flatten
+  | selectattr('type', 'equalto', 'Ready') | selectattr('status', 'equalto', 'True') | list | length) == 1 }}

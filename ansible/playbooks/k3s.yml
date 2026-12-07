@@ -1,0 +1,17 @@
+---
+- name: Configure the k3s nodes
+  hosts: k3s:k3s_agent
+  gather_facts: false
+  become: true
+  force_handlers: true
+  tasks:
+    - name: Check the configuration
+      ansible.builtin.import_role:
+        name: iss.tracker.config
+
+    - name: Configure the node VM
+      ansible.builtin.import_role:
+        name: iss.tracker.k3s_node
+
+- name: Build the k3s cluster
+  ansible.builtin.import_playbook: k3s-cluster.yml

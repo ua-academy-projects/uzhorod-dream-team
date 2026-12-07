@@ -1,0 +1,94 @@
+---
+- name: Build and push the own images
+  ansible.builtin.import_tasks: images.yml
+  when: not app_k3s_skip_gcp | bool
+
+- name: Mirror the foreign images unless the play did it already
+  ansible.builtin.include_tasks: mirror.yml
+  when: app_k3s_mirrored is not defined
+
+- name: Read the JWKS of the cluster (k8s_info reads objects, not raw API paths)
+  ansible.builtin.command:
+    argv: [/usr/local/bin/k3s, kubectl, get, --raw, /openid/v1/jwks]
+  register: app_k3s_jwks
+  changed_when: false
+
+- name: Roll the pods when the JWKS changes
+  ansible.builtin.set_fact:
+    app_k3s_jwks_hash: "{{ app_k3s_jwks.stdout | from_json | to_json(sort_keys=true) | hash('sha256') }}"
+
+- name: Keep the JWKS of the workload identity provider current
+  ansible.builtin.import_tasks: wif.yml
+  when: not app_k3s_skip_gcp | bool
+
+- name: Find Cloud SQL
+  ansible.builtin.import_tasks: cloudsql.yml
+  when: not app_k3s_skip_gcp | bool
+
+- name: Read the internal CA
+  kubernetes.core.k8s_info:
+    kind: ConfigMap
+    namespace: cert-manager
+    name: iss-ca
+  register: app_k3s_ca
+
+- name: Check the internal CA
+  ansible.builtin.assert:
+    that: app_k3s_ca.resources | length == 1 and (app_k3s_ca.resources[0].data['ca.crt'] | default('')) | length > 0
+    fail_msg: ConfigMap iss-ca in cert-manager has no ca.crt; run role cert_manager first
+    quiet: true
+
+- name: Roll ui when the internal CA changes
+  ansible.builtin.set_fact:
+    app_k3s_ca_hash: "{{ app_k3s_ca.resources[0].data['ca.crt'] | hash('sha256') }}"
+
+- name: Render the base objects and the chart values
+  ansible.builtin.import_tasks: render.yml
+
+- name: Apply the namespace and the dbadmin service account, config map and network policy
+  kubernetes.core.k8s:
+    definition: "{{ app_k3s_base }}"
+    apply: true
+
+- name: Prepare the database
+  ansible.builtin.import_role:
+    name: iss.tracker.postgres
+    tasks_from: cloudsql_k3s
+  vars:
+    postgres_env:
+      POSTGRES_DB: "{{ iss_config.postgres.database_name }}"
+      POSTGRES_USER: "{{ app_k3s_prefix }}-wl-history@{{ iss_config.project.id }}.iam"
+      POSTGRES_FETCHER_USER: "{{ app_k3s_prefix }}-wl-fetcher@{{ iss_config.project.id }}.iam"
+      POSTGRES_PORT: "{{ postgres_k3s_forward_port | default(15432) }}"
+      CLOUDSQL_INSTANCE: "{{ app_k3s_cloudsql_instance }}"
+      PGMQ_VERSION: "{{ iss_config.postgres.pgmq_version }}"
+    postgres_admin_password: "{{ app_k3s_postgres_password }}"
+    postgres_k3s_dbadmin: "{{ app_k3s_dbadmin }}"
+    postgres_dir: /var/lib/iss
+    postgres_k3s_history: {namespace: "{{ app_k3s_namespace }}", name: history}
+    postgres_rerun_hint: ./scripts/ansible.sh app.yml
+  when: not app_k3s_skip_gcp | bool
+
+- name: Copy the chart to the server
+  ansible.builtin.import_tasks: chart.yml
+
+- name: Install or upgrade the iss release
+  kubernetes.core.helm:
+    name: iss
+    chart_ref: "{{ app_k3s_chart_remote }}"
+    release_namespace: "{{ app_k3s_namespace }}"
+    release_values: "{{ app_k3s_release_values }}"
+    binary_path: /usr/local/bin/helm
+    wait: "{{ app_k3s_wait | bool }}"
+    wait_timeout: "{{ app_k3s_rollout_timeout }}s"
+  environment:
+    HELM_DRIVER: configmap
+
+- name: Delete the public certificate left by cert-manager in tunnel mode
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ app_k3s_namespace }}"
+    name: ui-public-tls
+    state: absent
+  when: not app_k3s_public

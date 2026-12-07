@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ISS position tracker config.json",
   "type": "object",
-  "required": ["project", "network", "access", "domain", "tls", "vm_defaults", "vms", "postgres", "monitoring", "firewall", "app"],
+  "required": ["project", "network", "access", "domain", "tls", "vm_defaults", "vms", "k3s", "images", "cert_manager", "public", "postgres", "monitoring", "app"],
   "additionalProperties": false,
   "properties": {
     "$schema": { "type": "string" },
@@ -78,9 +78,97 @@
     },
     "vms": {
       "type": "object",
-      "required": ["db", "history", "fetcher", "ui"],
+      "description": "Each VM has a role: one bastion, an odd number (at least 3) of k3s servers (the default role), any number of k3s agents.",
       "propertyNames": { "pattern": "^[a-z][a-z0-9]*$", "not": { "enum": ["bastion", "internal"] } },
       "additionalProperties": { "$ref": "#/$defs/vm" }
+    },
+    "k3s": {
+      "type": "object",
+      "required": ["version", "api_ip", "credential_provider"],
+      "additionalProperties": false,
+      "properties": {
+        "version": { "type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+\\+k3s[0-9]+$", "description": "k3s release tag from github.com/k3s-io/k3s/releases, e.g. v1.34.2+k3s1." },
+        "api_ip": { "$ref": "#/$defs/ipv4", "description": "Internal IP of the load balancer in front of the k3s servers (TCP 6443): inside network.subnet_cidr and not used by any VM." },
+        "credential_provider": {
+          "type": "object",
+          "description": "kubelet image credential provider auth-provider-gcp, built on localhost from this commit of github.com/kubernetes/cloud-provider-gcp.",
+          "required": ["tag", "commit"],
+          "additionalProperties": false,
+          "properties": {
+            "tag": { "type": "string", "pattern": "^auth-provider-gcp/v[0-9]+\\.[0-9]+\\.[0-9]+$", "description": "Release tag, e.g. auth-provider-gcp/v37.2.10." },
+            "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "Full commit the tag points to: git ls-remote https://github.com/kubernetes/cloud-provider-gcp 'refs/tags/<tag>^{}'." }
+          }
+        }
+      }
+    },
+    "images": {
+      "type": "object",
+      "description": "Foreign images of the k3s app, each <repository>:<tag> (drop the @sha256 digest), mirrored once into the registry, whose tags are immutable.",
+      "required": ["certbot", "cloudflared", "cloudsql_proxy"],
+      "additionalProperties": false,
+      "properties": {
+        "certbot": { "type": "string", "pattern": "^[^@\\s]+:[^@\\s]+$", "description": "certbot with the Cloudflare DNS plugin, e.g. certbot/dns-cloudflare:v5.9.0" },
+        "cloudflared": { "type": "string", "pattern": "^[^@\\s]+:[^@\\s]+$", "description": "Cloudflare tunnel client, e.g. cloudflare/cloudflared:2026.10.3" },
+        "cloudsql_proxy": { "type": "string", "pattern": "^[^@\\s]+:[^@\\s]+$", "description": "Cloud SQL Auth Proxy, e.g. gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.26.2" }
+      }
+    },
+    "registry": {
+      "type": "object",
+      "description": "Artifact Registry repository for the own images; optional, the defaults apply.",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$", "default": "iss", "description": "Repository ID in project.region." },
+        "keep_versions": { "type": "integer", "minimum": 1, "maximum": 50, "default": 5, "description": "Newest versions of each image the cleanup policy keeps." }
+      }
+    },
+    "placement": { "enum": ["Removed: the only placement rule is the PreferNoSchedule taint on the servers, so pods prefer the agents and fall back to the servers."], "description": "Removed: the only placement rule is the PreferNoSchedule taint on the servers, so pods prefer the agents and fall back to the servers." },
+    "cert_manager": {
+      "type": "object",
+      "description": "cert-manager, its CSI driver and trust-manager, installed from the jetstack Helm repository by version; images are mirrored into the registry.",
+      "required": ["chart_version", "csi_driver_chart_version", "trust_manager_chart_version", "images"],
+      "additionalProperties": false,
+      "properties": {
+        "chart_version": { "$ref": "#/$defs/chart_version" },
+        "chart_sha256": { "enum": ["Removed: charts are installed by repo and version through the k3s Helm controller."], "description": "Removed: charts are installed by repo and version through the k3s Helm controller." },
+        "csi_driver_chart_version": { "$ref": "#/$defs/chart_version" },
+        "csi_driver_chart_sha256": { "enum": ["Removed: charts are installed by repo and version through the k3s Helm controller."], "description": "Removed: charts are installed by repo and version through the k3s Helm controller." },
+        "trust_manager_chart_version": { "$ref": "#/$defs/chart_version" },
+        "trust_manager_chart_sha256": { "enum": ["Removed: charts are installed by repo and version through the k3s Helm controller."], "description": "Removed: charts are installed by repo and version through the k3s Helm controller." },
+        "images": {
+          "type": "object",
+          "description": "Every image the three charts run, each <repository>:<tag> (drop the @sha256 digest).",
+          "required": ["controller", "webhook", "cainjector", "startupapicheck", "csi_driver", "csi_node_driver_registrar", "csi_liveness_probe", "trust_manager"],
+          "additionalProperties": false,
+          "properties": {
+            "controller": { "$ref": "#/$defs/image_ref" },
+            "webhook": { "$ref": "#/$defs/image_ref" },
+            "cainjector": { "$ref": "#/$defs/image_ref" },
+            "startupapicheck": { "$ref": "#/$defs/image_ref" },
+            "csi_driver": { "$ref": "#/$defs/image_ref" },
+            "csi_node_driver_registrar": { "$ref": "#/$defs/image_ref" },
+            "csi_liveness_probe": { "$ref": "#/$defs/image_ref" },
+            "trust_manager": { "$ref": "#/$defs/image_ref" }
+          }
+        }
+      }
+    },
+    "public": {
+      "type": "object",
+      "description": "Public mode: a GCP external passthrough load balancer on port 443 of the agents, Traefik and a cert-manager Let's Encrypt certificate; off means only the Cloudflare tunnel.",
+      "required": ["enabled"],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "tailscale": {
+      "type": "object",
+      "description": "Optional. Tailscale on the bastion as a subnet router for the API address only, instead of the SSH tunnel for kubectl and Headlamp; the auth key is the secret TAILSCALE_AUTH_KEY. Without this section, or without enabled, Tailscale is off.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "tag": { "type": "string", "pattern": "^tag:[a-z0-9-]+$", "default": "tag:iss-k3s" }
+      }
     },
     "cloudsql": {
       "type": "object",
@@ -121,14 +209,14 @@
         },
         "alerts": {
           "type": "object",
-          "required": ["nginx_5xx_share", "history_unreachable", "positions_stalled", "app_errors", "agent_missing", "disk_percent", "memory_percent", "cloudsql_cpu", "cloudsql_disk"],
+          "required": ["agent_missing", "disk_percent", "memory_percent", "cloudsql_cpu", "cloudsql_disk"],
           "additionalProperties": false,
           "description": "One alert policy per enabled entry; duration_s is how long the condition must hold.",
           "properties": {
-            "nginx_5xx_share": { "$ref": "#/$defs/alert_ratio", "description": "Share of nginx responses with status 5xx over 5 minutes above threshold." },
-            "history_unreachable": { "$ref": "#/$defs/alert", "description": "nginx answered 502 or 504 in the last 5 minutes: history is down or too slow." },
-            "positions_stalled": { "$ref": "#/$defs/alert", "description": "history stored no position in the last 5 minutes." },
-            "app_errors": { "$ref": "#/$defs/alert_count", "description": "Error lines from all containers in 5 minutes above threshold." },
+            "nginx_5xx_share": { "enum": ["Removed with the Compose app."], "description": "Removed with the Compose app." },
+            "history_unreachable": { "enum": ["Removed with the Compose app."], "description": "Removed with the Compose app." },
+            "positions_stalled": { "enum": ["Removed with the Compose app."], "description": "Removed with the Compose app." },
+            "app_errors": { "enum": ["Removed with the Compose app."], "description": "Removed with the Compose app." },
             "agent_missing": { "$ref": "#/$defs/alert_absent","description": "A VM sends no Ops Agent uptime metric." },
             "disk_percent": { "$ref": "#/$defs/alert_percent", "description": "A disk of a VM (snap loop devices excluded) used above threshold percent." },
             "memory_percent": { "$ref": "#/$defs/alert_percent", "description": "Memory of a VM used above threshold percent." },
@@ -138,19 +226,7 @@
         }
       }
     },
-    "firewall": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["from", "to", "ports"],
-        "additionalProperties": false,
-        "properties": {
-          "from": { "type": "string", "pattern": "^[a-z][a-z0-9]*$" },
-          "to": { "type": "string", "pattern": "^[a-z][a-z0-9]*$" },
-          "ports": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*_PORT$" } }
-        }
-      }
-    },
+    "firewall": { "enum": ["Removed: the k3s rules are fixed in Terraform module firewall."], "description": "Removed: the k3s rules are fixed in Terraform module firewall." },
     "app": {
       "type": "object",
       "required": ["POSTGRES_BACKEND", "QUEUE_BACKEND", "SESSION_BACKEND"],
@@ -168,15 +244,7 @@
     "properties": { "app": { "properties": { "POSTGRES_BACKEND": { "const": "cloudsql" } } } }
   },
   "then": {
-    "required": ["cloudsql"],
-    "properties": {
-      "vms": {
-        "properties": {
-          "history": { "required": ["service_account"], "properties": { "service_account": { "const": true } } },
-          "fetcher": { "required": ["service_account"], "properties": { "service_account": { "const": true } } }
-        }
-      }
-    }
+    "required": ["cloudsql"]
   },
   "$defs": {
     "name": { "type": "string", "minLength": 1 },
@@ -240,19 +308,28 @@
       "type": "string",
       "pattern": "^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}/([0-9]|[12][0-9]|3[0-2])$"
     },
+    "ipv4": {
+      "type": "string",
+      "pattern": "^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$"
+    },
     "vm": {
       "type": "object",
-      "required": ["host"],
+      "required": ["ip"],
       "additionalProperties": false,
       "properties": {
-        "host": { "type": "integer", "minimum": 2 },
-        "bastion": { "type": "boolean" },
+        "ip": { "$ref": "#/$defs/ipv4" },
+        "host": { "enum": ["Replaced by ip: the full address, e.g. 10.10.0.10."], "description": "Replaced by ip: the full address, e.g. 10.10.0.10." },
+        "role": { "enum": ["bastion", "server", "agent"], "description": "bastion: the SSH bastion (exactly one); server: k3s server with etcd (default); agent: k3s agent without control plane." },
+        "bastion": { "enum": ["Replaced by role: \"bastion\"."], "description": "Replaced by role: \"bastion\"." },
         "service_account": { "type": "boolean" },
         "image": { "$ref": "#/$defs/name" },
         "machine_type": { "$ref": "#/$defs/name" },
         "disk_type": { "$ref": "#/$defs/name" },
-        "disk_gb": { "type": "integer", "minimum": 10 }
+        "disk_gb": { "type": "integer", "minimum": 10 },
+        "labels": { "enum": ["Removed: the only placement rule is the PreferNoSchedule taint on the servers, so pods prefer the agents and fall back to the servers."], "description": "Removed: the only placement rule is the PreferNoSchedule taint on the servers, so pods prefer the agents and fall back to the servers." }
       }
-    }
+    },
+    "image_ref": { "type": "string", "pattern": "^[^@\\s]+:[^@\\s]+$" },
+    "chart_version": { "type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$" }
   }
 }

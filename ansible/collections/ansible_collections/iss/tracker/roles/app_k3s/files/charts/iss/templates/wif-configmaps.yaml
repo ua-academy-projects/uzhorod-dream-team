@@ -1,0 +1,20 @@
+{{- range (include "iss.workloads" . | fromJsonArray) }}
+{{- $credential := dict
+  "universe_domain" "googleapis.com"
+  "type" "external_account"
+  "audience" $.Values.wifAudience
+  "subject_token_type" "urn:ietf:params:oauth:token-type:jwt"
+  "token_url" "https://sts.googleapis.com/v1/token"
+  "credential_source" (dict "file" "/var/run/service-account/token" "format" (dict "type" "text"))
+  "service_account_impersonation_url" (printf "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/%s-wl-%s@%s.iam.gserviceaccount.com:generateAccessToken" $.Values.prefix . $.Values.projectId)
+}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gcp-wif-{{ . }}
+  namespace: {{ $.Release.Namespace }}
+  labels: {{ include "iss.labels" $ }}
+data:
+  credential-configuration.json: {{ toJson $credential | toJson }}
+{{- end }}

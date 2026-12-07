@@ -1,0 +1,11 @@
+---
+k3s_cluster_token_override: ""
+k3s_cluster_kubeconfig_path: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/{{ iss_config.project.name_prefix }}-k3s.yaml"
+k3s_cluster_ts_kubeconfig_path: "{{ k3s_cluster_kubeconfig_path | splitext | first }}-ts.yaml"
+k3s_cluster_api_url: https://{{ iss_config.k3s.api_ip }}:6443
+k3s_cluster_ready_delay: 10
+k3s_cluster_ready_retries: 30
+k3s_cluster_root: "{{ ansible_config_file | dirname | dirname }}"
+k3s_cluster_services_dir: "{{ k3s_cluster_root }}/services"
+k3s_cluster_credential_provider_bin: ""
+k3s_cluster_credential_provider_cache: "{{ lookup('ansible.builtin.env', 'ISS_ANSIBLE_CACHE', default='/tmp/iss-ansible') }}/auth-provider-gcp"

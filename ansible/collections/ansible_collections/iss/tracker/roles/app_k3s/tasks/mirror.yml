@@ -1,0 +1,93 @@
+---
+- name: Reference the foreign images upstream without a mirror
+  ansible.builtin.set_fact:
+    app_k3s_mirrored: "{{ app_k3s_mirror_sources }}"
+  when: app_k3s_skip_gcp | bool or app_k3s_mirror_skip | bool
+
+- name: Mirror the foreign images into the registry
+  delegate_to: localhost
+  become: false
+  run_once: true
+  when: not app_k3s_skip_gcp | bool and not app_k3s_mirror_skip | bool
+  block:
+    - name: Check that the mirrored names are unique
+      ansible.builtin.assert:
+        that: app_k3s_mirror_entries | map(attribute='tag') | map('regex_replace', ':[^:/]+$', '') | unique | length == app_k3s_mirror_entries | length
+        fail_msg: two foreign images end in the same name; the mirror needs distinct last path elements
+        quiet: true
+
+    - name: Create a private Docker config directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: iss-docker-
+      register: app_k3s_mirror_config
+      changed_when: false
+
+    - name: Write an empty Docker config without credential helpers
+      ansible.builtin.copy:
+        content: "{}\n"
+        dest: "{{ app_k3s_mirror_config.path }}/config.json"
+        mode: "0600"
+      changed_when: false
+
+    - name: Get an access token for the registry (gcloud has no module for it)
+      ansible.builtin.command:
+        argv: ["{{ app_k3s_gcloud }}", auth, print-access-token]
+      register: app_k3s_mirror_token
+      changed_when: false
+      no_log: true
+
+    - name: Log in to the registry
+      community.docker.docker_login:
+        registry_url: "{{ app_k3s_registry_host }}"
+        username: oauth2accesstoken
+        password: "{{ app_k3s_mirror_token.stdout | trim }}"
+        config_path: "{{ app_k3s_mirror_config.path }}/config.json"
+        reauthorize: true
+      changed_when: false
+      no_log: true
+
+    - name: Look for each tag in the mirror
+      ansible.builtin.command:
+        argv: [docker, buildx, imagetools, inspect, "{{ item.tag }}", --format, "{{ '{{json .Manifest}}' }}"]
+      environment:
+        DOCKER_CONFIG: "{{ app_k3s_mirror_config.path }}"
+      loop: "{{ app_k3s_mirror_entries }}"
+      loop_control:
+        label: "{{ item.key }}"
+      register: app_k3s_mirror_found
+      changed_when: false
+      failed_when: false
+
+    - name: Copy the missing tags once, never over an existing one
+      ansible.builtin.command:
+        argv: [docker, buildx, imagetools, create, --tag, "{{ item.item.tag }}", "{{ item.item.source }}"]
+      environment:
+        DOCKER_CONFIG: "{{ app_k3s_mirror_config.path }}"
+      loop: "{{ app_k3s_mirror_found.results | selectattr('rc', 'ne', 0) | list }}"
+      loop_control:
+        label: "{{ item.item.key }}"
+      register: app_k3s_mirror_copied
+      changed_when: true
+      failed_when: false
+
+    - name: Check the copies
+      ansible.builtin.assert:
+        that: item.rc == 0
+        fail_msg: "cannot mirror {{ item.item.item.key }} from {{ item.item.item.source }}: {{ item.stderr_lines | last | default('') }}"
+        quiet: true
+      loop: "{{ app_k3s_mirror_copied.results }}"
+      loop_control:
+        label: "{{ item.item.item.key }}"
+
+    - name: Reference each mirrored image by tag
+      ansible.builtin.set_fact:
+        app_k3s_mirrored: "{{ dict(app_k3s_mirror_entries | map(attribute='key') | zip(app_k3s_mirror_entries | map(attribute='ref'))) }}"
+
+  always:
+    - name: Remove the private Docker config directory
+      ansible.builtin.file:
+        path: "{{ app_k3s_mirror_config.path }}"
+        state: absent
+      when: app_k3s_mirror_config.path is defined
+      changed_when: false

@@ -1,7 +1,7 @@
 ---
 argument_specs:
   main:
-    short_description: Configure the guest agent, sshd, fail2ban and the Ops Agent through a temporary admin key.
+    short_description: Configure the guest agent, sshd, fail2ban, Tailscale and the Ops Agent through a temporary admin key.
     description:
       - Start the play with gather_facts false and become true.
     options:
@@ -13,6 +13,32 @@ argument_specs:
         type: int
         default: 15
         description: Minutes until the temporary key expires.
+      bastion_tailscale_install:
+        type: bool
+        default: true
+        description: Install Tailscale from pkgs.tailscale.com when tailscale.enabled, and remove the package when it is off.
+      bastion_tailscale_key:
+        type: str
+        default: ""
+        description: Auth key instead of the Secret Manager secret TAILSCALE_AUTH_KEY, for tests; read only when Tailscale is not Running.
+  tailscale_install:
+    short_description: Install Tailscale from pkgs.tailscale.com.
+    options: {}
+  tailscale:
+    short_description: Bring Tailscale up as the subnet router of k3s.api_ip when tailscale.enabled, otherwise log out and remove it.
+    options:
+      iss_config:
+        type: dict
+        required: true
+        description: Parsed config.json.
+      bastion_tailscale_install:
+        type: bool
+        default: true
+        description: Install Tailscale from pkgs.tailscale.com when tailscale.enabled, and remove the package when it is off.
+      bastion_tailscale_key:
+        type: str
+        default: ""
+        description: Auth key instead of the Secret Manager secret TAILSCALE_AUTH_KEY, for tests; read only when Tailscale is not Running.
   os_update:
     short_description: Upgrade the packages and reboot when needed, through a temporary admin key valid for 30 minutes.
     options:

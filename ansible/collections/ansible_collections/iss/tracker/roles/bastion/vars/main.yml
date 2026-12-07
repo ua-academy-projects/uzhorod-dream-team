@@ -16,3 +16,20 @@ bastion_sshd_extra_options:
   - AllowStreamLocalForwarding no
   - PermitTunnel no
   - GatewayPorts no
+bastion_tailscale: "{{ {'enabled': false, 'tag': 'tag:iss-k3s'} | combine(iss_config.tailscale | default({})) }}"
+bastion_tailscale_repo: https://pkgs.tailscale.com/stable/ubuntu
+bastion_tailscale_codename: "{{ bastion_tailscale_os.stdout if bastion_tailscale_release.status == 200 else 'noble' }}"
+bastion_tailscale_keyring: /usr/share/keyrings/tailscale-archive-keyring.gpg
+bastion_tailscale_list: /etc/apt/sources.list.d/tailscale.list
+bastion_tailscale_sysctl: /etc/sysctl.d/90-iss-tailscale.conf
+bastion_tailscale_dir: /run/iss-tailscale
+bastion_tailscale_wanted:
+  AdvertiseRoutes: ["{{ iss_config.k3s.api_ip }}/32"]
+  AdvertiseTags: ["{{ bastion_tailscale.tag }}"]
+  Hostname: "{{ iss_config.project.name_prefix }}-api-router"
+bastion_tailscale_flags:
+  - --advertise-routes={{ bastion_tailscale_wanted.AdvertiseRoutes[0] }}
+  - --advertise-tags={{ bastion_tailscale_wanted.AdvertiseTags[0] }}
+  - --hostname={{ bastion_tailscale_wanted.Hostname }}
+bastion_tailscale_state: "{{ ((bastion_tailscale_status.stdout | default('') | trim or '{}') | from_json).BackendState | default('') }}"
+bastion_tailscale_running: "{{ bastion_tailscale_state == 'Running' }}"

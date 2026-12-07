@@ -15,14 +15,6 @@ variable "config" {
   })
 }
 
-variable "log_filters" {
-  type = map(string)
-}
-
-variable "promql" {
-  type = map(string)
-}
-
 variable "filters" {
   type = object({
     vm  = string

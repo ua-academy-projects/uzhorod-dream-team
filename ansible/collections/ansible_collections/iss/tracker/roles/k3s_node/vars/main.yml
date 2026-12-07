@@ -1,0 +1,6 @@
+---
+k3s_node_iap_range: 35.235.240.0/20
+k3s_node_bastion: "{{ groups.bastion | first }}"
+k3s_node_sshd_allow_users:
+  - iss-admin@{{ hostvars[k3s_node_bastion].gce_internal_ip }}
+  - "*@{{ k3s_node_iap_range }}"

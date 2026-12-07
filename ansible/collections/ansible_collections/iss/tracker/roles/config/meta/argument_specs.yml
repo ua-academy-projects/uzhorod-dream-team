@@ -4,7 +4,7 @@ argument_specs:
     short_description: Read config.json into iss_config and check it.
     description:
       - Loads the file with include_vars as iss_config on every host of the play.
-      - Validates it against config.schema.json and checks that exactly one VM is the bastion.
+      - Validates it against config.schema.json and checks that exactly one VM is the bastion and that the k3s servers are an odd number, at least 3, of at least 2 GB each.
     options:
       iss_config_file:
         type: path

@@ -1,0 +1,10 @@
+---
+- name: Restart k3s
+  ansible.builtin.shell: |
+    set -e
+    systemctl daemon-reload
+    systemctl restart k3s
+    {% if k3s_role == 'server' %}timeout {{ (k3s_ready_retries | int) * (k3s_ready_delay | int) }} sh -c 'until [ "$(k3s kubectl get node "$1" -o jsonpath="{.status.conditions[?(@.type==\"Ready\")].status}" 2>/dev/null)" = True ]; do sleep {{ k3s_ready_delay }}; done' sh {{ k3s_node_name | quote }}{% endif %}
+  throttle: 1
+  changed_when: true
+  when: not k3s_service.changed

@@ -6,7 +6,7 @@ variable "config" {
       zone        = string
     })
     vms = map(object({
-      bastion      = optional(bool, false)
+      role         = optional(string, "server")
       machine_type = optional(string)
       image        = optional(string)
       disk_type    = optional(string)

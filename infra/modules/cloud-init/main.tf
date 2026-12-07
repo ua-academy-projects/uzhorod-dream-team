@@ -1,5 +1,5 @@
 locals {
-  roles          = { for k, v in var.config.vms : k => v.bastion ? "bastion" : "app" }
+  roles          = { for k, v in var.config.vms : k => v.role == "bastion" ? "bastion" : "app" }
   iap_range      = "35.235.240.0/20"
   admin_user     = "iss-admin"
   ssh_public_key = endswith(var.config.access.ssh_public_key, ".pub") ? trimspace(file(pathexpand(var.config.access.ssh_public_key))) : ""
@@ -34,6 +34,8 @@ locals {
   jump_key_options = join(",", concat(
     ["restrict", "port-forwarding"],
     [for n in local.internal : "permitopen=\"${var.ips[n]}:22\""],
+    [for n in local.internal : "permitopen=\"${var.ips[n]}:6443\"" if var.config.vms[n].role == "server"],
+    ["permitopen=\"${var.config.k3s.api_ip}:6443\""],
     ["command=\"/bin/false\""],
   ))
 

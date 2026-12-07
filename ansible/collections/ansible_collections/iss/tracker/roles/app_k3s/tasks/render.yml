@@ -1,0 +1,30 @@
+---
+- name: Check the inputs of the chart values
+  ansible.builtin.assert:
+    that:
+      - app_k3s_images.keys() | list | sort == app_k3s_image_names | sort
+      - app_k3s_images.values() | select('match', '^[^@\s]+:[0-9a-f]{64}$') | list | length == app_k3s_image_names | length
+      - app_k3s_wif_audience is match('^//iam\.googleapis\.com/projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+$')
+      - app_k3s_cloudsql_instance is match('^[a-z0-9-]+:[a-z0-9-]+:[a-z0-9-]+$')
+      - app_k3s_ca_hash is match('^[0-9a-f]{64}$')
+      - app_k3s_jwks_hash is match('^[0-9a-f]{64}$')
+      - iss_config.images.keys() | difference(app_k3s_mirrored.keys()) | length == 0
+    fail_msg: The chart values need app_k3s_images, app_k3s_mirrored, app_k3s_ca_hash, app_k3s_jwks_hash, app_k3s_wif_audience and app_k3s_cloudsql_instance.
+    quiet: true
+
+- name: Render the namespace and the dbadmin base objects
+  ansible.builtin.set_fact:
+    app_k3s_base: "{{ lookup('ansible.builtin.template', 'base.yaml.j2') | from_yaml_all | list }}"
+
+- name: Render the dbadmin pod
+  ansible.builtin.set_fact:
+    app_k3s_dbadmin: "{{ lookup('ansible.builtin.template', 'dbadmin.yaml.j2') | from_yaml }}"
+
+- name: Hash the chart files so a changed template upgrades the release
+  ansible.builtin.set_fact:
+    app_k3s_chart_hash: >-
+      {% set out = [] %}{% for f in query('community.general.filetree', app_k3s_chart_dir) | selectattr('state', 'eq', 'file') | sort(attribute='path') %}{% set _ = out.append(f.path ~ ':' ~ (lookup('ansible.builtin.file', f.src, rstrip=false) | hash('sha256'))) %}{% endfor %}{{ out | join('\n') | hash('sha256') }}
+
+- name: Build the release values
+  ansible.builtin.set_fact:
+    app_k3s_release_values: "{{ app_k3s_chart_values | combine({'chartHash': app_k3s_chart_hash}) }}"

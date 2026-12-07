@@ -1,0 +1,38 @@
+---
+- name: Read the distribution codename
+  ansible.builtin.command:
+    argv: [sh, -c, '. /etc/os-release && echo "$VERSION_CODENAME"']
+  register: bastion_tailscale_os
+  changed_when: false
+
+- name: Look for the codename in the Tailscale repository
+  ansible.builtin.uri:
+    url: "{{ bastion_tailscale_repo }}/dists/{{ bastion_tailscale_os.stdout }}/Release"
+    method: HEAD
+    status_code: [200, 404]
+  register: bastion_tailscale_release
+
+- name: Download the Tailscale apt key
+  ansible.builtin.get_url:
+    url: "{{ bastion_tailscale_repo }}/{{ bastion_tailscale_codename }}.noarmor.gpg"
+    dest: "{{ bastion_tailscale_keyring }}"
+    mode: "0644"
+
+- name: Add the Tailscale repository
+  ansible.builtin.copy:
+    content: "deb [signed-by={{ bastion_tailscale_keyring }}] {{ bastion_tailscale_repo }} {{ bastion_tailscale_codename }} main\n"
+    dest: "{{ bastion_tailscale_list }}"
+    mode: "0644"
+  register: bastion_tailscale_repo_file
+
+- name: Install Tailscale
+  ansible.builtin.apt:
+    name: tailscale
+    update_cache: "{{ bastion_tailscale_repo_file is changed }}"
+    lock_timeout: 600
+
+- name: Start tailscaled
+  ansible.builtin.systemd_service:
+    name: tailscaled
+    enabled: true
+    state: started

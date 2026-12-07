@@ -1,0 +1,49 @@
+---
+app_k3s_repository: "{{ (iss_config.registry | default({})).repository | default('iss') }}"
+app_k3s_registry: >-
+  {{ app_k3s_registry_url if app_k3s_registry_url | length > 0
+  else iss_config.project.region ~ '-docker.pkg.dev/' ~ iss_config.project.id ~ '/' ~ app_k3s_repository }}
+app_k3s_registry_host: "{{ app_k3s_registry.split('/') | first }}"
+app_k3s_namespace: iss
+app_k3s_prefix: "{{ iss_config.project.name_prefix }}"
+app_k3s_public: "{{ iss_config.public.enabled | bool }}"
+app_k3s_ui_host: "{{ iss_config.domain.host }}.{{ iss_config.domain.zone }}"
+app_k3s_tls_staging: "{{ iss_config.tls.staging | default(false) | bool | ternary('true', 'false') }}"
+app_k3s_tls_email: "{{ iss_config.tls.email | default('') }}"
+app_k3s_chart_dir: "{{ role_path }}/files/charts/iss"
+app_k3s_chart_defaults: "{{ lookup('ansible.builtin.file', app_k3s_chart_dir ~ '/values.yaml') | from_yaml }}"
+app_k3s_labels: "{{ app_k3s_chart_defaults.labels }}"
+app_k3s_pod_security: "{{ app_k3s_chart_defaults.podSecurity }}"
+app_k3s_container_security: "{{ app_k3s_chart_defaults.containerSecurity }}"
+app_k3s_resources: "{{ app_k3s_chart_defaults.resources }}"
+app_k3s_wif_mounts: "{{ app_k3s_chart_defaults.wifMounts }}"
+app_k3s_wif_env: "{{ app_k3s_chart_defaults.wifEnv }}"
+app_k3s_chart_values:
+  public: "{{ app_k3s_public }}"
+  prefix: "{{ app_k3s_prefix }}"
+  projectId: "{{ iss_config.project.id }}"
+  uiHost: "{{ app_k3s_ui_host }}"
+  tls:
+    staging: "{{ app_k3s_tls_staging }}"
+    email: "{{ app_k3s_tls_email }}"
+  images: "{{ app_k3s_images }}"
+  mirrored: "{{ app_k3s_mirrored }}"
+  wifAudience: "{{ app_k3s_wif_audience }}"
+  cloudsqlInstance: "{{ app_k3s_cloudsql_instance }}"
+  caHash: "{{ app_k3s_ca_hash }}"
+  jwksHash: "{{ app_k3s_jwks_hash }}"
+  pgmqVersion: "{{ iss_config.postgres.pgmq_version | string }}"
+  databaseName: "{{ iss_config.postgres.database_name }}"
+  publicIssuer: "{{ app_k3s_public_issuer }}"
+  app: "{{ dict(iss_config.app.keys() | zip(iss_config.app.values() | map('string'))) }}"
+  certbotScripts:
+    init.sh: "{{ lookup('ansible.builtin.file', app_k3s_services_dir ~ '/certbot/init.sh') }}"
+    renew.sh: "{{ lookup('ansible.builtin.file', app_k3s_services_dir ~ '/certbot/renew.sh') }}"
+    pack.sh: "{{ lookup('ansible.builtin.file', app_k3s_services_dir ~ '/certbot/pack.sh') }}"
+app_k3s_mirror_sources: >-
+  {{ iss_config.images | combine(dict(iss_config.cert_manager.images | dict2items
+  | map(attribute='key') | map('regex_replace', '^', 'cert_manager_')
+  | zip(iss_config.cert_manager.images.values()))) }}
+app_k3s_mirror_entries: >-
+  {% set out = [] %}{% for key, ref in app_k3s_mirror_sources.items() %}{% set repo = ref.rsplit(':', 1)[0] %}{% set target = app_k3s_registry ~ '/mirror/' ~ repo.split('/')[-1] ~ ':' ~ ref.rsplit(':', 1)[1] %}{% set _ = out.append({'key': key, 'source': ref, 'tag': target, 'ref': target}) %}{% endfor %}{{ out }}
+app_k3s_chart_remote: /opt/iss/charts/iss

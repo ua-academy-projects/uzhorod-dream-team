@@ -1,0 +1,131 @@
+{{- $unpack := "base64 -d /secrets/LETSENCRYPT_STATE | tar xzf - -C /etc/letsencrypt" }}
+{{- $public := .Values.public }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: ui
+  namespace: {{ .Release.Namespace }}
+  labels: {{ include "iss.labels" . }}
+{{- if $public }}
+  annotations:
+    traefik.ingress.kubernetes.io/service.serversscheme: https
+    traefik.ingress.kubernetes.io/service.serverstransport: {{ printf "%s-ui@kubernetescrd" .Release.Namespace | toJson }}
+{{- end }}
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: ui}
+  ports:
+    - {name: https, protocol: TCP, port: 443, targetPort: 443}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ui
+  namespace: {{ .Release.Namespace }}
+  labels: {{ include "iss.labels" . }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: ui}
+  template:
+    metadata:
+      labels: {{ include "iss.podLabels" (dict "root" . "name" "ui") }}
+      annotations: {{ toJson (dict "iss/ca-hash" .Values.caHash "iss/jwks-hash" .Values.jwksHash) }}
+    spec:
+      serviceAccountName: ui
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {{ toJson (merge (dict "runAsUser" 101 "runAsGroup" 101 "fsGroup" 101 "sysctls" (list (dict "name" "net.ipv4.ip_unprivileged_port_start" "value" "443"))) .Values.podSecurity) }}
+{{- if not $public }}
+      initContainers:
+        - name: secrets
+          image: {{ .Values.images.secrets }}
+          args: [--out, /secrets, LETSENCRYPT_STATE]
+          env: {{ toJson .Values.wifEnv }}
+          securityContext: {{ toJson .Values.containerSecurity }}
+          resources: {{ toJson .Values.resources.tiny }}
+          volumeMounts: {{ include "iss.wifMountsWith" (dict "root" . "extra" (dict "name" "secrets" "mountPath" "/secrets")) }}
+        - name: unpack
+          image: {{ .Values.images.ui }}
+          command: [sh, -c, {{ printf "%s && test -f \"/etc/letsencrypt/live/$UI_HOST/fullchain.pem\"" $unpack | toJson }}]
+          env:
+            - {name: UI_HOST, value: {{ .Values.uiHost | toJson }}}
+          securityContext: {{ toJson .Values.containerSecurity }}
+          resources: {{ toJson .Values.resources.tiny }}
+          volumeMounts:
+            - {name: secrets, mountPath: /secrets, readOnly: true}
+            - {name: letsencrypt, mountPath: /etc/letsencrypt}
+        - name: refresh
+          image: {{ .Values.images.secrets }}
+          restartPolicy: Always
+          args: [--out, /secrets, LETSENCRYPT_STATE, --every, "21600"]
+          env: {{ toJson .Values.wifEnv }}
+          securityContext: {{ toJson .Values.containerSecurity }}
+          resources: {{ toJson .Values.resources.tiny }}
+          volumeMounts: {{ include "iss.wifMountsWith" (dict "root" . "extra" (dict "name" "secrets" "mountPath" "/secrets")) }}
+{{- end }}
+      containers:
+        - name: ui
+          image: {{ .Values.images.ui }}
+          command:
+            - sh
+            - -c
+{{- if $public }}
+            - {{ "(while :; do sleep 6h; nginx -s reload; done) &\nexec /docker-entrypoint.sh nginx -g 'daemon off;'" | toJson }}
+{{- else }}
+            - {{ printf "(while :; do sleep 6h; %s && nginx -s reload; done) &\nexec /docker-entrypoint.sh nginx -g 'daemon off;'" $unpack | toJson }}
+{{- end }}
+          env:
+            - {name: HISTORY_URL, value: {{ printf "https://history.%s.svc.cluster.local:%s" .Release.Namespace .Values.app.HISTORY_PORT | toJson }}}
+            - {name: HISTORY_TLS_CA, value: {{ printf "%s/ca.crt" .Values.caDir | toJson }}}
+            - {name: UI_HOST, value: {{ .Values.uiHost | toJson }}}
+{{- if $public }}
+            - {name: UI_TLS_CERT, value: {{ printf "%s/tls.crt" .Values.tlsDir | toJson }}}
+            - {name: UI_TLS_KEY, value: {{ printf "%s/tls.key" .Values.tlsDir | toJson }}}
+{{- end }}
+          ports:
+            - {name: https, containerPort: 443, protocol: TCP}
+          securityContext: {{ toJson .Values.containerSecurity }}
+          resources: {{ toJson .Values.resources.small }}
+          volumeMounts:
+{{- if $public }}
+            - {name: tls, mountPath: {{ .Values.tlsDir }}, readOnly: true}
+{{- else }}
+            - {name: secrets, mountPath: /secrets, readOnly: true}
+            - {name: letsencrypt, mountPath: /etc/letsencrypt}
+{{- end }}
+            - {name: conf, mountPath: /etc/nginx/conf.d}
+            - {name: cache, mountPath: /var/cache/nginx}
+            - {name: run, mountPath: /run}
+            - {name: tmp, mountPath: /tmp}
+            - {name: iss-ca, mountPath: {{ .Values.caDir }}, readOnly: true}
+      volumes:
+        - name: iss-ca
+          configMap: {name: iss-ca}
+{{- if $public }}
+        - name: tls
+          csi:
+            driver: csi.cert-manager.io
+            readOnly: true
+            volumeAttributes:
+              csi.cert-manager.io/issuer-name: iss-ca
+              csi.cert-manager.io/issuer-kind: ClusterIssuer
+              csi.cert-manager.io/dns-names: {{ printf "ui.%s.svc,ui.%s.svc.cluster.local" .Release.Namespace .Release.Namespace | toJson }}
+              csi.cert-manager.io/fs-group: "101"
+{{- else }}
+        - name: secrets
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+        - name: letsencrypt
+          emptyDir: {medium: Memory, sizeLimit: 2Mi}
+{{- end }}
+        - name: conf
+          emptyDir: {sizeLimit: 1Mi}
+        - name: cache
+          emptyDir: {sizeLimit: 64Mi}
+        - name: run
+          emptyDir: {sizeLimit: 1Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
+{{- if not $public }}
+{{ include "iss.wifVolumes" (dict "root" . "name" "ui") | indent 8 }}
+{{- end }}

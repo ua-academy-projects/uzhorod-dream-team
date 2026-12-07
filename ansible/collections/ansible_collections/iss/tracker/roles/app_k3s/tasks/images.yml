@@ -1,0 +1,103 @@
+---
+- name: Build, tag and push the own images
+  delegate_to: localhost
+  become: false
+  run_once: true
+  block:
+    - name: Create a private Docker config directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: iss-docker-
+      register: app_k3s_docker_config
+      changed_when: false
+
+    - name: Write an empty Docker config without credential helpers
+      ansible.builtin.copy:
+        content: "{}\n"
+        dest: "{{ app_k3s_docker_config.path }}/config.json"
+        mode: "0600"
+      changed_when: false
+
+    - name: Get an access token for the registry (gcloud has no module for it)
+      ansible.builtin.command:
+        argv: ["{{ app_k3s_gcloud }}", auth, print-access-token]
+      register: app_k3s_registry_token
+      changed_when: false
+      no_log: true
+
+    - name: Log in to the registry
+      community.docker.docker_login:
+        registry_url: "{{ app_k3s_registry_host }}"
+        username: oauth2accesstoken
+        password: "{{ app_k3s_registry_token.stdout | trim }}"
+        config_path: "{{ app_k3s_docker_config.path }}/config.json"
+        reauthorize: true
+      changed_when: false
+      no_log: true
+
+    - name: Build each image
+      community.docker.docker_image_build:
+        name: iss-{{ item }}
+        tag: build
+        path: "{{ app_k3s_services_dir }}/{{ item }}"
+        rebuild: always
+      environment:
+        DOCKER_CONFIG: "{{ app_k3s_docker_config.path }}"
+      loop: "{{ app_k3s_image_names }}"
+      changed_when: false
+
+    - name: Read each built image
+      community.docker.docker_image_info:
+        name: "{{ app_k3s_image_names | map('regex_replace', '^(.*)$', 'iss-\\1:build') | list }}"
+      register: app_k3s_built
+
+    - name: Name the registry references by the hash of the image content
+      ansible.builtin.set_fact:
+        app_k3s_refs: >-
+          {% set out = {} %}{% for name in app_k3s_image_names %}{% set img = app_k3s_built.images | selectattr('RepoTags', 'contains', 'iss-' ~ name ~ ':build') | first %}{% set _ = out.update({name: app_k3s_registry ~ '/iss-' ~ name ~ ':' ~ (((img.Config | to_json(sort_keys=true)) ~ (img.RootFS.Layers | to_json)) | hash('sha256'))}) %}{% endfor %}{{ out }}
+
+    - name: Look for each tag in the registry (docker_image_info sees local images only)
+      ansible.builtin.command:
+        argv: [docker, buildx, imagetools, inspect, "{{ app_k3s_refs[item] }}", --format, "{{ '{{json .Manifest}}' }}"]
+      environment:
+        DOCKER_CONFIG: "{{ app_k3s_docker_config.path }}"
+      loop: "{{ app_k3s_image_names }}"
+      register: app_k3s_remote
+      changed_when: false
+      failed_when: false
+
+    - name: Tag the images whose tag is missing
+      community.docker.docker_image_tag:
+        name: iss-{{ item.item }}:build
+        repository: ["{{ app_k3s_refs[item.item] }}"]
+      loop: "{{ app_k3s_remote.results | selectattr('rc', 'ne', 0) | list }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Push the images whose tag is missing
+      community.docker.docker_image_push:
+        name: "{{ app_k3s_refs[item.item] }}"
+      environment:
+        DOCKER_CONFIG: "{{ app_k3s_docker_config.path }}"
+      loop: "{{ app_k3s_remote.results | selectattr('rc', 'ne', 0) | list }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Remove the registry tags again
+      community.docker.docker_image_remove:
+        name: "{{ app_k3s_refs[item.item] }}"
+      loop: "{{ app_k3s_remote.results | selectattr('rc', 'ne', 0) | list }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Reference each image by its content tag
+      ansible.builtin.set_fact:
+        app_k3s_images: "{{ app_k3s_refs }}"
+
+  always:
+    - name: Remove the private Docker config directory
+      ansible.builtin.file:
+        path: "{{ app_k3s_docker_config.path }}"
+        state: absent
+      when: app_k3s_docker_config.path is defined
+      changed_when: false

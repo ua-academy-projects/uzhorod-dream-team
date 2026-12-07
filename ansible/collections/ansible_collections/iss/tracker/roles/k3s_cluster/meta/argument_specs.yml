@@ -1,0 +1,85 @@
+---
+argument_specs:
+  main:
+    short_description: Read the cluster token, find the server that starts or anchors the cluster, group the servers.
+    description:
+      - Run on all k3s servers (group k3s) and agents (group k3s_agent) before any change; reads K3S_TOKEN from Secret Manager on localhost (or k3s_cluster_token_override) and checks it.
+      - Refuses an agent with etcd data and a server that has agent data but no server data.
+      - The entry server is the first server of the play in name order that already has etcd data, else the first server of the play, which then starts a new cluster; with no server in the play, the first server of group k3s.
+      - Adds the entry server to group k3s_entry and the other servers to k3s_join.
+    options:
+      iss_config:
+        type: dict
+        required: true
+        description: Parsed config.json.
+      k3s_cluster_token_override:
+        type: str
+        default: ""
+        no_log: true
+        description: Token to use instead of the K3S_TOKEN secret (tests).
+      k3s_cluster_credential_provider_bin:
+        type: str
+        default: ""
+        description: Local auth-provider-gcp binary used instead of building k3s.credential_provider.commit (tests).
+  server:
+    short_description: Install or update k3s on one server with iss.platform.k3s, then Helm and the Python Kubernetes client with iss.platform.helm.
+    description:
+      - Run after main, on the entry server first, then on the others with serial 1.
+    options:
+      iss_config:
+        type: dict
+        required: true
+        description: Parsed config.json.
+      k3s_cluster_ready_delay:
+        type: int
+        default: 10
+        description: Seconds between Ready checks.
+      k3s_cluster_ready_retries:
+        type: int
+        default: 30
+        description: Ready checks before failing.
+  agent:
+    short_description: Install or update k3s on one agent with iss.platform.k3s.
+    description:
+      - Run after the servers; removes the old node of a replaced agent, joins through k3s_cluster_api_url and waits until the entry server reports the node Ready.
+    options:
+      iss_config:
+        type: dict
+        required: true
+        description: Parsed config.json.
+      k3s_cluster_api_url:
+        type: str
+        description: API URL the agent joins; defaults to https://<k3s.api_ip>:6443, the internal load balancer.
+      k3s_cluster_ready_delay:
+        type: int
+        default: 10
+        description: Seconds between Ready checks.
+      k3s_cluster_ready_retries:
+        type: int
+        default: 30
+        description: Ready checks before failing.
+  finish:
+    short_description: Check that every server and agent is Ready and write the kubeconfig on the controller.
+    description:
+      - Run on the entry server after all servers.
+      - Writes k3s_cluster_kubeconfig_path (0600, directory 0700) with server https://127.0.0.1:6443 and cluster, context and user named after project.name_prefix.
+      - With tailscale.enabled also writes k3s_cluster_ts_kubeconfig_path with server https://<k3s.api_ip>:6443; removes it when Tailscale is off.
+    options:
+      iss_config:
+        type: dict
+        required: true
+        description: Parsed config.json.
+      k3s_cluster_kubeconfig_path:
+        type: path
+        description: Local kubeconfig; defaults to ~/.kube/<prefix>-k3s.yaml.
+      k3s_cluster_ts_kubeconfig_path:
+        type: path
+        description: Local kubeconfig for the API over Tailscale; defaults to k3s_cluster_kubeconfig_path with -ts before .yaml.
+      k3s_cluster_ready_delay:
+        type: int
+        default: 10
+        description: Seconds between checks.
+      k3s_cluster_ready_retries:
+        type: int
+        default: 30
+        description: Checks before failing.

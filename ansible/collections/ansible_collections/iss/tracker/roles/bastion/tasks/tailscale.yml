@@ -1,0 +1,120 @@
+---
+- name: Bring Tailscale up as the subnet router of the API address
+  when: bastion_tailscale.enabled
+  block:
+    - name: Install Tailscale
+      ansible.builtin.include_tasks: tailscale_install.yml
+      when: bastion_tailscale_install | bool
+
+    - name: Let the bastion forward packets
+      ansible.builtin.copy:
+        content: "net.ipv4.ip_forward = 1\n"
+        dest: "{{ bastion_tailscale_sysctl }}"
+        mode: "0644"
+      register: bastion_tailscale_forward
+
+    - name: Apply the forwarding setting
+      ansible.builtin.command:
+        argv: [sysctl, -p, "{{ bastion_tailscale_sysctl }}"]
+      when: bastion_tailscale_forward is changed
+      changed_when: true
+
+    - name: Read the Tailscale state
+      ansible.builtin.command:
+        argv: [tailscale, status, --json]
+      register: bastion_tailscale_status
+      changed_when: false
+      failed_when: false
+
+    - name: Read the Tailscale preferences
+      ansible.builtin.command:
+        argv: [tailscale, debug, prefs]
+      register: bastion_tailscale_prefs
+      changed_when: false
+      when: bastion_tailscale_running
+
+    - name: Re-apply the flags without a key
+      ansible.builtin.command:
+        argv: "{{ ['tailscale', 'up'] + bastion_tailscale_flags }}"
+      changed_when: true
+      when: bastion_tailscale_running and bastion_tailscale_current != bastion_tailscale_wanted
+      vars:
+        bastion_tailscale_current: "{{ bastion_tailscale_prefs.stdout | from_json | dict2items | selectattr('key', 'in', bastion_tailscale_wanted.keys() | list) | items2dict }}"
+
+    - name: Log in with the auth key
+      when: not bastion_tailscale_running
+      block:
+        - name: Read the auth key
+          ansible.builtin.set_fact:
+            bastion_tailscale_auth_key: >-
+              {{ bastion_tailscale_key if bastion_tailscale_key | length > 0
+                 else lookup('google.cloud.gcp_secret_manager', key='TAILSCALE_AUTH_KEY', project=iss_config.project.id) }}
+          no_log: true
+
+        - name: Check the auth key
+          ansible.builtin.assert:
+            that: bastion_tailscale_auth_key is string and bastion_tailscale_auth_key is match('^[^\s$#"\x27]+$')
+            fail_msg: TAILSCALE_AUTH_KEY is empty or has whitespace, $, # or quotes; set it with ./scripts/secret-set.sh TAILSCALE_AUTH_KEY
+            quiet: true
+          no_log: true
+
+        - name: Create the key directory
+          ansible.builtin.file:
+            path: "{{ bastion_tailscale_dir }}"
+            state: directory
+            mode: "0700"
+
+        - name: Write the auth key
+          ansible.builtin.copy:
+            content: "{{ bastion_tailscale_auth_key }}"
+            dest: "{{ bastion_tailscale_dir }}/key"
+            mode: "0600"
+          no_log: true
+
+        - name: Bring Tailscale up
+          ansible.builtin.command:
+            argv: "{{ ['tailscale', 'up', '--auth-key=file:' ~ bastion_tailscale_dir ~ '/key'] + bastion_tailscale_flags }}"
+          changed_when: true
+
+      always:
+        - name: Remove the auth key
+          ansible.builtin.file:
+            path: "{{ bastion_tailscale_dir }}/key"
+            state: absent
+
+- name: Take Tailscale down
+  when: not bastion_tailscale.enabled
+  block:
+    - name: Look for Tailscale
+      ansible.builtin.stat:
+        path: /usr/bin/tailscale
+      register: bastion_tailscale_bin
+
+    - name: Read the Tailscale state
+      ansible.builtin.command:
+        argv: [tailscale, status, --json]
+      register: bastion_tailscale_status
+      changed_when: false
+      failed_when: false
+      when: bastion_tailscale_bin.stat.exists
+
+    - name: Log the bastion out of the tailnet
+      ansible.builtin.command:
+        argv: [tailscale, "{{ item }}"]
+      loop: [down, logout]
+      changed_when: true
+      when: bastion_tailscale_bin.stat.exists and bastion_tailscale_state != 'NeedsLogin'
+
+    - name: Remove the Tailscale package
+      ansible.builtin.apt:
+        name: tailscale
+        state: absent
+        purge: true
+        lock_timeout: 600
+      when: bastion_tailscale_install | bool
+
+    - name: Remove the repository, the key and the forwarding setting
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ ([bastion_tailscale_list, bastion_tailscale_keyring] if bastion_tailscale_install | bool else []) + [bastion_tailscale_sysctl] }}"

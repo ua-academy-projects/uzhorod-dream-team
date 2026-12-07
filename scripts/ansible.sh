@@ -47,7 +47,7 @@ jq -n --arg project "$PROJECT" --arg zone "$(cfg '.project.zone')" --arg prefix 
   jump_user: "jump",
   ssh_port: $port,
   private_key_file: $key,
-  known_hosts_file: "~/.ssh/iss_gcp/known_hosts"
+  known_hosts_file: ("~/.ssh/iss_gcp/" + $prefix + "_known_hosts")
 }' > "$inventory"
 
 ISS_CONFIG=$(realpath "$CONFIG")

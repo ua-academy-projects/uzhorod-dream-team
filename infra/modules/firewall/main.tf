@@ -54,17 +54,72 @@ resource "google_compute_firewall" "ssh_iap_bastion" {
   }
 }
 
-resource "google_compute_firewall" "app" {
-  for_each = { for r in var.config.firewall : "${r.from}-to-${r.to}" => r }
-
-  name        = "${var.config.project.name_prefix}-allow-${each.key}"
+resource "google_compute_firewall" "k3s_nodes" {
+  name        = "${var.config.project.name_prefix}-allow-k3s-nodes"
   network     = var.network_id
   direction   = "INGRESS"
-  source_tags = [each.value.from]
-  target_tags = [each.value.to]
+  source_tags = ["k3s"]
+  target_tags = ["k3s"]
 
   allow {
     protocol = "tcp"
-    ports    = [for p in each.value.ports : try(tostring(tonumber(var.config.app[p])), "0")]
+    ports    = ["10250"]
+  }
+
+  allow {
+    protocol = "udp"
+    ports    = ["8472"]
+  }
+}
+
+resource "google_compute_firewall" "k3s_api" {
+  name        = "${var.config.project.name_prefix}-allow-k3s-api"
+  network     = var.network_id
+  direction   = "INGRESS"
+  source_tags = ["k3s"]
+  target_tags = ["k3s-server"]
+
+  allow {
+    protocol = "tcp"
+    ports    = ["6443"]
+  }
+}
+
+resource "google_compute_firewall" "k3s_etcd" {
+  name        = "${var.config.project.name_prefix}-allow-k3s-etcd"
+  network     = var.network_id
+  direction   = "INGRESS"
+  source_tags = ["k3s-server"]
+  target_tags = ["k3s-server"]
+
+  allow {
+    protocol = "tcp"
+    ports    = ["2379-2380"]
+  }
+}
+
+resource "google_compute_firewall" "k3s_api_from_bastion" {
+  name        = "${var.config.project.name_prefix}-allow-k3s-api-from-bastion"
+  network     = var.network_id
+  direction   = "INGRESS"
+  source_tags = ["bastion"]
+  target_tags = ["k3s-server"]
+
+  allow {
+    protocol = "tcp"
+    ports    = ["6443"]
+  }
+}
+
+resource "google_compute_firewall" "k3s_api_health_check" {
+  name          = "${var.config.project.name_prefix}-allow-k3s-api-health-check"
+  network       = var.network_id
+  direction     = "INGRESS"
+  source_ranges = ["35.191.0.0/16", "130.211.0.0/22"]
+  target_tags   = ["k3s-server"]
+
+  allow {
+    protocol = "tcp"
+    ports    = ["6443"]
   }
 }

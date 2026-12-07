@@ -1,0 +1,9 @@
+---
+k3s_role: server
+k3s_server_url: ""
+k3s_node_name: "{{ inventory_hostname }}"
+k3s_tls_san: []
+k3s_extra_config: {}
+k3s_release_url: https://github.com/k3s-io/k3s/releases/download
+k3s_ready_retries: 30
+k3s_ready_delay: 10

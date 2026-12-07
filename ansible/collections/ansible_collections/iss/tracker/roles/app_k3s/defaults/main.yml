@@ -1,0 +1,15 @@
+---
+app_k3s_root: "{{ ansible_config_file | dirname | dirname }}"
+app_k3s_services_dir: "{{ app_k3s_root }}/services"
+app_k3s_registry_url: ""
+app_k3s_gcloud: gcloud
+app_k3s_image_names: [ui, history, fetcher, secrets]
+app_k3s_images: {}
+app_k3s_wif_audience: ""
+app_k3s_cloudsql_instance: ""
+app_k3s_skip_gcp: false
+app_k3s_mirror_skip: false
+app_k3s_wait: true
+app_k3s_rollout_timeout: 600
+app_k3s_wif_provider_id: k3s-oidc
+app_k3s_public_issuer: letsencrypt

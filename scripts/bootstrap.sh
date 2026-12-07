@@ -51,7 +51,8 @@ fi
 gcloud services enable compute.googleapis.com iap.googleapis.com storage.googleapis.com \
   secretmanager.googleapis.com iam.googleapis.com iamcredentials.googleapis.com \
   cloudresourcemanager.googleapis.com serviceusage.googleapis.com sqladmin.googleapis.com \
-  servicenetworking.googleapis.com logging.googleapis.com monitoring.googleapis.com --project "$PROJECT" >/dev/null
+  servicenetworking.googleapis.com logging.googleapis.com monitoring.googleapis.com \
+  artifactregistry.googleapis.com sts.googleapis.com --project "$PROJECT" >/dev/null
 report enabled "APIs"
 
 if gcloud compute networks describe default --project "$PROJECT" >/dev/null 2>&1; then
@@ -104,19 +105,21 @@ retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount
   --role=roles/compute.admin --condition=None --quiet
 retry gcloud storage buckets add-iam-policy-binding "$BUCKET" --member="serviceAccount:$SA" \
   --role=roles/storage.objectAdmin
-for role in roles/cloudsql.admin roles/servicenetworking.networksAdmin roles/iam.serviceAccountAdmin roles/monitoring.editor roles/logging.configWriter; do
+for role in roles/cloudsql.admin roles/servicenetworking.networksAdmin roles/iam.serviceAccountAdmin roles/monitoring.editor roles/logging.configWriter \
+  roles/artifactregistry.admin roles/iam.workloadIdentityPoolAdmin; do
   retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" \
     --role="$role" --condition=None --quiet
 done
 condition=$(mktemp)
 cat > "$condition" <<'EOF'
 title: iss-app-grants-only
-expression: api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(['roles/cloudsql.client', 'roles/cloudsql.instanceUser', 'roles/logging.logWriter', 'roles/monitoring.metricWriter', 'roles/secretmanager.secretAccessor'])
+expression: api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(['roles/cloudsql.client', 'roles/cloudsql.instanceUser', 'roles/logging.logWriter', 'roles/monitoring.metricWriter', 'roles/secretmanager.secretAccessor', 'roles/secretmanager.secretVersionAdder', 'roles/secretmanager.secretVersionManager'])
 EOF
 retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" \
   --role=roles/resourcemanager.projectIamAdmin --condition-from-file="$condition" --quiet
 for old in "iss-cloudsql-grants-only|'roles/cloudsql.client', 'roles/cloudsql.instanceUser'" \
-  "iss-app-grants-only|'roles/cloudsql.client', 'roles/cloudsql.instanceUser', 'roles/logging.logWriter', 'roles/monitoring.metricWriter'"; do
+  "iss-app-grants-only|'roles/cloudsql.client', 'roles/cloudsql.instanceUser', 'roles/logging.logWriter', 'roles/monitoring.metricWriter'" \
+  "iss-app-grants-only|'roles/cloudsql.client', 'roles/cloudsql.instanceUser', 'roles/logging.logWriter', 'roles/monitoring.metricWriter', 'roles/secretmanager.secretAccessor'"; do
   printf "title: %s\nexpression: api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly([%s])\n" \
     "${old%%|*}" "${old#*|}" > "$condition"
   gcloud projects remove-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" \
@@ -172,8 +175,6 @@ else
   report created "key $key"
 fi
 
-random_password() { openssl rand -hex 16; }
-
 for name in "${SECRETS[@]}"; do
   if gcloud secrets describe "$name" --project "$PROJECT" >/dev/null 2>&1; then
     report exists "secret $name"
@@ -195,10 +196,7 @@ report granted "secret access to $SA"
 
 for name in "${GENERATED_SECRETS[@]}"; do
   secret_has_value "$name" && continue
-  case $name in
-    *_PASSWORD) value=$(random_password) ;;
-    *) value="u_$(openssl rand -hex 3)" ;;
-  esac
+  value=$(generated_secret_value "$name")
   printf '%s' "$value" | gcloud secrets versions add "$name" --data-file=- --project "$PROJECT" >/dev/null
   report set "secret $name (generated)"
 done
@@ -207,6 +205,9 @@ missing=()
 for name in CF_TUNNEL_TOKEN CLOUDFLARE_API_TOKEN; do
   secret_has_value "$name" || missing+=("$name")
 done
+if [[ $(cfg '.tailscale.enabled // false') == true ]]; then
+  secret_has_value TAILSCALE_AUTH_KEY || missing+=(TAILSCALE_AUTH_KEY)
+fi
 
 echo
 echo "project: $PROJECT"

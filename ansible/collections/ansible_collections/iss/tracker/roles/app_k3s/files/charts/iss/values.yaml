@@ -1,0 +1,51 @@
+labels:
+  app.kubernetes.io/part-of: iss
+podSecurity:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+containerSecurity:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+resources:
+  tiny:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 96Mi}
+  small:
+    requests: {cpu: 25m, memory: 48Mi}
+    limits: {memory: 192Mi}
+  medium:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {memory: 384Mi}
+wifMounts:
+  - {name: gcp-token, mountPath: /var/run/service-account, readOnly: true}
+  - {name: gcp-wif, mountPath: /etc/gcp, readOnly: true}
+wifEnv:
+  - {name: GOOGLE_APPLICATION_CREDENTIALS, value: /etc/gcp/credential-configuration.json}
+  - {name: ISS_WIF_CONFIG, value: /etc/gcp/credential-configuration.json}
+tlsDir: /var/run/tls
+caDir: /etc/iss-ca
+publicIssuer: letsencrypt
+public: false
+prefix: ""
+projectId: ""
+uiHost: ""
+tls:
+  staging: "false"
+  email: ""
+images: {}
+mirrored: {}
+wifAudience: ""
+cloudsqlInstance: ""
+caHash: ""
+jwksHash: ""
+chartHash: ""
+pgmqVersion: ""
+databaseName: ""
+app: {}
+certbotScripts: {}

@@ -1,0 +1,92 @@
+---
+- name: Find the workload identity pool and provider
+  delegate_to: localhost
+  become: false
+  block:
+    - name: List the workload identity pools of this prefix
+      ansible.builtin.command:
+        argv:
+          - "{{ app_k3s_gcloud }}"
+          - iam
+          - workload-identity-pools
+          - list
+          - --location=global
+          - --project={{ iss_config.project.id }}
+          - --filter=name~/workloadIdentityPools/{{ app_k3s_prefix }}-k3s-[0-9a-f]{4}$ AND state=ACTIVE
+          - --format=json
+      register: app_k3s_pools
+      changed_when: false
+
+    - name: Check that there is one pool
+      ansible.builtin.assert:
+        that: app_k3s_pools.stdout | from_json | length == 1
+        fail_msg: >-
+          expected one active workload identity pool {{ app_k3s_prefix }}-k3s-<4 hex>,
+          found {{ app_k3s_pools.stdout | from_json | map(attribute='name') | list }}; run ./scripts/tf.sh apply
+        quiet: true
+
+    - name: Read the provider
+      ansible.builtin.command:
+        argv:
+          - "{{ app_k3s_gcloud }}"
+          - iam
+          - workload-identity-pools
+          - providers
+          - describe
+          - "{{ app_k3s_wif_provider_id }}"
+          - --workload-identity-pool={{ (app_k3s_pools.stdout | from_json | first).name | split('/') | last }}
+          - --location=global
+          - --project={{ iss_config.project.id }}
+          - --format=json
+      register: app_k3s_provider
+      changed_when: false
+
+- name: Name the audience and compare the JWKS
+  ansible.builtin.set_fact:
+    app_k3s_wif_audience: //iam.googleapis.com/{{ (app_k3s_provider.stdout | from_json).name }}
+    app_k3s_pool_id: "{{ (app_k3s_pools.stdout | from_json | first).name | split('/') | last }}"
+    app_k3s_jwks_changed: >-
+      {{ ((app_k3s_provider.stdout | from_json).oidc.jwksJson | default('') | length == 0)
+      or (((app_k3s_provider.stdout | from_json).oidc.jwksJson | from_json) != (app_k3s_jwks.stdout | from_json)) }}
+
+- name: Write the cluster JWKS into the provider
+  when: app_k3s_jwks_changed | bool
+  delegate_to: localhost
+  become: false
+  block:
+    - name: Create a private file for the JWKS
+      ansible.builtin.tempfile:
+        prefix: iss-jwks-
+        suffix: .json
+      register: app_k3s_jwks_file
+      changed_when: false
+
+    - name: Write the JWKS
+      ansible.builtin.copy:
+        content: "{{ app_k3s_jwks.stdout }}"
+        dest: "{{ app_k3s_jwks_file.path }}"
+        mode: "0600"
+      changed_when: false
+
+    - name: Update the provider
+      ansible.builtin.command:
+        argv:
+          - "{{ app_k3s_gcloud }}"
+          - iam
+          - workload-identity-pools
+          - providers
+          - update-oidc
+          - "{{ app_k3s_wif_provider_id }}"
+          - --workload-identity-pool={{ app_k3s_pool_id }}
+          - --location=global
+          - --project={{ iss_config.project.id }}
+          - --jwk-json-path={{ app_k3s_jwks_file.path }}
+      changed_when: true
+
+  always:
+    - name: Remove the JWKS file
+      ansible.builtin.file:
+        path: "{{ app_k3s_jwks_file.path }}"
+        state: absent
+      when: app_k3s_jwks_file.path is defined
+      changed_when: false

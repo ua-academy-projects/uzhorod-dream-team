@@ -1,0 +1,58 @@
+---
+argument_specs:
+  main:
+    short_description: Install, configure and start a k3s server or agent.
+    description:
+      - Downloads k3s of k3s_version for amd64 into /usr/local/lib/k3s/<version>, checks it against the release's sha256sum-amd64.txt and links /usr/local/bin/k3s to it.
+      - Writes the token to /etc/rancher/k3s/token (0600) and /etc/rancher/k3s/config.yaml; the token never reaches a command line.
+      - Only while the node has no etcd data, writes /etc/rancher/k3s/config.yaml.d/10-join.yaml with cluster-init (k3s_server_url empty) or server (k3s_server_url); the file is never rewritten afterwards.
+      - Restarts k3s on a change one host at a time and, on a server, waits until the node is Ready.
+      - An agent (k3s_role agent) gets token-file, node-name, node-ip and server in config.yaml, no 10-join.yaml and no Ready wait (an agent has no admin kubeconfig; the caller checks Ready from a server).
+    options:
+      k3s_role:
+        type: str
+        default: server
+        choices: [server, agent]
+        description: Run k3s as a server (control plane and etcd) or as an agent.
+      k3s_version:
+        type: str
+        required: true
+        description: k3s release tag, e.g. v1.37.2+k3s1.
+      k3s_token:
+        type: str
+        required: true
+        no_log: true
+        description: Cluster token, the same on every server.
+      k3s_node_ip:
+        type: str
+        required: true
+        description: Internal IP the node announces and etcd uses.
+      k3s_server_url:
+        type: str
+        default: ""
+        description: URL of a running server to join, e.g. https://10.10.0.10:6443; empty starts a new cluster with cluster-init (server only; an agent needs it).
+      k3s_node_name:
+        type: str
+        default: "{{ inventory_hostname }}"
+        description: Kubernetes node name.
+      k3s_tls_san:
+        type: list
+        elements: str
+        default: []
+        description: Extra names and IPs in the API server certificate.
+      k3s_extra_config:
+        type: dict
+        default: {}
+        description: More keys of config.yaml, merged over the ones the role writes.
+      k3s_release_url:
+        type: str
+        default: https://github.com/k3s-io/k3s/releases/download
+        description: Base URL of the releases.
+      k3s_ready_retries:
+        type: int
+        default: 30
+        description: Checks of the Ready condition before failing.
+      k3s_ready_delay:
+        type: int
+        default: 10
+        description: Seconds between the checks.

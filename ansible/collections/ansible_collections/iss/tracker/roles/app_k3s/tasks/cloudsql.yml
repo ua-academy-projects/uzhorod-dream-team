@@ -1,0 +1,34 @@
+---
+- name: Find Cloud SQL and read the postgres password
+  delegate_to: localhost
+  become: false
+  block:
+    - name: Find the Cloud SQL instance
+      iss.platform.gce_sql_instance_info:
+        project: "{{ iss_config.project.id }}"
+        filters:
+          iss-prefix: "{{ app_k3s_prefix }}"
+      register: app_k3s_sql
+
+    - name: Check the Cloud SQL instance
+      ansible.builtin.assert:
+        that:
+          - app_k3s_sql.instances | length == 1
+          - (app_k3s_sql.instances | first).state == 'RUNNABLE'
+        fail_msg: >-
+          expected one RUNNABLE Cloud SQL instance with label iss-prefix={{ app_k3s_prefix }}, found
+          {{ app_k3s_sql.instances | map(attribute='name') | list }}; run ./scripts/tf.sh apply
+        quiet: true
+
+    - name: Read the postgres password
+      ansible.builtin.set_fact:
+        app_k3s_cloudsql_instance: "{{ (app_k3s_sql.instances | first).connection_name }}"
+        app_k3s_postgres_password: "{{ lookup('google.cloud.gcp_secret_manager', key='POSTGRES_PASSWORD', project=iss_config.project.id) }}"
+      no_log: true
+
+- name: Check the postgres password
+  ansible.builtin.assert:
+    that: app_k3s_postgres_password is string and app_k3s_postgres_password is match('^[^\s$#''"]+$')
+    fail_msg: POSTGRES_PASSWORD is empty or has whitespace, $, #, or quotes; run ./scripts/bootstrap.sh
+    quiet: true
+  no_log: true

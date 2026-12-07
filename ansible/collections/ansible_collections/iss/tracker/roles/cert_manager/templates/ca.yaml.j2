@@ -1,0 +1,52 @@
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: iss-selfsigned
+  labels: {{ cert_manager_labels | to_json }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: iss-ca
+  namespace: {{ cert_manager_namespace }}
+  labels: {{ cert_manager_labels | to_json }}
+spec:
+  isCA: true
+  commonName: {{ iss_config.project.name_prefix }}-iss-ca
+  secretName: iss-ca
+  duration: 87600h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: iss-selfsigned
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: iss-ca
+  labels: {{ cert_manager_labels | to_json }}
+spec:
+  ca:
+    secretName: iss-ca
+---
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: iss-ca
+  labels: {{ cert_manager_labels | to_json }}
+spec:
+  sources:
+    - secret:
+        name: iss-ca
+        key: ca.crt
+  target:
+    configMap:
+      key: ca.crt
+    namespaceSelector:
+      matchLabels:
+        iss/trust: "true"

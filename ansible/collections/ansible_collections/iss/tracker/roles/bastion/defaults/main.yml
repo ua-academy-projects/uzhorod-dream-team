@@ -1,2 +1,4 @@
 ---
 bastion_ttl_minutes: 15
+bastion_tailscale_install: true
+bastion_tailscale_key: ""

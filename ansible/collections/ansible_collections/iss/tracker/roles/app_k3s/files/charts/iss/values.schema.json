@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["public", "prefix", "projectId", "uiHost", "tls", "images", "mirrored", "wifAudience", "cloudsqlInstance", "caHash", "jwksHash", "pgmqVersion", "databaseName", "app"],
+  "properties": {
+    "public": {"type": "boolean"},
+    "prefix": {"type": "string", "minLength": 1},
+    "projectId": {"type": "string", "minLength": 1},
+    "uiHost": {"type": "string", "minLength": 1},
+    "tls": {
+      "type": "object",
+      "required": ["staging", "email"],
+      "properties": {"staging": {"enum": ["true", "false"]}, "email": {"type": "string"}}
+    },
+    "images": {
+      "type": "object",
+      "required": ["ui", "history", "fetcher", "secrets"],
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
+    "mirrored": {
+      "type": "object",
+      "required": ["cloudsql_proxy", "certbot", "cloudflared"],
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
+    "wifAudience": {"type": "string", "pattern": "^//iam[.]googleapis[.]com/"},
+    "cloudsqlInstance": {"type": "string", "pattern": "^[a-z0-9-]+:[a-z0-9-]+:[a-z0-9-]+$"},
+    "caHash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "jwksHash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "chartHash": {"type": "string"},
+    "pgmqVersion": {"type": "string", "minLength": 1},
+    "databaseName": {"type": "string", "minLength": 1},
+    "publicIssuer": {"type": "string", "minLength": 1},
+    "app": {
+      "type": "object",
+      "required": ["HISTORY_PORT", "POSTGRES_PORT", "QUEUE_BACKEND", "SESSION_BACKEND", "HISTORY_RESULT_LIMIT", "HISTORY_SESSION_TTL", "FETCHER_ISS_API_URL", "FETCHER_POLL_INTERVAL"]
+    },
+    "certbotScripts": {"type": "object", "additionalProperties": {"type": "string"}}
+  }
+}

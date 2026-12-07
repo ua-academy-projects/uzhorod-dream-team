@@ -19,5 +19,32 @@
     - name: Check the bastion
       ansible.builtin.assert:
         that: config_bastion_count | int == 1
-        fail_msg: "exactly one VM must have bastion: true"
+        fail_msg: "Exactly one VM in vms must have role: bastion."
+        quiet: true
+
+    - name: Check the number of k3s servers
+      ansible.builtin.assert:
+        that: config_server_types | length >= 3 and config_server_types | length is odd
+        fail_msg: k3s needs an odd number of servers, at least 3, for the etcd quorum.
+        quiet: true
+
+    - name: Check the size of the k3s nodes
+      ansible.builtin.assert:
+        that: config_node_types | intersect(config_small_types) | length == 0
+        fail_msg: A k3s server or agent needs at least 2 GB of memory; set machine_type of every server and agent to e2-medium or larger.
+        quiet: true
+
+    - name: Check the backends of the k3s app
+      ansible.builtin.assert:
+        that:
+          - iss_config.app.POSTGRES_BACKEND == 'cloudsql'
+          - iss_config.app.QUEUE_BACKEND == 'pgmq'
+          - iss_config.app.SESSION_BACKEND == 'hstore'
+        fail_msg: The k3s app needs app.POSTGRES_BACKEND cloudsql, QUEUE_BACKEND pgmq and SESSION_BACKEND hstore.
+        quiet: true
+
+    - name: Check that public mode has an agent
+      ansible.builtin.assert:
+        that: not iss_config.public.enabled or config_agents | length > 0
+        fail_msg: public.enabled needs at least one agent; the load balancer sends port 443 only to agents.
         quiet: true

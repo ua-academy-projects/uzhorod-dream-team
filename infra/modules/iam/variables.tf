@@ -6,7 +6,7 @@ variable "config" {
     })
     vms = map(object({
       service_account = optional(bool, false)
-      bastion         = optional(bool, false)
+      role            = optional(string, "server")
     }))
     app = object({
       POSTGRES_BACKEND = string
@@ -19,7 +19,7 @@ variable "config" {
   validation {
     condition = alltrue([
       for k, v in var.config.vms : can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", "${var.config.project.name_prefix}-${k}"))
-      if v.service_account || var.config.monitoring.ops_agent || !v.bastion
+      if v.service_account || var.config.monitoring.ops_agent || v.role != "bastion"
     ])
     error_message = "Service account IDs <name_prefix>-<key> must be 6-30 characters of a-z, 0-9 and -, starting with a letter; shorten project.name_prefix or the VM key."
   }

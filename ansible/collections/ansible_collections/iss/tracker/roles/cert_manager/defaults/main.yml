@@ -1,0 +1,6 @@
+---
+cert_manager_chart_url: https://charts.jetstack.io
+cert_manager_wait: true
+cert_manager_render_only: false
+cert_manager_timeout: 300
+cert_manager_public_token: ""

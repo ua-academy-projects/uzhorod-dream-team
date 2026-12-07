@@ -27,6 +27,8 @@ type Config struct {
 	Port             string
 	ResultLimit      int
 	SessionTTL       time.Duration
+	TLSCert          string
+	TLSKey           string
 }
 
 func loadConfig() Config {
@@ -51,6 +53,12 @@ func loadConfig() Config {
 		Port:             mustEnv("HISTORY_PORT"),
 		ResultLimit:      limit,
 		SessionTTL:       ttl,
+		TLSCert:          optionalEnv("HISTORY_TLS_CERT"),
+		TLSKey:           optionalEnv("HISTORY_TLS_KEY"),
+	}
+
+	if (c.TLSCert == "") != (c.TLSKey == "") {
+		fatal("history: HISTORY_TLS_CERT and HISTORY_TLS_KEY must be set together")
 	}
 
 	if c.QueueBackend == "rabbitmq" {

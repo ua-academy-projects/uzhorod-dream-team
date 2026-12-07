@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+  labels: {{ include "iss.labels" . }}
+data:
+  iss.override: {{ printf "rewrite name exact %s ui.%s.svc.cluster.local" .Values.uiHost .Release.Namespace | toJson }}

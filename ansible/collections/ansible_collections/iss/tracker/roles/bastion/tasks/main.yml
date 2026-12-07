@@ -38,6 +38,9 @@
         fail2ban_ignoreip: "{{ iss_config.access.admin_cidrs }}"
         fail2ban_port: "{{ bastion_ssh_port }}"
 
+    - name: Bring Tailscale up or take it down
+      ansible.builtin.import_tasks: tailscale.yml
+
     - name: Install the Ops Agent
       ansible.builtin.import_role:
         name: iss.platform.ops_agent

@@ -1,0 +1,24 @@
+---
+argument_specs:
+  main:
+    short_description: Install a pinned Helm binary and the Python Kubernetes client used by kubernetes.core.
+    description:
+      - Installs python3-kubernetes and python3-yaml from apt and /usr/local/bin/helm from get.helm.sh, checked against helm_sha256; downloads only when the installed version differs.
+    options:
+      helm_version:
+        type: str
+        default: v4.3.2
+        description: Helm release tag.
+      helm_sha256:
+        type: str
+        default: d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
+        description: sha256 of helm-<version>-linux-amd64.tar.gz.
+      helm_python_packages:
+        type: list
+        elements: str
+        default: [python3-kubernetes, python3-yaml]
+        description: apt packages for kubernetes.core.
+      helm_cache_dir:
+        type: str
+        default: /var/cache/iss-helm
+        description: Download directory, removed after the install.

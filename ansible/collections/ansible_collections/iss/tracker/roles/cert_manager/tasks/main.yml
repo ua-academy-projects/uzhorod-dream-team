@@ -1,0 +1,68 @@
+---
+- name: Check that the cert-manager images are mirrored
+  ansible.builtin.assert:
+    that: iss_config.cert_manager.images.keys() | map('regex_replace', '^', 'cert_manager_') | difference(app_k3s_mirrored.keys()) | length == 0
+    fail_msg: run role app_k3s with tasks_from mirror before role cert_manager
+    quiet: true
+
+- name: Render the releases and the CA objects
+  ansible.builtin.set_fact:
+    cert_manager_releases: >-
+      {% set out = [] %}{% for chart in cert_manager_charts %}{% set _ = out.append({'name': chart.name, 'version': chart.version, 'values': cert_manager_values[chart.name]}) %}{% endfor %}{{ out }}
+    cert_manager_manifests: >-
+      {{ (lookup('ansible.builtin.template', 'namespace.yaml.j2') | from_yaml_all | list)
+      + (lookup('ansible.builtin.template', 'ca.yaml.j2') | from_yaml_all | list) }}
+    cert_manager_public_manifests: "{{ lookup('ansible.builtin.template', 'public.yaml.j2') | from_yaml_all | select | list }}"
+
+- name: Install cert-manager and the CA
+  when: not cert_manager_render_only | bool
+  block:
+    - name: Apply the namespace
+      kubernetes.core.k8s:
+        definition: "{{ cert_manager_manifests[0] }}"
+        apply: true
+
+    - name: Install or upgrade cert-manager, the csi-driver and trust-manager in order
+      kubernetes.core.helm:
+        name: "{{ item.name }}"
+        chart_ref: "{{ item.name }}"
+        chart_repo_url: "{{ cert_manager_chart_url }}"
+        chart_version: "{{ item.version }}"
+        release_namespace: "{{ cert_manager_namespace }}"
+        release_values: "{{ item['values'] }}"
+        binary_path: /usr/local/bin/helm
+        wait: true
+        wait_timeout: "{{ cert_manager_timeout }}s"
+      loop: "{{ cert_manager_releases }}"
+      loop_control:
+        label: "{{ item.name }} {{ item.version }}"
+
+    - name: Apply the CA issuers, the CA certificate and the trust bundle
+      kubernetes.core.k8s:
+        definition: "{{ cert_manager_manifests[1:] }}"
+        apply: true
+      register: cert_manager_applied_ca
+      until: cert_manager_applied_ca is succeeded
+      retries: "{{ cert_manager_retries }}"
+      delay: 5
+
+    - name: Wait for the CA certificate and the trust bundle
+      kubernetes.core.k8s_info:
+        api_version: "{{ item.api_version }}"
+        kind: "{{ item.kind }}"
+        name: iss-ca
+        namespace: "{{ item.namespace | default(omit) }}"
+        wait: true
+        wait_condition:
+          type: "{{ item.condition }}"
+          status: "True"
+        wait_timeout: "{{ cert_manager_timeout }}"
+      loop:
+        - {api_version: cert-manager.io/v1, kind: Certificate, condition: Ready, namespace: "{{ cert_manager_namespace }}"}
+        - {api_version: trust.cert-manager.io/v1alpha1, kind: Bundle, condition: Synced}
+      loop_control:
+        label: "{{ item.kind }}/iss-ca"
+      when: cert_manager_wait | bool
+
+    - name: Switch the public mode issuer on or off
+      ansible.builtin.include_tasks: public.yml

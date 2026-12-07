@@ -1,0 +1,41 @@
+---
+- name: Remove the old node of a replaced agent
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Node
+    name: "{{ inventory_hostname }}"
+    state: absent
+    wait: true
+  delegate_to: "{{ k3s_cluster_entry }}"
+  when: not k3s_cluster_agent_data.stat.exists
+
+- name: Install the image credential provider
+  ansible.builtin.import_tasks: credential_provider.yml
+
+- name: Install or update the k3s agent
+  ansible.builtin.import_role:
+    name: iss.platform.k3s
+  vars:
+    k3s_role: agent
+    k3s_version: "{{ iss_config.k3s.version }}"
+    k3s_token: "{{ k3s_cluster_token }}"
+    k3s_node_ip: "{{ gce_internal_ip }}"
+    k3s_server_url: "{{ k3s_cluster_api_url }}"
+    k3s_extra_config: "{{ k3s_cluster_kubelet_config }}"
+
+- name: Wait until the agent is Ready
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Node
+    name: "{{ inventory_hostname }}"
+  delegate_to: "{{ k3s_cluster_entry }}"
+  register: k3s_cluster_agent_node
+  until: k3s_cluster_agent_ready
+  retries: "{{ k3s_cluster_ready_retries }}"
+  delay: "{{ k3s_cluster_ready_delay }}"
+  failed_when: false
+
+- name: Fail when the agent did not become Ready
+  ansible.builtin.fail:
+    msg: "{{ inventory_hostname }} did not become Ready: {{ k3s_cluster_agent_node.msg | default('no Ready condition') }}"
+  when: not k3s_cluster_agent_ready

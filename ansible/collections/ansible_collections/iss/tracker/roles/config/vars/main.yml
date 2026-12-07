@@ -1,3 +1,8 @@
 ---
 config_schema_file: "{{ ansible_config_file | dirname | dirname }}/config.schema.json"
-config_bastion_count: "{{ iss_config.vms.values() | selectattr('bastion', 'defined') | selectattr('bastion') | list | length }}"
+config_bastion_count: "{{ (iss_config.vms.values() | selectattr('role', 'defined') | selectattr('role', 'equalto', 'bastion') | list) | length }}"
+config_servers: "{{ ((iss_config.vms.values() | selectattr('role', 'undefined') | list) + (iss_config.vms.values() | selectattr('role', 'defined') | selectattr('role', 'equalto', 'server') | list)) }}"
+config_agents: "{{ (iss_config.vms.values() | selectattr('role', 'defined') | selectattr('role', 'equalto', 'agent') | list) }}"
+config_server_types: "{{ config_servers | map(attribute='machine_type', default=iss_config.vm_defaults.machine_type) | list }}"
+config_node_types: "{{ (config_servers + config_agents) | map(attribute='machine_type', default=iss_config.vm_defaults.machine_type) | list }}"
+config_small_types: [e2-micro, f1-micro, g1-small]

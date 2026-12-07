@@ -1,0 +1,21 @@
+{% if iss_config.public.enabled %}
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+  labels: {{ cert_manager_labels | to_json }}
+spec:
+  acme:
+    server: {{ cert_manager_acme_servers[iss_config.tls.staging | bool] }}
+{% if iss_config.tls.email | length > 0 %}
+    email: {{ iss_config.tls.email | to_json }}
+{% endif %}
+    privateKeySecretRef:
+      name: letsencrypt-account
+    solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: api-token
+{% endif %}

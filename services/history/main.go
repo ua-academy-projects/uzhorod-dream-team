@@ -58,8 +58,21 @@ func main() {
 	mux.HandleFunc("/settings", SettingsHandler)
 	mux.HandleFunc("/passes", PassesHandler)
 
-	slog.Info("http server listening", "addr", "0.0.0.0:"+cfg.Port)
-	if err := http.ListenAndServe("0.0.0.0:"+cfg.Port, accessLog(mux)); err != nil {
+	var reloader *certReloader
+	if cfg.TLSCert != "" {
+		r, err := newCertReloader(cfg.TLSCert, cfg.TLSKey)
+		if err != nil {
+			fatal("cannot load the tls pair", "err", err)
+		}
+		reloader = r
+	}
+
+	ln, err := net.Listen("tcp", "0.0.0.0:"+cfg.Port)
+	if err != nil {
+		fatal("cannot listen", "err", err)
+	}
+	slog.Info("http server listening", "addr", ln.Addr().String(), "tls", reloader != nil)
+	if err := serve(ln, accessLog(mux), reloader); err != nil {
 		fatal("http server stopped", "err", err)
 	}
 }

@@ -1,7 +1,7 @@
 locals {
   vm           = var.config.vms[var.key]
   name         = "${var.config.project.name_prefix}-${var.key}"
-  tags         = concat([var.key], local.vm.bastion ? ["bastion"] : ["internal"])
+  tags         = concat([var.key], local.vm.role == "bastion" ? ["bastion"] : ["internal", "k3s", "k3s-${local.vm.role}"])
   machine_type = coalesce(local.vm.machine_type, var.config.vm_defaults.machine_type)
   image        = coalesce(local.vm.image, var.config.vm_defaults.image)
   disk_type    = coalesce(local.vm.disk_type, var.config.vm_defaults.disk_type)
@@ -9,7 +9,7 @@ locals {
 }
 
 resource "google_compute_address" "external" {
-  count = local.vm.bastion ? 1 : 0
+  count = local.vm.role == "bastion" ? 1 : 0
 
   name         = "${local.name}-external"
   region       = var.config.project.region
@@ -27,7 +27,7 @@ resource "google_compute_instance" "this" {
   labels = {
     iss-prefix = var.config.project.name_prefix
     iss-key    = var.key
-    iss-role   = local.vm.bastion ? "bastion" : "app"
+    iss-role   = { bastion = "bastion", server = "k3s", agent = "k3s-agent" }[local.vm.role]
   }
 
   boot_disk {

@@ -1,0 +1,45 @@
+---
+cert_manager_namespace: cert-manager
+cert_manager_labels:
+  app.kubernetes.io/part-of: iss-cert-manager
+cert_manager_retries: "{{ (cert_manager_timeout | int / 5) | round(0, 'ceil') | int }}"
+cert_manager_charts:
+  - name: cert-manager
+    version: "{{ iss_config.cert_manager.chart_version }}"
+  - name: cert-manager-csi-driver
+    version: "{{ iss_config.cert_manager.csi_driver_chart_version }}"
+  - name: trust-manager
+    version: "{{ iss_config.cert_manager.trust_manager_chart_version }}"
+cert_manager_image: >-
+  {% set out = {} %}{% for key in iss_config.cert_manager.images %}{% set ref = app_k3s_mirrored['cert_manager_' ~ key] %}{% set _ = out.update({key: {'repository': ref.rsplit(':', 1)[0], 'tag': ref.rsplit(':', 1)[1]}}) %}{% endfor %}{{ out }}
+cert_manager_requests:
+  requests: {cpu: 10m, memory: 48Mi}
+cert_manager_values:
+  cert-manager:
+    crds: {enabled: true, keep: true}
+    image: "{{ cert_manager_image.controller }}"
+    resources: "{{ cert_manager_requests }}"
+    webhook:
+      image: "{{ cert_manager_image.webhook }}"
+      resources: "{{ cert_manager_requests }}"
+    cainjector:
+      image: "{{ cert_manager_image.cainjector }}"
+      resources: "{{ cert_manager_requests }}"
+    startupapicheck:
+      image: "{{ cert_manager_image.startupapicheck }}"
+  cert-manager-csi-driver:
+    image: "{{ cert_manager_image.csi_driver }}"
+    nodeDriverRegistrarImage: "{{ cert_manager_image.csi_node_driver_registrar }}"
+    livenessProbeImage: "{{ cert_manager_image.csi_liveness_probe }}"
+    app:
+      driver:
+        csiDataDir: /run/cert-manager-csi-driver
+    resources: "{{ cert_manager_requests }}"
+  trust-manager:
+    crds: {enabled: true}
+    image: "{{ cert_manager_image.trust_manager }}"
+    defaultPackage: {enabled: false}
+    resources: "{{ cert_manager_requests }}"
+cert_manager_acme_servers:
+  true: https://acme-staging-v02.api.letsencrypt.org/directory
+  false: https://acme-v02.api.letsencrypt.org/directory

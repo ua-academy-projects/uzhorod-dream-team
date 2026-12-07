@@ -1,5 +1,37 @@
 ---
 argument_specs:
+  cloudsql_k3s:
+    short_description: Prepare Cloud SQL for the k3s app through a temporary dbadmin pod.
+    description:
+      - Runs on one k3s server with become true; applies postgres_k3s_dbadmin (a pod with the Cloud SQL Auth Proxy
+        under the dbadmin service account), forwards 127.0.0.1:postgres_k3s_forward_port to it and runs the same steps as cloudsql.
+      - history is scaled to zero while pgmq is reinstalled; the pod and the port forward are always removed.
+    options:
+      iss_config:
+        type: dict
+        required: true
+        description: Parsed config.json.
+      postgres_env:
+        type: dict
+        required: true
+        description: POSTGRES_DB, POSTGRES_USER, POSTGRES_FETCHER_USER, POSTGRES_PORT (the forwarded port), CLOUDSQL_INSTANCE and PGMQ_VERSION.
+      postgres_admin_password:
+        type: str
+        required: true
+        no_log: true
+        description: Password of the built-in postgres user (secret POSTGRES_PASSWORD).
+      postgres_k3s_dbadmin:
+        type: dict
+        required: true
+        description: The dbadmin Pod manifest.
+      postgres_k3s_forward_port:
+        type: int
+        default: 15432
+        description: Local port on the server forwarded to the proxy.
+      postgres_dir:
+        type: str
+        default: /opt/iss
+        description: Directory on the server for the pgmq install script.
   container_prepare:
     short_description: Create the Postgres socket directory on db before compose up.
     options:

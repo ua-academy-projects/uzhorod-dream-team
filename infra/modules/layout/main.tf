@@ -1,8 +1,7 @@
 locals {
-  db_needed = anytrue([
-    var.config.app.POSTGRES_BACKEND == "container",
-    var.config.app.QUEUE_BACKEND == "rabbitmq",
-    var.config.app.SESSION_BACKEND == "redis",
-  ])
-  vm_keys = toset([for k in keys(var.config.vms) : k if k != "db" || local.db_needed])
+  roles       = { for k, v in var.config.vms : k => v.role }
+  vm_keys     = toset(keys(var.config.vms))
+  bastion_key = try(one([for k, r in local.roles : k if r == "bastion"]), null)
+  server_keys = toset([for k, r in local.roles : k if r == "server"])
+  agent_keys  = toset([for k, r in local.roles : k if r == "agent"])
 }

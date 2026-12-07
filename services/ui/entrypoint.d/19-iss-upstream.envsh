@@ -1,0 +1,35 @@
+#!/bin/sh
+export UI_TLS_CERT="${UI_TLS_CERT:-/etc/letsencrypt/live/${UI_HOST}/fullchain.pem}"
+export UI_TLS_KEY="${UI_TLS_KEY:-/etc/letsencrypt/live/${UI_HOST}/privkey.pem}"
+if [ -n "${HISTORY_URL:-}" ]; then
+    case $HISTORY_URL in
+        https://*) ;;
+        *) echo "iss-upstream: HISTORY_URL must start with https://" >&2; exit 1 ;;
+    esac
+    if [ ! -s "${HISTORY_TLS_CA:-}" ]; then
+        echo "iss-upstream: HISTORY_TLS_CA is not a readable file" >&2
+        exit 1
+    fi
+    iss_dir=/tmp/iss-templates
+    rm -rf "$iss_dir"
+    mkdir -p "$iss_dir"
+    cp /etc/nginx/templates/default.conf.template "$iss_dir/"
+    awk '
+        /^ *proxy_pass http:\/\/\$\{HISTORY_IP\}:\$\{HISTORY_PORT\}\/;$/ {
+            print "    proxy_pass ${HISTORY_URL}/;"
+            print "    proxy_ssl_verify on;"
+            print "    proxy_ssl_trusted_certificate ${HISTORY_TLS_CA};"
+            print "    proxy_ssl_server_name on;"
+            print "    proxy_ssl_protocols TLSv1.2 TLSv1.3;"
+            n++
+            next
+        }
+        { print }
+        END { exit n == 1 ? 0 : 1 }
+    ' /etc/nginx/templates/app.inc.template > "$iss_dir/app.inc.template" || {
+        echo "iss-upstream: app.inc.template has no single history proxy_pass line" >&2
+        exit 1
+    }
+    export NGINX_ENVSUBST_TEMPLATE_DIR=$iss_dir
+    unset iss_dir
+fi

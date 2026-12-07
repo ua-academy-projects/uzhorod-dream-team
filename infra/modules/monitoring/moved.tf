@@ -1,9 +1,4 @@
 moved {
-  from = google_logging_metric.this
-  to   = module.logging.google_logging_metric.this
-}
-
-moved {
   from = google_monitoring_notification_channel.email
   to   = module.alerts.google_monitoring_notification_channel.email
 }

@@ -1,0 +1,30 @@
+---
+- name: Remove the old node of a replaced server
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Node
+    name: "{{ inventory_hostname }}"
+    state: absent
+    wait: true
+  delegate_to: "{{ k3s_cluster_entry }}"
+  when: not k3s_cluster_etcd.stat.exists and not k3s_cluster_init
+
+- name: Install the image credential provider
+  ansible.builtin.import_tasks: credential_provider.yml
+
+- name: Install or update k3s
+  ansible.builtin.import_role:
+    name: iss.platform.k3s
+  vars:
+    k3s_version: "{{ iss_config.k3s.version }}"
+    k3s_token: "{{ k3s_cluster_token }}"
+    k3s_node_ip: "{{ gce_internal_ip }}"
+    k3s_server_url: "{{ '' if (k3s_cluster_init and inventory_hostname == k3s_cluster_entry) else k3s_cluster_entry_url }}"
+    k3s_tls_san: "{{ k3s_cluster_tls_san }}"
+    k3s_extra_config: "{{ k3s_cluster_server_config }}"
+    k3s_ready_delay: "{{ k3s_cluster_ready_delay }}"
+    k3s_ready_retries: "{{ k3s_cluster_ready_retries }}"
+
+- name: Install Helm and the Python Kubernetes client
+  ansible.builtin.import_role:
+    name: iss.platform.helm

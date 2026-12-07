@@ -1,0 +1,126 @@
+---
+- name: Read the cluster token
+  ansible.builtin.set_fact:
+    k3s_cluster_token: >-
+      {{ k3s_cluster_token_override if k3s_cluster_token_override | length > 0
+         else lookup('google.cloud.gcp_secret_manager', key='K3S_TOKEN', project=iss_config.project.id) }}
+  run_once: true
+  delegate_to: localhost
+  become: false
+  no_log: true
+
+- name: Check the cluster token
+  ansible.builtin.set_fact:
+    k3s_cluster_token_ok: "{{ k3s_cluster_token is string and k3s_cluster_token is match('^[0-9A-Za-z._-]+$') }}"
+  run_once: true
+
+- name: Stop on a bad cluster token
+  ansible.builtin.fail:
+    msg: "K3S_TOKEN is empty or has characters other than letters, digits, . _ -; run ./scripts/bootstrap.sh"
+  run_once: true
+  when: not k3s_cluster_token_ok | bool
+
+- name: Check for etcd data
+  ansible.builtin.stat:
+    path: "{{ k3s_cluster_etcd_dir }}"
+  register: k3s_cluster_etcd
+
+- name: Check for k3s server data
+  ansible.builtin.stat:
+    path: "{{ k3s_cluster_server_dir }}"
+  register: k3s_cluster_server_data
+
+- name: Check for k3s agent data
+  ansible.builtin.stat:
+    path: "{{ k3s_cluster_agent_dir }}"
+  register: k3s_cluster_agent_data
+
+- name: Stop when an agent has etcd data
+  ansible.builtin.fail:
+    msg: >-
+      {{ inventory_hostname }} has etcd data of a k3s server, so it cannot become an agent.
+      Recreate the VM before it joins as an agent.
+  when: not k3s_cluster_is_server and k3s_cluster_etcd.stat.exists
+
+- name: Stop when a server was an agent
+  ansible.builtin.fail:
+    msg: >-
+      {{ inventory_hostname }} was a k3s agent, so it cannot become a server.
+      Recreate the VM before it joins as a server.
+  when: k3s_cluster_is_server and k3s_cluster_agent_data.stat.exists and not k3s_cluster_server_data.stat.exists
+
+- name: Find the entry server
+  ansible.builtin.set_fact:
+    k3s_cluster_entry: "{{ (k3s_cluster_members + k3s_cluster_play_servers + (groups['k3s'] | default([]) | sort)) | first }}"
+    k3s_cluster_init: "{{ k3s_cluster_play_servers | length > 0 and k3s_cluster_members | length == 0 }}"
+    k3s_cluster_play_servers: "{{ k3s_cluster_play_servers }}"
+  vars:
+    k3s_cluster_play_servers: "{{ ansible_play_hosts | select('in', groups['k3s'] | default([])) | sort }}"
+    k3s_cluster_members: >-
+      {{ k3s_cluster_play_servers
+         | select('in', ansible_play_hosts | map('extract', hostvars) | selectattr('k3s_cluster_etcd.stat.exists') | map(attribute='inventory_hostname') | list)
+         | list }}
+  run_once: true
+
+- name: Stop when there is no server
+  ansible.builtin.fail:
+    msg: "The inventory has no k3s server (group k3s); agents need a running cluster."
+  run_once: true
+  when: groups['k3s'] | default([]) | length == 0
+
+- name: Stop when only some servers would start a new cluster
+  ansible.builtin.fail:
+    msg: >-
+      None of {{ k3s_cluster_play_servers | join(', ') }} has etcd data, so this run would start a new cluster,
+      but only {{ k3s_cluster_play_servers | length }} of {{ k3s_cluster_server_count }} servers are in the play.
+      Run without --limit and with every server running.
+  run_once: true
+  when: k3s_cluster_init | bool and (k3s_cluster_play_servers | length) < (k3s_cluster_server_count | int)
+
+- name: Group the servers
+  ansible.builtin.group_by:
+    key: "{{ 'k3s_entry' if inventory_hostname == k3s_cluster_entry else 'k3s_join' }}"
+  changed_when: false
+  when: k3s_cluster_is_server
+
+- name: Build the image credential provider on localhost
+  when: k3s_cluster_credential_provider_bin | length == 0
+  run_once: true
+  delegate_to: localhost
+  become: false
+  block:
+    - name: Create a private Docker config directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: iss-docker-
+      register: k3s_cluster_docker_config
+      changed_when: false
+
+    - name: Write an empty Docker config without credential helpers
+      ansible.builtin.copy:
+        content: "{}\n"
+        dest: "{{ k3s_cluster_docker_config.path }}/config.json"
+        mode: "0600"
+      changed_when: false
+
+    - name: Build auth-provider-gcp from the pinned commit (a local file output with creates, which docker_image_build cannot guard)
+      ansible.builtin.command:
+        argv:
+          - docker
+          - build
+          - --build-arg
+          - COMMIT={{ iss_config.k3s.credential_provider.commit }}
+          - --output
+          - type=local,dest={{ k3s_cluster_provider_built | dirname }}
+          - "{{ k3s_cluster_services_dir }}/auth-provider-gcp"
+        creates: "{{ k3s_cluster_provider_built }}"
+      environment:
+        DOCKER_CONFIG: "{{ k3s_cluster_docker_config.path }}"
+
+  always:
+    - name: Remove the private Docker config directory
+      ansible.builtin.file:
+        path: "{{ k3s_cluster_docker_config.path }}"
+        state: absent
+      when: k3s_cluster_docker_config.path is defined
+      changed_when: false

@@ -1,0 +1,48 @@
+{{- $app := .Values.app }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fetcher
+  namespace: {{ .Release.Namespace }}
+  labels: {{ include "iss.labels" . }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: fetcher}
+  template:
+    metadata:
+      labels: {{ include "iss.podLabels" (dict "root" . "name" "fetcher") }}
+      annotations: {{ toJson (dict "iss.pgmq-version" .Values.pgmqVersion "iss/jwks-hash" .Values.jwksHash) }}
+    spec:
+      serviceAccountName: fetcher
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {{ toJson .Values.podSecurity }}
+      initContainers:
+        - name: ca
+          image: {{ .Values.images.secrets }}
+          command: [cp, /etc/ssl/certs/ca-certificates.crt, /ca/ca-certificates.crt]
+          securityContext: {{ toJson .Values.containerSecurity }}
+          resources: {{ toJson .Values.resources.tiny }}
+          volumeMounts:
+            - {name: ca, mountPath: /ca}
+{{ include "iss.proxy" . | indent 8 }}
+      containers:
+        - name: fetcher
+          image: {{ .Values.images.fetcher }}
+          env:
+            - {name: QUEUE_BACKEND, value: {{ $app.QUEUE_BACKEND | toJson }}}
+            - {name: POSTGRES_HOST, value: "127.0.0.1"}
+            - {name: POSTGRES_PORT, value: {{ $app.POSTGRES_PORT | toJson }}}
+            - {name: POSTGRES_DB, value: {{ .Values.databaseName | toJson }}}
+            - {name: POSTGRES_FETCHER_USER, value: {{ include "iss.iamUser" (dict "root" . "name" "fetcher") | toJson }}}
+            - {name: FETCHER_ISS_API_URL, value: {{ $app.FETCHER_ISS_API_URL | toJson }}}
+            - {name: FETCHER_POLL_INTERVAL, value: {{ $app.FETCHER_POLL_INTERVAL | toJson }}}
+          securityContext: {{ toJson .Values.containerSecurity }}
+          resources: {{ toJson .Values.resources.small }}
+          volumeMounts:
+            - {name: ca, mountPath: /etc/ssl/certs, readOnly: true}
+      volumes:
+        - name: ca
+          emptyDir: {sizeLimit: 2Mi}
+{{ include "iss.wifVolumes" (dict "root" . "name" "fetcher") | indent 8 }}

@@ -22,11 +22,48 @@
     "disk_gb": 10
   },
   "vms": {
-    "jump": { "host": 9, "bastion": true },
-    "db": { "host": 10 },
-    "history": { "host": 11, "service_account": true },
-    "fetcher": { "host": 12, "service_account": true },
-    "ui": { "host": 13 }
+    "jump": { "ip": "10.10.0.9", "role": "bastion" },
+    "k3s1": { "ip": "10.10.0.10", "machine_type": "e2-medium", "disk_gb": 20 },
+    "k3s2": { "ip": "10.10.0.11", "machine_type": "e2-medium", "disk_gb": 20 },
+    "k3s3": { "ip": "10.10.0.12", "machine_type": "e2-medium", "disk_gb": 20 },
+    "agent1": {
+      "ip": "10.10.0.20",
+      "role": "agent",
+      "machine_type": "e2-medium",
+      "disk_gb": 20
+    }
+  },
+  "k3s": {
+    "version": "v1.37.2+k3s1",
+    "api_ip": "10.10.0.30",
+    "credential_provider": { "tag": "auth-provider-gcp/v37.2.10", "commit": "ed6ab866ed3b7f3844a82004dda2d37d59df51eb" }
+  },
+  "images": {
+    "certbot": "certbot/dns-cloudflare:v5.9.0",
+    "cloudflared": "cloudflare/cloudflared:2026.10.3",
+    "cloudsql_proxy": "gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.26.2"
+  },
+  "cert_manager": {
+    "chart_version": "v1.21.3",
+    "csi_driver_chart_version": "v0.16.1",
+    "trust_manager_chart_version": "v0.26.0",
+    "images": {
+      "controller": "quay.io/jetstack/cert-manager-controller:v1.21.3",
+      "webhook": "quay.io/jetstack/cert-manager-webhook:v1.21.3",
+      "cainjector": "quay.io/jetstack/cert-manager-cainjector:v1.21.3",
+      "startupapicheck": "quay.io/jetstack/cert-manager-startupapicheck:v1.21.3",
+      "csi_driver": "quay.io/jetstack/cert-manager-csi-driver:v0.16.1",
+      "csi_node_driver_registrar": "quay.io/jetstack/csi-node-driver-registrar:v2.18.0",
+      "csi_liveness_probe": "quay.io/jetstack/livenessprobe:v2.20.0",
+      "trust_manager": "quay.io/jetstack/trust-manager:v0.26.0"
+    }
+  },
+  "public": {
+    "enabled": false
+  },
+  "tailscale": {
+    "enabled": false,
+    "tag": "tag:iss-k3s"
   },
   "cloudsql": {
     "tier": "db-g1-small",
@@ -44,10 +81,6 @@
     "ops_agent": true,
     "notification_emails": [],
     "alerts": {
-      "nginx_5xx_share": { "enabled": true, "threshold": 0.05, "duration_s": 300 },
-      "history_unreachable": { "enabled": true, "duration_s": 0 },
-      "positions_stalled": { "enabled": true, "duration_s": 600 },
-      "app_errors": { "enabled": true, "threshold": 5, "duration_s": 300 },
       "agent_missing": { "enabled": true, "duration_s": 300 },
       "disk_percent": { "enabled": true, "threshold": 85, "duration_s": 300 },
       "memory_percent": { "enabled": true, "threshold": 90, "duration_s": 300 },
@@ -55,23 +88,10 @@
       "cloudsql_disk": { "enabled": true, "threshold": 0.85, "duration_s": 300 }
     }
   },
-  "firewall": [
-    { "from": "ui", "to": "history", "ports": ["HISTORY_PORT"] },
-    {
-      "from": "history",
-      "to": "db",
-      "ports": ["REDIS_PORT", "RABBITMQ_PORT", "POSTGRES_PORT"]
-    },
-    {
-      "from": "fetcher",
-      "to": "db",
-      "ports": ["RABBITMQ_PORT", "POSTGRES_PORT"]
-    }
-  ],
   "app": {
     "POSTGRES_BACKEND": "cloudsql",
-    "QUEUE_BACKEND": "rabbitmq",
-    "SESSION_BACKEND": "redis",
+    "QUEUE_BACKEND": "pgmq",
+    "SESSION_BACKEND": "hstore",
     "POSTGRES_PORT": 5432,
     "RABBITMQ_PORT": 5672,
     "RABBITMQ_QUEUE": "positions",

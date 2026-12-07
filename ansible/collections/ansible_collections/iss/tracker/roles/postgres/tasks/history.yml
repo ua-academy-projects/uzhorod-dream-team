@@ -1,0 +1,29 @@
+---
+- name: Scale history in k3s
+  when: postgres_k3s_history is defined
+  block:
+    - name: Find the history deployment
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: Deployment
+        namespace: "{{ postgres_k3s_history.namespace }}"
+        name: "{{ postgres_k3s_history.name }}"
+      register: postgres_history_deployment
+
+    - name: Scale the history deployment
+      kubernetes.core.k8s_scale:
+        api_version: apps/v1
+        kind: Deployment
+        namespace: "{{ postgres_k3s_history.namespace }}"
+        name: "{{ postgres_k3s_history.name }}"
+        replicas: "{{ 0 if postgres_history_action == 'stop' else 1 }}"
+        wait: false
+      when: postgres_history_deployment.resources | length > 0
+
+- name: Stop or start history with compose
+  ansible.builtin.command:
+    argv: "{{ postgres_history_stop if postgres_history_action == 'stop' else postgres_history_start }}"
+  register: postgres_history_compose
+  changed_when: true
+  failed_when: postgres_history_action == 'stop' and postgres_history_compose.rc != 0 and postgres_history_compose.stderr is not search('not found|no such service')
+  when: postgres_k3s_history is not defined

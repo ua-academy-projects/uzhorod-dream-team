@@ -61,11 +61,19 @@ resource "google_service_networking_connection" "psa" {
 }
 
 resource "google_compute_address" "internal" {
-  for_each = { for k, v in var.config.vms : k => v.host }
+  for_each = { for k, v in var.config.vms : k => v.ip }
 
   name         = "${var.config.project.name_prefix}-${each.key}-internal"
   region       = var.config.project.region
   subnetwork   = google_compute_subnetwork.this.id
   address_type = "INTERNAL"
-  address      = cidrhost(var.config.network.subnet_cidr, each.value)
+  address      = each.value
+}
+
+resource "google_compute_address" "api" {
+  name         = "${var.config.project.name_prefix}-k3s-api"
+  region       = var.config.project.region
+  subnetwork   = google_compute_subnetwork.this.id
+  address_type = "INTERNAL"
+  address      = var.config.k3s.api_ip
 }

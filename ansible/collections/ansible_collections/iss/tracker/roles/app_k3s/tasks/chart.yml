@@ -1,0 +1,41 @@
+---
+- name: List the chart files
+  ansible.builtin.set_fact:
+    app_k3s_chart_files: "{{ query('community.general.filetree', app_k3s_chart_dir) }}"
+
+- name: Create the chart directories
+  ansible.builtin.file:
+    path: "{{ app_k3s_chart_remote }}/{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ [{'path': ''}] + (app_k3s_chart_files | selectattr('state', 'eq', 'directory') | list) }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Copy the chart files
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ app_k3s_chart_remote }}/{{ item.path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ app_k3s_chart_files | selectattr('state', 'eq', 'file') | list }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Find the files on the server
+  ansible.builtin.find:
+    paths: "{{ app_k3s_chart_remote }}"
+    recurse: true
+    file_type: any
+  register: app_k3s_chart_found
+
+- name: Remove files no longer in the chart
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ app_k3s_chart_found.files | map(attribute='path')
+    | difference(app_k3s_chart_files | map(attribute='path') | map('regex_replace', '^', app_k3s_chart_remote ~ '/') | list) | sort | reverse | list }}

@@ -13,3 +13,7 @@ output "psa_connection_id" {
 output "ips" {
   value = { for k, a in google_compute_address.internal : k => a.address }
 }
+
+output "api_ip" {
+  value = google_compute_address.api.address
+}

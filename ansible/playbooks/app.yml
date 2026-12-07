@@ -1,0 +1,28 @@
+---
+- name: Deploy the ISS tracker into k3s
+  hosts: k3s[0]
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: /etc/rancher/k3s/k3s.yaml
+    group/kubernetes.core.helm:
+      kubeconfig: /etc/rancher/k3s/k3s.yaml
+  tasks:
+    - name: Check the configuration
+      ansible.builtin.import_role:
+        name: iss.tracker.config
+
+    - name: Mirror the foreign images
+      ansible.builtin.import_role:
+        name: iss.tracker.app_k3s
+        tasks_from: mirror
+
+    - name: Install cert-manager and the internal CA
+      ansible.builtin.import_role:
+        name: iss.tracker.cert_manager
+
+    - name: Build the images, keep workload identity current, prepare the database and apply the manifests
+      ansible.builtin.import_role:
+        name: iss.tracker.app_k3s

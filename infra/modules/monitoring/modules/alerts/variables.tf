@@ -17,7 +17,3 @@ variable "config" {
     })
   })
 }
-
-variable "promql" {
-  type = map(string)
-}

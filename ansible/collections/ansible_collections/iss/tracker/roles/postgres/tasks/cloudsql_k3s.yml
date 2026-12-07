@@ -1,0 +1,60 @@
+---
+- name: Start the dbadmin pod
+  kubernetes.core.k8s:
+    definition: "{{ postgres_k3s_dbadmin }}"
+    apply: true
+  changed_when: false
+
+- name: Set up Cloud SQL through the dbadmin pod
+  block:
+    - name: Wait for the dbadmin pod
+      kubernetes.core.k8s_info:
+        kind: Pod
+        namespace: "{{ postgres_k3s_namespace }}"
+        name: dbadmin
+        wait: true
+        wait_condition:
+          type: Ready
+          status: "True"
+        wait_timeout: 300
+
+    - name: Forward a local port to the proxy in the dbadmin pod (no module forwards ports)
+      ansible.builtin.shell:
+        cmd: >-
+          nohup /usr/local/bin/k3s kubectl -n {{ postgres_k3s_namespace }} port-forward --address 127.0.0.1
+          pod/dbadmin {{ postgres_k3s_forward_port }}:5432 > /dev/null 2>&1 &
+          echo $! > /run/iss-dbadmin-forward.pid
+      changed_when: false
+
+    - name: Wait for the forwarded port
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ postgres_k3s_forward_port | int }}"
+        timeout: 60
+
+    - name: Set up Cloud SQL
+      ansible.builtin.import_tasks: cloudsql_setup.yml
+
+    - name: Start history after the pgmq reinstall
+      ansible.builtin.include_tasks: history.yml
+      vars:
+        postgres_history_action: start
+      when: postgres_k3s_history is defined
+
+  always:
+    - name: Stop the port forward
+      ansible.builtin.shell:
+        cmd: >-
+          if [ -f /run/iss-dbadmin-forward.pid ]; then kill "$(cat /run/iss-dbadmin-forward.pid)" 2>/dev/null || true;
+          rm -f /run/iss-dbadmin-forward.pid; fi
+      changed_when: false
+
+    - name: Delete the dbadmin pod
+      kubernetes.core.k8s:
+        api_version: v1
+        kind: Pod
+        namespace: "{{ postgres_k3s_namespace }}"
+        name: dbadmin
+        state: absent
+        wait: false
+      changed_when: false

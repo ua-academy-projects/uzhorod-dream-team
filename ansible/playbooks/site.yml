@@ -2,5 +2,8 @@
 - name: Configure the VMs
   ansible.builtin.import_playbook: platform.yml
 
-- name: Deploy the containers
-  ansible.builtin.import_playbook: deploy.yml
+- name: Build the k3s cluster
+  ansible.builtin.import_playbook: k3s.yml
+
+- name: Deploy the app into k3s
+  ansible.builtin.import_playbook: app.yml

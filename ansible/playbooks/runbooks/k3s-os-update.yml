@@ -1,0 +1,65 @@
+# Upgrades Ubuntu packages on the k3s servers and agents one at a time and reboots a node when /var/run/reboot-required exists.
+# Each node is drained first and uncordoned once it is Ready again (the Kubernetes modules run on another server), so two of three etcd members stay up.
+# The bastion is updated last through a temporary iss-admin key (TTL 30 minutes), revoked at the end.
+# Usage: ./scripts/ansible.sh runbooks/k3s-os-update.yml [--limit <vm name>]
+---
+- name: Update the k3s nodes
+  hosts: k3s:k3s_agent
+  serial: 1
+  become: true
+  any_errors_fatal: true
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: /etc/rancher/k3s/k3s.yaml
+  vars:
+    k3s_os_update_api: "{{ groups['k3s'] | difference([inventory_hostname]) | sort | first }}"
+  tasks:
+    - name: Check the configuration
+      ansible.builtin.import_role:
+        name: iss.tracker.config
+
+    - name: Drain the node
+      kubernetes.core.k8s_drain:
+        name: "{{ inventory_hostname }}"
+        state: drain
+        delete_options:
+          ignore_daemonsets: true
+          delete_emptydir_data: true
+          wait_timeout: 300
+      delegate_to: "{{ k3s_os_update_api }}"
+
+    - name: Update the OS
+      ansible.builtin.import_role:
+        name: iss.tracker.os_update
+
+    - name: Wait until the node is Ready
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Node
+        name: "{{ inventory_hostname }}"
+        wait: true
+        wait_condition:
+          type: Ready
+          status: "True"
+        wait_timeout: 600
+      delegate_to: "{{ k3s_os_update_api }}"
+
+    - name: Uncordon the node
+      kubernetes.core.k8s_drain:
+        name: "{{ inventory_hostname }}"
+        state: uncordon
+      delegate_to: "{{ k3s_os_update_api }}"
+
+- name: Update the bastion
+  hosts: bastion
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Check the configuration
+      ansible.builtin.import_role:
+        name: iss.tracker.config
+
+    - name: Update the OS through a temporary admin key
+      ansible.builtin.import_role:
+        name: iss.tracker.bastion
+        tasks_from: os_update

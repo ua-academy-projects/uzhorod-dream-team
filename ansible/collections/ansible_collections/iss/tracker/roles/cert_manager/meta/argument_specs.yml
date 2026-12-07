@@ -1,0 +1,38 @@
+---
+argument_specs:
+  main:
+    short_description: Install cert-manager, its csi-driver and trust-manager with kubernetes.core.helm, and create the internal CA.
+    description:
+      - Each chart is a Helm release in namespace cert-manager, installed in order with wait from cert_manager_chart_url at the version from the config; modules run on the first server with the kubeconfig from module_defaults.
+      - Every image value points at the mirrored reference from app_k3s_mirrored.
+      - In public mode (public.enabled) a ClusterIssuer letsencrypt (ACME DNS-01 through Cloudflare, staging when tls.staging) and Secret cloudflare-api-token, applied server-side through kubernetes.core.k8s with no_log, are added; in tunnel mode both and the ACME account key are deleted.
+      - The CA is a self-signed Certificate iss-ca in namespace cert-manager behind ClusterIssuer iss-ca; trust-manager Bundle iss-ca copies its ca.crt into ConfigMap iss-ca in namespaces labelled iss/trust=true.
+    options:
+      iss_config:
+        type: dict
+        required: true
+        description: Parsed config.json.
+      app_k3s_mirrored:
+        type: dict
+        required: true
+        description: Config key to mirrored image reference, from role app_k3s entry point mirror.
+      cert_manager_chart_url:
+        type: str
+        default: https://charts.jetstack.io
+        description: Helm repository of the three charts.
+      cert_manager_wait:
+        type: bool
+        default: true
+        description: Wait until the CA certificate is Ready and the bundle is Synced.
+      cert_manager_render_only:
+        type: bool
+        default: false
+        description: Only render cert_manager_manifests (tests).
+      cert_manager_public_token:
+        type: str
+        default: ""
+        description: Cloudflare API token for the DNS-01 solver in public mode (tests); empty reads CLOUDFLARE_API_TOKEN from Secret Manager on localhost.
+      cert_manager_timeout:
+        type: int
+        default: 300
+        description: Seconds to wait for each rollout and condition.
