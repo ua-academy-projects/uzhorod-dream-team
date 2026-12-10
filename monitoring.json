@@ -8,13 +8,26 @@
     },
     "agent": {
       "enabled": true,
-      "write_logs": false,
+      "write_logs": true,
       "config": {
         "logging": {
+          "receivers": {
+            "nginx_access": {
+              "type": "nginx_access",
+              "include_paths": [
+                "/var/log/datamonitor/nginx/access.log"
+              ]
+            }
+          },
           "service": {
             "pipelines": {
               "default_pipeline": {
                 "receivers": []
+              },
+              "nginx": {
+                "receivers": [
+                  "nginx_access"
+                ]
               }
             }
           }
@@ -127,6 +140,16 @@
       "trigger_count": 1,
       "auto_close": "1800s",
       "documentation": "Check UI VM, nginx, certificate renewal, and History health. HTTPS checks validate the certificate and require a 2xx response at /."
+    },
+    "http_errors": {
+      "enabled": true,
+      "metric_name": "datamonitor/nginx_5xx",
+      "log_name": "nginx_access",
+      "threshold": 5,
+      "window": "300s",
+      "auto_close": "1800s",
+      "alert_name": "Data Monitor: nginx 5xx responses",
+      "documentation": "nginx on the UI VM returned more than the allowed number of 5xx responses in the window. Check the UI and History containers (docker compose logs), Redis and the History health endpoint."
     },
     "dashboard": {
       "display_name": "Data Monitor overview",

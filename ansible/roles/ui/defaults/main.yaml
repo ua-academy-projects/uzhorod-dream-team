@@ -8,9 +8,11 @@ ui_http_port: "{{ ports.http }}"
 ui_https_port: "{{ ports.https }}"
 ui_bind_ip: 0.0.0.0
 ui_https_enabled: "{{ compute.instances.ui.startup.ip_https | default(false) | bool }}"
-# Empty means discover the attached public IPv4 address through GCP metadata.
-ui_public_ip: ''
+# Prefer the address discovered by the AWS inventory; GCP falls back to its metadata service.
+ui_public_ip: "{{ compute.instances.ui.public_address | default('', true) }}"
 ui_nginx_dir: /var/lib/datamonitor/nginx
+# Host directory for nginx access/error logs; the Ops Agent ships access.log to Cloud Logging.
+ui_nginx_log_dir: /var/log/datamonitor/nginx
 ui_acme_webroot: /var/lib/letsencrypt
 ui_certbot_dir: /opt/datamonitor-certbot
 ui_certbot_package: 'certbot>=5.4,<6'

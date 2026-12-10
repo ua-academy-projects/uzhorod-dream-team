@@ -11,6 +11,8 @@
 {% for mount in nginx.volumes %}
 {% set _ = mounts.append(mount | replace('${NGINX_CONFIG_DIR:-./nginx}', ui_nginx_dir) | replace('/var/lib/letsencrypt:', ui_acme_webroot ~ ':')) %}
 {% endfor %}
+{# Real files instead of the image's stdout symlinks, so the Ops Agent can read them. #}
+{% set _ = mounts.append(ui_nginx_log_dir ~ ':/var/log/nginx') %}
 {% set nginx_ports = [ui_bind_ip ~ ':' ~ ui_http_port ~ ':80'] %}
 {% if ui_https_enabled | bool %}
 {% set _ = nginx_ports.append(ui_bind_ip ~ ':' ~ ui_https_port ~ ':443') %}

@@ -41,8 +41,26 @@
     mode: '0755'
   loop:
   - '{{ ui_nginx_dir }}'
+  - '{{ ui_nginx_log_dir }}'
   - '{{ ui_acme_webroot }}'
   - /etc/letsencrypt
+- name: Rotate the nginx logs written to the host
+  ansible.builtin.copy:
+    dest: /etc/logrotate.d/datamonitor-nginx
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      {{ ui_nginx_log_dir }}/*.log {
+          daily
+          rotate 7
+          maxsize 50M
+          compress
+          delaycompress
+          missingok
+          notifempty
+          copytruncate
+      }
 - name: Prepare the UI environment
   ansible.builtin.include_role:
     name: datamonitor.platform.secret_access
