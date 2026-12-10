@@ -1,3 +1,5 @@
+# Local development defaults. VM/K3s deployments override every port binding
+# and service address (Ansible roles and k8s_app), so no VM IPs belong here.
 name: datamonitor
 
 services:
@@ -10,7 +12,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
-      - "10.10.0.13:5432:5432"
+      - "${LOCAL_BIND_IP:-127.0.0.1}:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
@@ -32,7 +34,7 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in .env}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
     ports:
-      - "10.10.0.13:5672:5672"
+      - "${LOCAL_BIND_IP:-127.0.0.1}:5672:5672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -54,7 +56,7 @@ services:
       - "yes"
 
     ports:
-      - "10.10.0.13:6379:6379"
+      - "${LOCAL_BIND_IP:-127.0.0.1}:6379:6379"
 
     volumes:
       - redis_data:/data
@@ -79,13 +81,13 @@ services:
       FETCHER_PORT: "8000"
       RABBITMQ_URL: ${RABBITMQ_URL:?Set RABBITMQ_URL in .env}
       INSTANCE_CONNECTION_NAME: ${INSTANCE_CONNECTION_NAME:-}
-      FETCHER_POSTGRES_HOST: ${FETCHER_POSTGRES_HOST:-10.10.0.13}
+      FETCHER_POSTGRES_HOST: ${FETCHER_POSTGRES_HOST:-postgres}
       FETCHER_POSTGRES_PORT: ${FETCHER_POSTGRES_PORT:-5432}
       FETCHER_POSTGRES_DB: ${FETCHER_POSTGRES_DB:-history}
       FETCHER_POSTGRES_USER: ${FETCHER_POSTGRES_USER:-fetcher_worker}
       FETCHER_POSTGRES_PASSWORD: ${FETCHER_POSTGRES_PASSWORD:?Set FETCHER_POSTGRES_PASSWORD in .env}
     ports:
-      - "10.10.0.12:8000:8000"
+      - "${LOCAL_BIND_IP:-127.0.0.1}:8001:8000"
     restart: unless-stopped
 
   history:
@@ -99,7 +101,7 @@ services:
       RABBITMQ_URL: ${RABBITMQ_URL:?Set RABBITMQ_URL in .env}
       HISTORY_INTERVAL_SECONDS: ${HISTORY_INTERVAL_SECONDS:-10}
       INSTANCE_CONNECTION_NAME: ${INSTANCE_CONNECTION_NAME:-}
-      POSTGRES_HOST: ${POSTGRES_HOST:-10.10.0.13}
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
       POSTGRES_PORT: ${POSTGRES_PORT:-5432}
       POSTGRES_DB: ${POSTGRES_DB:-history}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -107,7 +109,7 @@ services:
       FETCHER_POSTGRES_PASSWORD: ${FETCHER_POSTGRES_PASSWORD:?Set FETCHER_POSTGRES_PASSWORD in .env}
       PORT: "8000"
     ports:
-      - "10.10.0.14:8000:8000"
+      - "${LOCAL_BIND_IP:-127.0.0.1}:8002:8000"
     restart: unless-stopped
 
   ui:
@@ -120,7 +122,7 @@ services:
       APP_BACKEND: ${APP_BACKEND:-hybrid}
       REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      HISTORY_SERVICE_URL: ${HISTORY_SERVICE_URL:-http://10.10.0.14:8000}
+      HISTORY_SERVICE_URL: ${HISTORY_SERVICE_URL:-http://history:8000}
     ports:
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
