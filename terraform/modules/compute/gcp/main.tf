@@ -12,7 +12,7 @@ locals {
         size_gb = coalesce(vm.boot_disk.size_gb, local.config.defaults.boot_disk.size_gb)
         type    = coalesce(vm.boot_disk.type, local.config.defaults.boot_disk.type)
       }
-    }) if !local.config.filter_unused_postgres || key != "postgres" || var.config.database.provider != "cloud_sql" || var.config.application.app_backend != "postgres"
+    }) if key != "bastion" && (!local.config.filter_unused_postgres || key != "postgres" || var.config.database.provider != "cloud_sql" || var.config.application.app_backend != "postgres")
   }
   data_disks = merge({}, [for vm_key, vm in local.instances : {
     for disk_key, disk in vm.data_disks : "${vm_key}/${disk_key}" => merge(disk, {
@@ -21,6 +21,27 @@ locals {
       zone   = vm.zone
     })
   }]...)
+}
+
+resource "google_service_account" "bastion_router" {
+  count        = var.router_enabled ? 1 : 0
+  project      = var.config.project_id
+  account_id   = "${var.config.network.name}-router"
+  display_name = "${var.config.network.name} intercloud router"
+}
+
+data "google_secret_manager_secret" "bastion_router_auth" {
+  count     = var.router_enabled ? 1 : 0
+  project   = var.config.project_id
+  secret_id = var.router_secret_id
+}
+
+resource "google_secret_manager_secret_iam_member" "bastion_router" {
+  count     = var.router_enabled ? 1 : 0
+  project   = var.config.project_id
+  secret_id = data.google_secret_manager_secret.bastion_router_auth[0].secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.bastion_router[0].email}"
 }
 
 resource "google_compute_address" "static_public_ips" {
@@ -81,7 +102,14 @@ resource "google_compute_instance" "instances" {
   }
 
   metadata = each.value.startup.type == "bastion" ? {
-    startup-script = templatefile("${path.module}/scripts/bastion.sh.tftpl", { ssh_port = each.value.startup.ssh_port })
+    startup-script = templatefile("${path.module}/scripts/bastion.sh.tftpl", {
+      ssh_port       = each.value.startup.ssh_port
+      router_enabled = var.router_enabled
+      project_id     = var.config.project_id
+      secret_id      = var.router_secret_id
+      hostname       = "${var.config.network.name}-gcp-router"
+      network_cidr   = var.network_cidr
+    })
   } : {}
 
   lifecycle {
@@ -89,6 +117,53 @@ resource "google_compute_instance" "instances" {
     prevent_destroy = true
     ignore_changes  = [metadata["ssh-keys"]]
   }
+}
+
+resource "google_compute_instance" "bastion" {
+  count                     = try(var.config.compute.bastion, null) == null ? 0 : 1
+  name                      = var.config.compute.bastion.name
+  project                   = var.config.project_id
+  zone                      = var.config.compute.bastion.zone
+  machine_type              = var.config.compute.bastion.machine_type
+  can_ip_forward            = var.router_enabled
+  allow_stopping_for_update = true
+  tags                      = var.config.compute.bastion.tags
+
+  boot_disk {
+    initialize_params {
+      image = var.config.compute.defaults.boot_disk.image
+      size  = var.config.compute.bastion.boot_disk.size_gb
+      type  = var.config.compute.bastion.boot_disk.type
+    }
+  }
+
+  network_interface {
+    subnetwork = var.subnet_id
+    network_ip = var.config.compute.bastion.network_ip
+  }
+
+  dynamic "service_account" {
+    for_each = var.router_enabled ? [google_service_account.bastion_router[0].email] : []
+    content {
+      email  = service_account.value
+      scopes = ["https://www.googleapis.com/auth/cloud-platform"]
+    }
+  }
+
+  metadata = {
+    enable-oslogin         = "TRUE"
+    block-project-ssh-keys = "TRUE"
+    startup-script = templatefile("${path.module}/scripts/bastion.sh.tftpl", {
+      ssh_port       = var.config.compute.bastion.startup.ssh_port
+      router_enabled = var.router_enabled
+      project_id     = var.config.project_id
+      secret_id      = var.router_secret_id
+      hostname       = "${var.config.network.name}-gcp-router"
+      network_cidr   = var.network_cidr
+    })
+  }
+
+  depends_on = [google_secret_manager_secret_iam_member.bastion_router]
 }
 
 # Separate persistent disks survive instance removal and require explicit review

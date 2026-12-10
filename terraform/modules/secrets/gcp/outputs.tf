@@ -1,7 +1,9 @@
 output "service_account_emails" {
-  value = { for key, account in google_service_account.service : key => account.email }
+  description = "Per-service VM service account emails keyed by service."
+  value       = { for key, account in google_service_account.service : key => account.email }
 }
 
 output "env_secret_ids" {
-  value = { for key, secret in google_secret_manager_secret.service_env : key => secret.secret_id }
+  description = "Secret Manager secret IDs with each service environment, keyed by service."
+  value       = { for key, secret in google_secret_manager_secret.service_env : key => secret.secret_id }
 }

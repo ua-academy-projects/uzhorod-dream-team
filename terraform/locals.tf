@@ -1,36 +1,62 @@
 locals {
-  configuration  = jsondecode(file(startswith(var.config_file, "/") ? var.config_file : "${path.root}/${var.config_file}"))
-  infrastructure = local.configuration
+  configuration = jsondecode(file(startswith(var.config_file, "/") ? var.config_file : "${path.root}/${var.config_file}"))
+  # VM resolution lives in modules/vm-config (also used by terraform/resolve for Ansible).
+  infrastructure = merge(local.configuration, { instances = module.vm_config.declared_instances })
   application = {
     ports       = local.configuration.ports
     application = local.configuration.application
   }
+  # One service registry drives registries, secrets, IAM and database clients.
+  services                 = local.configuration.services
+  image_services           = toset([for name, service in local.services : name if service.image])
+  database_client_services = toset([for name, service in local.services : name if service.database_client])
+  gcp_service_naming       = local.infrastructure.clouds.gcp.secret_manager.service_naming
+  gcp_secret_services = { for name in keys(local.services) : name => {
+    secret_id    = format(local.gcp_service_naming.secret_id, name)
+    account_id   = format(local.gcp_service_naming.account_id, name)
+    display_name = format(local.gcp_service_naming.display_name, name)
+  } }
+
   monitoring = jsondecode(file(startswith(var.monitoring_file, "/") ? var.monitoring_file : "${path.root}/${var.monitoring_file}")).monitoring
 
-  placements = module.vm_config.placements
+  # Terraform has no cidrcontains() function. Compare normalized IPv4 ranges
+  # numerically so the overlap and bastion-address guards work in plan/apply.
+  gcp_subnet_cidr = local.infrastructure.clouds.gcp.network.subnet.cidr
+  aws_vpc_cidr    = local.infrastructure.clouds.aws.network.cidr
+  gcp_cidr_octets = [for octet in split(".", cidrhost(local.gcp_subnet_cidr, 0)) : tonumber(octet)]
+  aws_cidr_octets = [for octet in split(".", cidrhost(local.aws_vpc_cidr, 0)) : tonumber(octet)]
+  gcp_cidr_start  = local.gcp_cidr_octets[0] * 16777216 + local.gcp_cidr_octets[1] * 65536 + local.gcp_cidr_octets[2] * 256 + local.gcp_cidr_octets[3]
+  aws_cidr_start  = local.aws_cidr_octets[0] * 16777216 + local.aws_cidr_octets[1] * 65536 + local.aws_cidr_octets[2] * 256 + local.aws_cidr_octets[3]
+  gcp_cidr_end    = local.gcp_cidr_start + pow(2, 32 - tonumber(split("/", local.gcp_subnet_cidr)[1])) - 1
+  aws_cidr_end    = local.aws_cidr_start + pow(2, 32 - tonumber(split("/", local.aws_vpc_cidr)[1])) - 1
 
-  instances = module.vm_config.instances
+  placements            = module.vm_config.placements
+  instances             = module.vm_config.instances
+  gcp_kubernetes        = try(local.infrastructure.clouds.gcp.kubernetes, null)
+  k3s_node_keys         = module.vm_config.k3s_node_keys
+  k3s_node_identity     = module.vm_config.k3s_node_identity
+  active_vm_clouds      = module.vm_config.active_vm_clouds
+  intercloud_enabled    = module.vm_config.intercloud_enabled
+  gcp_instances         = module.vm_config.gcp_instances
+  gcp_bastion           = module.vm_config.gcp_bastion
+  gcp_compute_instances = merge(local.gcp_instances, local.gcp_bastion)
 
-  gcp_instances = { for key, vm in local.instances : vm.resource_key => merge(vm, {
-    name                   = try(vm.name, "${key}-instance")
-    network_ip             = try(vm.network_ip, null)
-    tags                   = try(vm.tags, ["${key}-service", "internal-service"])
-    public_ip              = try(vm.public_ip, false)
-    static_public_ip       = try(vm.static_public_ip, false)
-    attach_service_account = try(local.placements[key].attach_service_account, try(local.infrastructure.clouds.gcp.compute.defaults.attach_service_account, true) && contains(keys(local.infrastructure.clouds.gcp.secret_manager.services), vm.resource_key) && local.gcp_application_resources)
-    boot_disk              = merge(vm.boot_disk, { image = vm.image })
-    startup                = try(vm.startup, { type = "none" })
-  }) if vm.cloud == "gcp" }
+  # Internal TCP load balancers, e.g. one stable address in front of the K3s API servers.
+  gcp_load_balancers = contains(local.active_vm_clouds, "gcp") ? {
+    for name, lb in try(local.infrastructure.clouds.gcp.internal_load_balancers, {}) : name => {
+      address       = module.vm_config.gcp_load_balancer_addresses[name]
+      port          = local.application.ports[lb.port_key]
+      backend_group = lb.backend_group
+      target_tag    = lb.target_tag
+    }
+  } : {}
 
-  aws_instances = { for key, vm in local.instances : vm.resource_key => merge(vm, {
-    ami            = vm.image
-    instance_type  = vm.machine_type
-    public         = try(vm.public_ip, false)
-    disk_size      = vm.boot_disk.size_gb
-    boot_disk_type = vm.boot_disk.type
-    # The subnet is authoritative for EC2 placement; an explicit zone is checked below.
-    zone = coalesce(try(vm.zone, null), try(merge(local.infrastructure.clouds.aws.network.public_subnets, local.infrastructure.clouds.aws.network.private_subnets)[vm.subnet].zone, null), "INVALID")
-  }) if vm.cloud == "aws" }
+  aws_instances = module.vm_config.aws_instances
+
+  # K3s coherence: servers and workers are the VMs in clouds.gcp.kubernetes.node_groups.
+  k3s_nodes         = [for vm in values(local.instances) : vm if length(setintersection(toset(try(vm.groups, [])), toset(try(local.gcp_kubernetes.node_groups, [])))) > 0]
+  k3s_server_count  = length([for vm in local.k3s_nodes : vm if contains(try(vm.groups, []), "k3s_servers")])
+  k3s_server_clouds = distinct([for vm in local.k3s_nodes : vm.cloud])
 
   gcp_application_resources = try(local.infrastructure.clouds.gcp.application_resources, false)
   aws_application_resources = try(local.infrastructure.clouds.aws.application_resources, false)
@@ -38,31 +64,22 @@ locals {
   aws_network_enabled       = length(local.aws_instances) > 0 || try(local.infrastructure.clouds.aws.database.provider == "rds", false)
 
   gcp_config = merge(local.application, local.infrastructure.clouds.gcp, {
+    secret_manager = merge(local.infrastructure.clouds.gcp.secret_manager, { services = local.gcp_secret_services })
     compute = {
       filter_unused_postgres = false
-      defaults = merge(local.infrastructure.clouds.gcp.compute.defaults, {
-        boot_disk = merge(local.infrastructure.clouds.gcp.compute.defaults.boot_disk, { image = local.infrastructure.clouds.gcp.compute.defaults.image })
-      })
-      instances = local.gcp_instances
+      bastion                = try(local.gcp_bastion.bastion, null)
+      defaults               = module.vm_config.gcp_compute_defaults
+      instances              = local.gcp_compute_instances
     }
-    firewall = {
-      rules = [for rule in local.infrastructure.clouds.gcp.firewall.rules : merge(rule, {
-        target_tags = rule.name == "allow-bastion-ssh" && anytrue([for key, vm in local.gcp_instances : !contains(["bastion", "fetcher", "history", "postgres", "ui"], key)]) ? distinct(concat(try(rule.target_tags, []), ["internal-service"])) : try(rule.target_tags, [])
-      })]
-    }
+    firewall = { rules = module.vm_config.gcp_firewall_rules }
   })
-  aws_config   = merge(local.application, local.infrastructure.clouds.aws)
-  aws_services = setunion(toset(keys(local.aws_instances)), local.aws_application_resources ? toset(try(local.infrastructure.clouds.aws.services, [])) : toset([]))
+  aws_config = merge(local.application, local.infrastructure.clouds.aws, {
+    compute = merge(local.infrastructure.clouds.aws.compute, { bastion = module.vm_config.aws_bastion })
+  })
+  aws_services = setunion(toset(keys(local.aws_instances)), local.aws_application_resources ? toset(keys(local.services)) : toset([]))
 
-  database_target = local.aws_config.database.provider == "rds" ? "database" : "postgres"
-  aws_rules = { for name, rule in merge({
-    ui_history       = { source = "ui", target = "history", port = local.application.ports.history }
-    history_fetcher  = { source = "history", target = "fetcher", port = local.application.ports.fetcher }
-    fetcher_database = { source = "fetcher", target = local.database_target, port = local.application.ports.postgres }
-    history_database = { source = "history", target = local.database_target, port = local.application.ports.postgres }
-    }, local.application.application.app_backend == "hybrid" ? {
-    fetcher_rabbitmq = { source = "fetcher", target = "postgres", port = local.application.ports.rabbitmq }
-    history_rabbitmq = { source = "history", target = "postgres", port = local.application.ports.rabbitmq }
-    ui_redis         = { source = "ui", target = "postgres", port = local.application.ports.redis }
-  } : {}) : name => rule if contains(keys(local.aws_instances), rule.source) && contains(concat(keys(local.aws_instances), local.database_target == "database" ? ["database"] : []), rule.target) }
+  aws_rules = module.vm_config.aws_rules
+
+  # The only AWS account Terraform may use: -var expected_account_id, else clouds.aws.account_id.
+  aws_account_guard = try(coalesce(var.expected_account_id, try(local.infrastructure.clouds.aws.account_id, null)), null)
 }

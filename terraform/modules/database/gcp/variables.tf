@@ -61,5 +61,16 @@ variable "config" {
     error_message = "Cloud SQL peering_ranges must reference at least one declared private service access range."
   }
 }
-variable "network_id" { type = string }
-variable "service_account_emails" { type = map(string) }
+variable "network_id" {
+  description = "VPC network peered with Cloud SQL private services access."
+  type        = string
+}
+variable "service_account_emails" {
+  description = "Service accounts keyed by service that need the Cloud SQL client role."
+  type        = map(string)
+}
+
+variable "client_services" {
+  description = "Services that connect to Cloud SQL and get the Cloud SQL client role."
+  type        = set(string)
+}

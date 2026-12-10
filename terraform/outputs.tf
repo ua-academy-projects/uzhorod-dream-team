@@ -70,3 +70,8 @@ output "bastion_public_ip" {
   description = "Public IP of the GCP Bastion VM, retained for compatibility."
   value       = try(module.compute.gcp_public_ips["bastion"], null)
 }
+
+output "internal_load_balancer_ips" {
+  description = "Private frontend addresses of GCP internal load balancers, keyed by name."
+  value       = try(module.gcp_load_balancers[0].addresses, {})
+}

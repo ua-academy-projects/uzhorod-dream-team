@@ -1,6 +1,6 @@
 locals {
   enabled         = try(var.config.cloud_sql.managed, false)
-  client_services = local.enabled && var.config.database.provider == "cloud_sql" ? toset(["fetcher", "history"]) : toset([])
+  client_services = local.enabled && var.config.database.provider == "cloud_sql" ? var.client_services : toset([])
   config          = var.config.cloud_sql
 }
 
@@ -56,7 +56,11 @@ resource "google_sql_database_instance" "main" {
     disk_autoresize             = local.config.disk_autoresize
     deletion_protection_enabled = local.config.deletion_protection
     enable_dataplex_integration = local.config.enable_dataplex_integration
-    data_cache_config { data_cache_enabled = local.config.data_cache_enabled }
+    # Data cache exists only in Enterprise Plus; the API omits the block otherwise.
+    dynamic "data_cache_config" {
+      for_each = local.config.data_cache_enabled ? [true] : []
+      content { data_cache_enabled = true }
+    }
     location_preference { zone = local.config.zone }
     ip_configuration {
       ipv4_enabled    = local.config.public_ip

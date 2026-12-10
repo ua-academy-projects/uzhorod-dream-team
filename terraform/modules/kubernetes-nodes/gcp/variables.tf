@@ -1,0 +1,22 @@
+variable "project_id" {
+  description = "GCP project of the K3s node service account."
+  type        = string
+}
+
+variable "account_id" {
+  description = "Account ID of the service account attached to every K3s node."
+  type        = string
+}
+
+variable "secret_ids" {
+  description = "Secret Manager secret IDs the application pods may read through the node identity."
+  type        = set(string)
+}
+
+variable "repository" {
+  description = "Artifact Registry repository the nodes pull application images from."
+  type = object({
+    location = string
+    name     = string
+  })
+}

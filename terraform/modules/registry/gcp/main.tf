@@ -19,7 +19,7 @@ resource "google_artifact_registry_repository" "application" {
 }
 
 resource "google_artifact_registry_repository_iam_member" "reader" {
-  for_each   = toset(["fetcher", "history", "ui"])
+  for_each   = var.services
   project    = var.config.project_id
   location   = google_artifact_registry_repository.application.location
   repository = google_artifact_registry_repository.application.name

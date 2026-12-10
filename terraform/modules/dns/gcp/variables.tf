@@ -1,4 +1,5 @@
 variable "config" {
+  description = "Cloud DNS settings from clouds.gcp.dns."
   type = object({
     managed_zone = string
     records = map(object({
@@ -13,5 +14,11 @@ variable "config" {
     error_message = "DNS records must select private_ip or public_ip and use a positive TTL."
   }
 }
-variable "private_ips" { type = map(string) }
-variable "public_ips" { type = map(string) }
+variable "private_ips" {
+  description = "Private IPs keyed by VM resource key, for private records."
+  type        = map(string)
+}
+variable "public_ips" {
+  description = "Public IPs keyed by VM resource key, for public records."
+  type        = map(string)
+}

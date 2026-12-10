@@ -1,0 +1,34 @@
+# K3s has no GKE Workload Identity, so pods use the node's metadata identity.
+# Keep this account narrow: only what the application pods need.
+resource "google_service_account" "node" {
+  project      = var.project_id
+  account_id   = var.account_id
+  display_name = "Data Monitor K3s node"
+}
+
+resource "google_project_iam_member" "node" {
+  for_each = toset([
+    "roles/cloudsql.client",
+    "roles/logging.logWriter",
+    "roles/monitoring.metricWriter",
+  ])
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.node.email}"
+}
+
+resource "google_artifact_registry_repository_iam_member" "node_reader" {
+  project    = var.project_id
+  location   = var.repository.location
+  repository = var.repository.name
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${google_service_account.node.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "node_secrets" {
+  for_each  = var.secret_ids
+  project   = var.project_id
+  secret_id = each.value
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.node.email}"
+}

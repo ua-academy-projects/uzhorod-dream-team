@@ -6,9 +6,18 @@ variable "config" {
     cloud_sql  = optional(object({ managed = optional(bool, false), instance_name = optional(string) }))
   })
 }
-variable "instance_ids" { type = map(string) }
-variable "service_account_emails" { type = map(string) }
-variable "public_ips" { type = map(string) }
+variable "instance_ids" {
+  description = "Numeric GCE instance IDs keyed by VM resource key."
+  type        = map(string)
+}
+variable "service_account_emails" {
+  description = "VM service accounts that get metric/log writer roles for the Ops Agent."
+  type        = map(string)
+}
+variable "public_ips" {
+  description = "Public IPs keyed by VM resource key; the UI IP is the default uptime target."
+  type        = map(string)
+}
 variable "uptime_host" {
   description = "Optional public UI hostname/IP, including a UI hosted outside GCP."
   type        = string
@@ -76,6 +85,16 @@ variable "monitoring" {
       auto_close       = string
       documentation    = string
     })
+    http_errors = optional(object({
+      enabled       = bool
+      metric_name   = string
+      log_name      = string
+      threshold     = number
+      window        = string
+      auto_close    = string
+      alert_name    = string
+      documentation = string
+    }))
     dashboard = object({
       display_name     = string
       columns          = number
@@ -104,6 +123,14 @@ variable "monitoring" {
       enabled = bool
     })
   })
+  validation {
+    condition = try(var.monitoring.http_errors.enabled, false) == false || (
+      var.monitoring.agent.write_logs &&
+      can(regex("^[1-9][0-9]*s$", var.monitoring.http_errors.window)) && try(tonumber(trimsuffix(var.monitoring.http_errors.window, "s")) >= 60, false) &&
+      try(tonumber(trimsuffix(var.monitoring.http_errors.auto_close, "s")) >= 1800, false)
+    )
+    error_message = "http_errors needs agent.write_logs=true (the nginx log must reach Cloud Logging), a window of at least 60s and auto_close >= 1800s."
+  }
   validation {
     condition     = alltrue([for metric in values(var.monitoring.metrics) : contains(["vm", "agent", "sql"], metric.scope) && metric.threshold >= 0 && metric.threshold <= 1 && metric.scale > 0])
     error_message = "Metrics require a supported scope, threshold between 0 and 1, and positive scale."

@@ -4,7 +4,7 @@ variable "config" {
     project_id = string
     zone       = string
     region     = string
-    network    = object({ subnet = object({ cidr = string }) })
+    network    = object({ name = string, subnet = object({ cidr = string }) })
     database   = object({ provider = string, name = string })
     application = object({
       repo_url    = string
@@ -31,12 +31,17 @@ variable "config" {
         machine_type           = optional(string)
         network_ip             = optional(string)
         tags                   = optional(list(string), [])
+        groups                 = optional(set(string), [])
+        network_groups         = optional(set(string), [])
         public_ip              = optional(bool)
         static_public_ip       = optional(bool, false)
         attach_service_account = optional(bool)
         data_disks = optional(map(object({
-          type    = optional(string, "pd-standard")
-          size_gb = optional(number, 20)
+          type          = optional(string, "pd-standard")
+          size_gb       = optional(number, 20)
+          mount_path    = optional(string)
+          filesystem    = optional(string, "ext4")
+          mount_options = optional(string, "defaults,nofail")
         })), {})
         boot_disk = optional(object({
           image   = optional(string)
@@ -49,6 +54,7 @@ variable "config" {
           ip_https = optional(bool, false)
         }), { type = "none" })
       }))
+      bastion = optional(any)
     })
   })
   validation {
@@ -114,5 +120,25 @@ variable "config" {
     error_message = "Bootstrap SSH ports must be integers between 1 and 65535."
   }
 }
-variable "subnet_id" { type = string }
-variable "service_account_emails" { type = map(string) }
+variable "subnet_id" {
+  description = "Subnetwork every VM is attached to."
+  type        = string
+}
+variable "service_account_emails" {
+  description = "Service account emails keyed by VM resource key, for VMs that attach one."
+  type        = map(string)
+}
+variable "router_enabled" {
+  description = "Turn the bastion into a Tailscale subnet router for private intercloud traffic."
+  type        = bool
+}
+variable "router_secret_id" {
+  description = "Secret Manager secret ID (a name, not the value) holding the Tailscale auth key."
+  type        = string
+  default     = null
+}
+variable "network_cidr" {
+  description = "GCP subnet CIDR advertised by the router."
+  type        = string
+  default     = null
+}

@@ -18,13 +18,29 @@ output "private_dns_names" {
 }
 
 output "instance_ids" {
-  value = { for key, vm in google_compute_instance.instances : key => vm.id }
+  description = "Terraform IDs of GCE instances keyed by VM resource key."
+  value       = { for key, vm in google_compute_instance.instances : key => vm.id }
 }
 
 output "numeric_instance_ids" {
-  value = { for key, vm in google_compute_instance.instances : key => vm.instance_id }
+  description = "Numeric GCE instance IDs keyed by VM resource key, as used by Cloud Monitoring."
+  value       = { for key, vm in google_compute_instance.instances : key => vm.instance_id }
 }
 
 output "data_disk_ids" {
-  value = { for key, disk in google_compute_disk.data : key => disk.id }
+  description = "Persistent data disk IDs keyed by \"<vm>/<disk>\"."
+  value       = { for key, disk in google_compute_disk.data : key => disk.id }
+}
+output "bastion_private_ip" {
+  description = "Private IPv4 address of the GCP bastion/router, or null when it is not created."
+  value       = try(google_compute_instance.bastion[0].network_interface[0].network_ip, null)
+}
+
+output "instance_links" {
+  description = "Self link, zone and private IP of each VM, keyed by VM resource key; used to build load balancer backends."
+  value = { for key, vm in google_compute_instance.instances : key => {
+    self_link  = vm.self_link
+    zone       = vm.zone
+    network_ip = vm.network_interface[0].network_ip
+  } }
 }

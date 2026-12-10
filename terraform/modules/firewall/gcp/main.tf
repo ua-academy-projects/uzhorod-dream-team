@@ -8,8 +8,8 @@ locals {
     enabled = (rule.enabled &&
       (length(rule.target_tags) == 0 || length(setintersection(toset(rule.target_tags), local.active_tags)) > 0) &&
       (length(rule.source_tags) == 0 || length(rule.source_ranges) > 0 || length(setintersection(toset(rule.source_tags), local.active_tags)) > 0) && (
-        rule.name == "allow-app-postgres" ? var.config.database.provider == "container" :
-        contains(["allow-app-rabbitmq", "allow-ui-redis"], rule.name) ? var.config.application.app_backend == "hybrid" : true
+        rule.requires == "self_managed_database" ? var.config.database.provider == "container" :
+        rule.requires == "hybrid_backend" ? var.config.application.app_backend == "hybrid" : true
     ))
   })]
 }
@@ -39,6 +39,26 @@ resource "google_compute_firewall" "rules" {
       protocol = deny.value.protocol
       ports    = deny.value.ports
     }
+  }
+}
+
+locals {
+  peer_target_tags = distinct(flatten([
+    for key, vm in var.config.compute.instances : vm.tags if key != "bastion"
+  ]))
+}
+
+resource "google_compute_firewall" "intercloud" {
+  count         = length(var.peer_cidrs) > 0 && length(var.peer_ports) > 0 && length(local.peer_target_tags) > 0 ? 1 : 0
+  name          = "${var.config.network.name}-intercloud-ingress"
+  network       = var.network_id
+  direction     = "INGRESS"
+  source_ranges = var.peer_cidrs
+  target_tags   = local.peer_target_tags
+
+  allow {
+    protocol = "tcp"
+    ports    = [for port in var.peer_ports : tostring(port)]
   }
 }
 

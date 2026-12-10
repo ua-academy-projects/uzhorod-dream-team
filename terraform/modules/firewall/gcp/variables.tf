@@ -11,6 +11,8 @@ variable "config" {
         enabled            = optional(bool, true)
         destination_ranges = optional(list(string), [])
         target_tags        = optional(list(string), [])
+        # Set on rules generated from network_flows; null means always on.
+        requires = optional(string)
 
         allowed = optional(list(object({
           protocol  = string
@@ -27,6 +29,7 @@ variable "config" {
     database    = object({ provider = string, name = string })
     ports       = map(number)
     application = object({ app_backend = string })
+    network     = object({ name = string })
     compute = object({
 
       instances = map(object({
@@ -76,4 +79,17 @@ variable "config" {
     error_message = "TCP/UDP firewall entries must explicitly list ports; empty lists allow or deny every port."
   }
 }
-variable "network_id" { type = string }
+variable "network_id" {
+  description = "VPC network the firewall rules belong to."
+  type        = string
+}
+variable "peer_cidrs" {
+  description = "AWS subnet CIDRs allowed in for intercloud traffic."
+  type        = list(string)
+  default     = []
+}
+variable "peer_ports" {
+  description = "Application ports allowed from AWS."
+  type        = set(number)
+  default     = []
+}

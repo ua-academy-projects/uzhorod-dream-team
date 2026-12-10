@@ -1,0 +1,49 @@
+{
+  "ports": {"ssh": 22, "fetcher": 8000, "history": 8000},
+  "services": {"fetcher": {"image": true, "database_client": false}},
+  "application": {"app_backend": "postgres"},
+  "defaults": {"cloud": "gcp"},
+  "intercloud": {"enabled": false, "allowed_ports": []},
+  "network_flows": [
+    {"name": "history-fetcher", "from": ["history"], "to": ["fetcher"], "port_keys": ["fetcher"]}
+  ],
+  "profiles": {"worker": {"groups": ["k3s_workers"], "size": "large"}},
+  "instances": {
+    "fetcher": {"ip_index": 12, "boot_disk": {"type": "ssd"}},
+    "history": {"cloud": "aws", "ip_index": 10, "size": "large"},
+    "worker-1": {"profile": "worker", "ip_index": 20, "size": "small"},
+    "broken": {"size": "huge", "os": "windows", "ip_index": 300, "boot_disk": {"type": "tape"}}
+  },
+  "clouds": {
+    "gcp": {
+      "region": "europe-west4", "zone": "europe-west4-a",
+      "network": {"subnet": {"cidr": "10.10.0.0/24"}},
+      "firewall": {"rules": []},
+      "application_resources": false,
+      "compute": {
+        "sizes": {"small": "e2-small", "large": "e2-standard-4"},
+        "images": {"ubuntu": "projects/ubuntu-os-cloud/global/images/family/ubuntu-2404-lts-amd64"},
+        "disk_types": {"standard": "pd-standard", "ssd": "pd-ssd"},
+        "defaults": {"size": "small", "os": "ubuntu", "boot_disk": {"size_gb": 15, "type": "standard"}, "public_ip": false, "attach_service_account": false},
+        "bastion": {"name": "bastion-instance", "size": "small", "ip_index": 11, "ssh_port": 2222, "boot_disk": {"size_gb": 10, "type": "standard"}}
+      },
+      "internal_load_balancers": {"api": {"ip_index": 30, "port_key": "ssh", "backend_group": "k3s_workers", "target_tag": "x"}}
+    },
+    "aws": {
+      "name": "dm", "region": "eu-north-1",
+      "network": {
+        "cidr": "10.20.0.0/16",
+        "public_subnets": {"public-a": {"cidr": "10.20.1.0/24", "zone": "eu-north-1a"}},
+        "private_subnets": {"private-a": {"cidr": "10.20.0.0/24", "zone": "eu-north-1a"}}
+      },
+      "compute": {
+        "sizes": {"small": "t3.small", "large": "t3.xlarge"},
+        "images": {"ubuntu": {"owner_id": "099720109477", "name_pattern": "ubuntu-*", "architecture": "x86_64"}},
+        "disk_types": {"standard": "gp3", "ssd": "gp3"},
+        "defaults": {"size": "small", "os": "ubuntu", "subnet": "private-a", "public_ip": false, "boot_disk": {"size_gb": 15, "type": "standard"}},
+        "bastion": {"size": "small", "os": "ubuntu", "subnet": "private-a", "auth_secret_name": "x", "boot_disk": {"size_gb": 10, "type": "standard"}}
+      },
+      "database": {"provider": "container"}
+    }
+  }
+}

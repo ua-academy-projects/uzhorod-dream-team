@@ -6,4 +6,7 @@ variable "config" {
     compute    = object({ instances = object({ bastion = object({ name = string, startup = object({ ssh_port = number }) }) }) })
   })
 }
-variable "members" { type = set(string) }
+variable "members" {
+  description = "IAM principals (user:, group:, serviceAccount:) allowed to open IAP tunnels to the bastion."
+  type        = set(string)
+}

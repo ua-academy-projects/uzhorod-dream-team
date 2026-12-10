@@ -11,13 +11,15 @@ variable "aws_config" {
 }
 
 variable "gcp_network_id" {
-  type    = string
-  default = null
+  description = "GCP VPC network ID, or null without GCP."
+  type        = string
+  default     = null
 }
 
 variable "aws_vpc_id" {
-  type    = string
-  default = null
+  description = "AWS VPC ID, or null without AWS."
+  type        = string
+  default     = null
 }
 
 variable "aws_instances" {
@@ -27,6 +29,31 @@ variable "aws_instances" {
 }
 
 variable "aws_rules" {
-  type    = map(object({ source = string, target = string, port = number }))
-  default = {}
+  description = "AWS service-to-service rules keyed by name."
+  type        = map(object({ source = string, target = string, port = number, protocol = optional(string, "tcp") }))
+  default     = {}
+}
+
+variable "aws_peer_cidr" {
+  description = "GCP subnet CIDR allowed into AWS; null without intercloud routing."
+  type        = string
+  default     = null
+}
+
+variable "intercloud_ports" {
+  description = "Application ports allowed between the clouds."
+  type        = set(number)
+  default     = []
+}
+
+variable "bastion_enabled" {
+  description = "Create the AWS bastion security group."
+  type        = bool
+  default     = false
+}
+
+variable "gcp_peer_cidrs" {
+  description = "AWS subnet CIDRs allowed into GCP."
+  type        = list(string)
+  default     = []
 }

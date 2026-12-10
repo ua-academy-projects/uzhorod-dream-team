@@ -120,6 +120,9 @@ ensure_service_account() {
 
 grant_terraform_permissions() {
   local role
+  # One role per resource family managed by terraform/: VMs, networks and
+  # load balancers, IAM, secrets, APIs, Cloud SQL and its private access,
+  # registry, IAP, monitoring and log-based metrics.
   local roles=(
     compute.instanceAdmin.v1
     compute.networkAdmin
@@ -128,7 +131,13 @@ grant_terraform_permissions() {
     iam.serviceAccountUser
     resourcemanager.projectIamAdmin
     secretmanager.admin
-    serviceusage.serviceUsageConsumer
+    serviceusage.serviceUsageAdmin
+    cloudsql.admin
+    servicenetworking.networksAdmin
+    artifactregistry.admin
+    iap.admin
+    monitoring.editor
+    logging.configWriter
   )
 
   for role in "${roles[@]}"; do
