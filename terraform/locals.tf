@@ -10,7 +10,11 @@ locals {
   services                 = local.configuration.services
   image_services           = toset([for name, service in local.services : name if service.image])
   database_client_services = toset([for name, service in local.services : name if service.database_client])
-  gcp_service_naming       = local.infrastructure.clouds.gcp.secret_manager.service_naming
+  # Per-service secret and VM account names; override with clouds.gcp.secret_manager.service_naming.
+  gcp_service_naming = merge(
+    { secret_id = "datamonitor-%s-env", account_id = "datamonitor-%s", display_name = "Data Monitor %s VM" },
+    try(local.infrastructure.clouds.gcp.secret_manager.service_naming, {})
+  )
   gcp_secret_services = { for name in keys(local.services) : name => {
     secret_id    = format(local.gcp_service_naming.secret_id, name)
     account_id   = format(local.gcp_service_naming.account_id, name)
@@ -64,7 +68,7 @@ locals {
   aws_network_enabled       = length(local.aws_instances) > 0 || try(local.infrastructure.clouds.aws.database.provider == "rds", false)
 
   gcp_config = merge(local.application, local.infrastructure.clouds.gcp, {
-    secret_manager = merge(local.infrastructure.clouds.gcp.secret_manager, { services = local.gcp_secret_services })
+    secret_manager = merge({ for key, value in try(local.infrastructure.clouds.gcp.secret_manager, {}) : key => value if key != "service_naming" }, { services = local.gcp_secret_services })
     compute = {
       filter_unused_postgres = false
       bastion                = try(local.gcp_bastion.bastion, null)

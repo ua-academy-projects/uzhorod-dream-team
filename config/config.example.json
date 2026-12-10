@@ -121,13 +121,6 @@
           }
         ]
       },
-      "secret_manager": {
-        "secret_id": "datamonitor-env",
-        "account_id": "datamonitor-vm",
-        "display_name": "Data Monitor VM Service Account",
-        "roles": ["roles/secretmanager.secretAccessor"],
-        "service_naming": {"secret_id": "datamonitor-%s-env", "account_id": "datamonitor-%s", "display_name": "Data Monitor %s VM"}
-      },
       "compute": {
         "sizes": {"micro": "e2-micro", "small": "e2-small", "medium": "e2-medium"},
         "images": {"ubuntu-24.04": "projects/ubuntu-os-cloud/global/images/family/ubuntu-2404-lts-amd64"},

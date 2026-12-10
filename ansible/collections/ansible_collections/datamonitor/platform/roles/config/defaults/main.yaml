@@ -44,7 +44,8 @@ datamonitor_aws_secret_services: >-
 # Service registry (config.json "services") and names derived from it.
 datamonitor_image_services: "{{ services | dict2items | selectattr('value.image') | map(attribute='key') | list }}"
 datamonitor_gcp_secret_services: >-
-  {%- set naming = clouds.gcp.secret_manager.service_naming -%}
+  {%- set naming = {'secret_id': 'datamonitor-%s-env', 'account_id': 'datamonitor-%s', 'display_name': 'Data Monitor %s VM'}
+       | combine((clouds.gcp.secret_manager | default({})).service_naming | default({})) -%}
   {%- set result = namespace(values={}) -%}
   {%- for name in services -%}
   {%- set _ = result.values.update({name: {
@@ -54,7 +55,7 @@ datamonitor_gcp_secret_services: >-
   {%- endfor -%}
   {{ result.values }}
 datamonitor_gcp_secret_manager: >-
-  {{ clouds.gcp.secret_manager | dict2items | rejectattr('key', 'equalto', 'service_naming') | items2dict
+  {{ clouds.gcp.secret_manager | default({}) | dict2items | rejectattr('key', 'equalto', 'service_naming') | items2dict
      | combine({'services': datamonitor_gcp_secret_services}) }}
 secret_manager: "{{ datamonitor_gcp_secret_manager if deployment_cloud == 'gcp' else {'services': datamonitor_aws_secret_services} }}"
 

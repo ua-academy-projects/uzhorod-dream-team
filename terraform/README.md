@@ -128,7 +128,10 @@ AWS service security groups дозволяють внутрішній трафі
 TCP 80/443; додаткові потрібні напрямки слід описати явно.
 Нова GCP VM без власного account використовує `attach_service_account=false`;
 для власного секрету й account сервіс додається до верхньорівневої мапи `services`;
-імена секрету/account будуються за шаблонами `clouds.gcp.secret_manager.service_naming`.
+імена секрету/account за замовчуванням `datamonitor-<service>-env` і `datamonitor-<service>`
+(інші шаблони можна задати в необов'язковому `clouds.gcp.secret_manager.service_naming`).
+Налаштування Cloud SQL, яких немає в `config.json` (edition, тип диска, backup тощо),
+беруться з defaults модуля `modules/database/gcp`.
 Без явних tags вона отримує `internal-service`, що дозволяє SSH від Bastion.
 
 Початковий YAML зберігає **п'ять наявних GCP і чотири AWS VM**, їхні
