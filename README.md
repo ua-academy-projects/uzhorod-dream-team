@@ -32,13 +32,41 @@ In `hybrid` mode, RabbitMQ carries requests between History and Fetcher, while R
 ## AWS and GCP infrastructure
 
 The combined [Terraform root](terraform/README.md) reads the infrastructure
-sections of [`config/config.json`](config/config.json). `defaults.cloud` sets
-the default placement; each entry in `instances` can override `cloud`, image,
-machine type, zone and disks. One plan supports VM resources in both clouds.
+sections of `config/config.json`. That file is local (gitignored, it names your
+GCP project and AWS account); start from the committed template:
+
+```bash
+cp config/config.example.json config/config.json   # then set clouds.gcp.project_id, clouds.aws.account_id and the bucket names
+make config-validate
+```
+
+`defaults.cloud` sets the default placement; each entry in `instances` can
+override `cloud`, `size`, `os`, `ip_index`, zone and disks. Sizes, operating
+systems and disk types are **cloud-neutral words**: every cloud translates them
+in `clouds.<cloud>.compute.sizes` / `images` / `disk_types` (`small` is
+`e2-small` on GCP and `t3.small` on AWS), so moving a VM is one field,
+`"cloud": "aws"`. `ip_index` is the host number in the VM's subnet
+(`cidrhost(subnet, ip_index)`), not a fixed address. One plan supports VM
+resources in both clouds.
+Optional `instances.*.groups` adds logical Ansible inventory groups.
+`instances.*.network_groups` controls network identity: GCP maps each value to
+a `*-service` network tag, and AWS creates/attaches a Security Group for each
+value. If omitted, the VM's resolved `resource_key` is used. This keeps Ansible
+grouping separate from firewall policy, following the group-driven network
+model used in the reference branch. AWS service-to-service rules and public
+web access follow those network groups.
 Modules are organized by function: network, firewall, compute, access, secrets,
 registry, database and monitoring.
 
-Run `make tf-init-local` and `make tf-validate` for local checks. Both existing
+Run `make test`, `make tf-init-local` and `make tf-validate` for local checks.
+`make test` needs no cloud access: pytest checks the config validator against
+`config/config.example.json`, and `terraform test` checks the VM resolver
+(`terraform/modules/vm-config/tests`). Besides the JSON Schema, the validator
+checks that the configuration fits together: every size/os/disk word exists in
+the VM's cloud, every `ip_index` fits its subnet and is used once (VMs, bastion,
+load balancers), K3s has an odd number of servers, all in GCP, and no VM is
+called `bastion`. The AWS provider only works in `clouds.aws.account_id`
+(`allowed_account_ids`), whatever credentials are active. Both existing
 deployments are represented in the config, and their states have been merged into
 the combined GCS backend. Review the [migration record](terraform/MIGRATION.md)
 and run a fresh authenticated plan before applying infrastructure changes.
@@ -71,8 +99,8 @@ then run `make setup`. SSH access also requires the configured key and trusted h
 infrastructure: `ports`, `deployment`, `application`, SSH settings, `defaults`,
 `instances` and `clouds`. The full file is checked against
 [`config/config.schema.json`](config/config.schema.json) before a Terraform
-plan; run `make config-validate` to check it directly. Ansible derives its GCP variables from `clouds.gcp`
-and the top-level VM placements. Bootstrap-only project settings are in
+plan; run `make config-validate` to check it directly. Ansible reads resolved VMs and firewall rules
+from `.deploy/resolved.json` (`make resolve`) and the rest from `clouds.gcp`. Bootstrap-only project settings are in
 `clouds.gcp.bootstrap`. `monitoring.json` remains separate because Terraform
 and Ansible consume its monitoring settings independently. AWS EC2 discovery
 through Systems Manager is available with `make configure-aws`. Install the AWS
@@ -80,6 +108,10 @@ CLI and Session Manager Plugin on the controller; `make setup` installs the
 `amazon.aws` collection and boto3. Bastion's SSH port stays
 in `compute.instances.bastion.startup.ssh_port`; firewall `port_keys` refers to it
 as `bastion_ssh`. Other named firewall ports refer directly to `ports` keys.
+Service-to-service traffic is described once in `network_flows` (groups, port keys,
+optional `requires`/`clouds`) and becomes GCP firewall rules (`allow-<name>`) and
+AWS security group rules; `clouds.gcp.firewall.rules` keeps only edge rules with
+CIDR sources. Repeated VMs share settings through `profiles` (`"profile": "k3s-server"`).
 Literal `ports` remain available for additional firewall rules. Set ports in the
 shared configuration rather than overriding individual Ansible role variables.
 Changing an SSH port also requires an explicit SSH configuration migration.
@@ -89,7 +121,8 @@ Changing an SSH port also requires an explicit SSH configuration migration.
 | `config/config.json` | Terraform, Ansible, bootstrap | Application settings, VM placements, cloud resources та GCP bootstrap. |
 | `config/config.schema.json` | `make config-validate`, `make tf-plan` | Перевірка повного JSON-конфігу перед Terraform plan. |
 | `monitoring.json` | Terraform та Ansible | Спільні налаштування моніторингу. |
-| JSON Schema у `ansible/roles/validate/files/` | Ansible | Перевірка application/GCP deployment view і monitoring до роботи з VM. |
+| `.deploy/resolved.json` | Ansible (роль `config`) | ВМ, теги, firewall-правила, розраховані Terraform-модулем `vm-config` (`make resolve`). |
+| `ansible/roles/validate/files/monitoring.schema.json` | Ansible | Перевірка `monitoring.json` до роботи з VM. |
 | `ansible.cfg` | Ansible CLI через Makefile | Шляхи ролей/collections, inventory, Python discovery, SSH timeout та pipelining. |
 | `terraform/bootstrap/bootstrap.env`, операторські tfvars | Локальні bootstrap/Terraform команди | Дані акаунта, авторизації та дозволених операторів; не комітити. |
 
@@ -106,8 +139,16 @@ have separate change boundaries:
    `make tf-plan` validates the full JSON against its schema before generating a
    plan. Review it; applying infrastructure is a separate,
    deliberate operation. `make deploy` never applies Terraform.
-2. Ansible validates the shared settings and GCP deployment view derived from
-   `clouds.gcp` and `instances`, plus `monitoring.json`, against tracked schemas.
+2. `make resolve` (run automatically by every playbook target) applies the
+   offline `terraform/resolve` root: the same `modules/vm-config` that Terraform
+   uses resolves profiles, VM names, zones, tags, disks, service accounts and
+   the firewall rules generated from `network_flows`, and writes them to
+   `.deploy/resolved.json`. Ansible reads that file instead of re-deriving VMs,
+   validates `config.json` with `config/config.schema.json` (plus the
+   cross-reference checks in `scripts/validate_config.py`) and `monitoring.json`.
+   Operator settings (SSH user/key, OS Login user) are not in `config.json`:
+   they come from `ansible/playbooks/group_vars/all/operator.yaml`
+   (`DATAMONITOR_SSH_USER`, `DATAMONITOR_SSH_KEY`, `DATAMONITOR_BASTION_USER`).
    `make configure` renders the dynamic inventory to the ignored
    `.deploy/inventory.gcp.yaml`; edit the source configuration, not that file.
 3. `make deploy` validates or builds the application release first. Its start
@@ -127,18 +168,22 @@ are not wired into the AWS playbooks. Review and apply infrastructure changes
 separately before deploying with Ansible.
 
 For AWS, set a 12-digit `clouds.aws.account_id` and an existing private
-`clouds.aws.ansible.ssm.bucket_name`. The controller's AWS identity needs ECR
-upload permissions. Each VM needs an AMI with SSM Agent; Terraform attaches its
-SSM/ECR/Secrets Manager instance profile. Store each service's environment as a
-SecretString at `<clouds.aws.name>/<service>/env` in AWS Secrets Manager. Secret
-values stay out of the JSON configuration. Example settings (replace the
-placeholder bucket):
+`clouds.aws.ansible.ssm.bucket_name` with versioning disabled (suspended is
+insufficient if the bucket has historical object versions). `configure-aws`
+checks versioning before generating inventory, and SSM transfers request
+AES256 server-side encryption. The controller's AWS identity needs ECR upload
+and S3 transfer permissions, including `s3:GetBucketVersioning` for the
+pre-deploy check. Each VM needs an AMI with SSM Agent; Terraform
+attaches its SSM/ECR/Secrets Manager instance profile. Store each service's
+environment as a SecretString at `<clouds.aws.name>/<service>/env` in AWS
+Secrets Manager. The VM retrieves and writes its secret locally, so the secret
+value is not passed through Ansible's S3 file-transfer channel or stored in the
+JSON configuration. Example settings (replace the placeholder bucket):
 
 ```json
 {
   "account_id": "123456789012",
   "ansible": {
-    "ssh_user": "ubuntu",
     "ssm": { "bucket_name": "TODO-private-ssm-transfer-bucket" }
   }
 }
@@ -155,6 +200,11 @@ The transformation happens in private memory before writing the root-owned
 `0600` env file. Each enabled hybrid service must have exactly one supported URL
 assignment. UI's History URL always comes from the shared configuration.
 Compose/Vagrant development settings remain independent.
+
+Values in the env payload may be quoted (`POSTGRES_PASSWORD="..."`). Docker
+Compose strips one pair of matching outer quotes, so the K3s deployment does the
+same before `kubectl create secret --from-env-file`. Avoid values whose own
+first and last characters are quotes: both paths would remove them.
 
 `http_service` shares the Fetcher/History deployment sequence; UI retains its
 HTTPS lifecycle and PostgreSQL retains separate render/stop/start steps.
@@ -200,6 +250,22 @@ The Admin API's `RUNNABLE` state also includes instances stopped by their owner;
 verify the activation policy and completed operation rather than this field alone
 ([API state definitions](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1beta4/instances#SqlInstanceState)).
 
+## K3s cluster on GCP
+
+Three K3s servers (`k3s_servers`, embedded etcd, control-plane taint) and workers (`k3s_workers`) are ordinary VMs in `config/config.json`; the bastion stays the only entry point.
+
+- **API load balancer.** `clouds.gcp.internal_load_balancers.k3s-api` (`ip_index` 30) puts a GCP internal TCP load balancer at `10.10.0.30:6443` in front of the servers. Workers, the bastion and `kubectl` use it. Servers join the first server directly: a passthrough load balancer answers a backend's own requests locally, before K3s runs there.
+- **Node identity.** `clouds.gcp.kubernetes` gives every node the `datamonitor-k3s-node` service account: Cloud SQL client, Artifact Registry reader and read access to the service secrets.
+- **Application.** `make deploy-k8s` deploys the same release images as the VMs to the `datamonitor` namespace: fetcher, history, ui behind Traefik, and RabbitMQ/Redis for `APP_BACKEND=hybrid`. A CronJob refreshes the registry pull token every 30 minutes.
+- **Secrets through Helm.** The [External Secrets Operator](https://external-secrets.io) is installed from its Helm chart (version pinned in `ansible/roles/k8s_app/defaults/main.yaml`) by the Helm controller built into K3s: a `HelmChart` resource, no helm binary. A `ClusterSecretStore` reads GCP Secret Manager as the node service account, and one `ExternalSecret` per service turns the stored `.env` file into the `<service>-env` secret (Compose quote rules, broker/cache URLs pointed at the in-cluster services) and re-syncs it every hour. Ansible restarts the workloads only when a secret really changed.
+
+```bash
+make tf-plan            # review, then apply the plan
+make configure          # regenerate the inventory
+make k3s                # install/upgrade K3s (asks for the vault password)
+make deploy-k8s         # deploy the application release
+```
+
 ## Quick start with Docker Compose
 
 You need Docker with Docker Compose and network access to pull images and call the price APIs.
@@ -226,6 +292,12 @@ docker compose logs -f ui history fetcher postgres
 Stop the services while keeping their data with `docker compose down`. The command `docker compose down -v` also deletes the PostgreSQL, Redis, and RabbitMQ volumes.
 
 ## Deploy with Vagrant
+
+> **Legacy local lab.** `Vagrantfile`, `provision/` and `DataFetcher/env_vagrant_example`
+> are independent of `config/config.json`, Terraform and Ansible, and use the
+> `192.168.56.0/24` host-only network (also the fallback addresses in the service
+> code). They are kept for offline experiments; the supported deployments are
+> GCP/AWS (above) and Docker Compose.
 
 You need VirtualBox, Vagrant, and a network adapter whose name is set as `BRIDGE` in `Vagrantfile`. Create the local configuration, set your own passwords, and run these commands from the repository root:
 
