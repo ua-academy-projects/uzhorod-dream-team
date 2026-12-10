@@ -1,0 +1,32 @@
+---
+- name: Find the service role represented by this inventory host
+  ansible.builtin.set_fact:
+    data_disk_vm_role: >-
+      {%- set result = namespace(role='') -%}
+      {%- for candidate in data_disk_service_roles -%}
+      {%- if inventory_hostname in groups.get(candidate, []) -%}
+      {%- set result.role = candidate -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ result.role }}
+
+- name: Resolve the configured VM and disk list
+  ansible.builtin.set_fact:
+    data_disk_vm: "{{ compute.instances[data_disk_vm_role] }}"
+    data_disk_specs: "{{ compute.instances[data_disk_vm_role].data_disks | default({}) }}"
+  when: data_disk_vm_role | length > 0
+
+- name: Require a configured role for hosts with declared data disks
+  ansible.builtin.assert:
+    that:
+      - data_disk_vm_role | length > 0
+    fail_msg: This inventory host is not in a supported service group.
+  when: data_disk_specs | default({}) | length > 0
+
+- name: Prepare disks with an explicit mount path
+  ansible.builtin.include_tasks: mount.yaml
+  loop: "{{ data_disk_specs | default({}) | dict2items }}"
+  loop_control:
+    loop_var: data_disk
+    label: "{{ data_disk.key }}"
+  when: data_disk.value.mount_path is defined

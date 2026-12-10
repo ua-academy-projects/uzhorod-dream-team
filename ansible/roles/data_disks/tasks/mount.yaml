@@ -1,0 +1,55 @@
+---
+- name: Look up the AWS EBS volume by its Terraform Name tag
+  amazon.aws.ec2_vol_info:
+    region: "{{ region }}"
+    filters:
+      "tag:Name": "{{ clouds.aws.name }}-{{ data_disk_vm_role }}-{{ data_disk.key }}"
+  delegate_to: localhost
+  become: false
+  register: data_disk_aws_volume
+  when: deployment_cloud == 'aws'
+
+- name: Require exactly one matching EBS volume
+  ansible.builtin.assert:
+    that:
+      - data_disk_aws_volume.volumes | length == 1
+    fail_msg: "Expected exactly one EBS volume for {{ data_disk_vm_role }}/{{ data_disk.key }}."
+  when: deployment_cloud == 'aws'
+
+- name: Select the EBS NVMe device
+  ansible.builtin.set_fact:
+    data_disk_device: "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_{{ data_disk_aws_volume.volumes[0].id | replace('-', '') }}"
+  when: deployment_cloud == 'aws'
+
+- name: Select the GCP persistent disk device
+  ansible.builtin.set_fact:
+    data_disk_device: "/dev/disk/by-id/google-{{ data_disk_vm.name }}-{{ data_disk.key }}"
+  when: deployment_cloud == 'gcp'
+
+- name: Create a filesystem without overwriting an existing filesystem
+  community.general.filesystem:
+    fstype: "{{ data_disk.value.filesystem | default(data_disk_filesystem) }}"
+    dev: "{{ data_disk_device }}"
+
+- name: Read the filesystem UUID
+  ansible.builtin.command:
+    argv: [blkid, -s, UUID, -o, value, "{{ data_disk_device }}"]
+  register: data_disk_uuid
+  changed_when: false
+
+- name: Create the data disk mount point
+  ansible.builtin.file:
+    path: "{{ data_disk.value.mount_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Mount the persistent data disk by UUID
+  ansible.posix.mount:
+    path: "{{ data_disk.value.mount_path }}"
+    src: "UUID={{ data_disk_uuid.stdout | trim }}"
+    fstype: "{{ data_disk.value.filesystem | default(data_disk_filesystem) }}"
+    opts: "{{ data_disk.value.mount_options | default(data_disk_mount_options) }}"
+    passno: '2'
+    state: mounted

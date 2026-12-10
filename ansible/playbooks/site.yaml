@@ -1,7 +1,9 @@
 ---
 - ansible.builtin.import_playbook: validate.yaml
 - ansible.builtin.import_playbook: bastion.yaml
+- ansible.builtin.import_playbook: router.yaml
 - ansible.builtin.import_playbook: prepare.yaml
+- ansible.builtin.import_playbook: disks.yaml
 - ansible.builtin.import_playbook: postgres.yaml
 - ansible.builtin.import_playbook: history.yaml
 - ansible.builtin.import_playbook: fetcher.yaml

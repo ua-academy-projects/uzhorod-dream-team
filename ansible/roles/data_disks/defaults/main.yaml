@@ -1,0 +1,3 @@
+data_disk_filesystem: ext4
+data_disk_mount_options: defaults,nofail
+data_disk_service_roles: "{{ services.keys() | list }}"

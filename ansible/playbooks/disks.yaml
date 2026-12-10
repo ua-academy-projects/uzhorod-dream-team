@@ -1,0 +1,9 @@
+---
+- name: Prepare explicitly configured persistent data disks
+  hosts: internal
+  become: true
+  gather_facts: false
+  roles:
+    - role: datamonitor.platform.connection
+    - role: config
+    - role: data_disks
