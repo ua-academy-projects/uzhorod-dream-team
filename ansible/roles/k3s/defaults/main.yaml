@@ -1,0 +1,17 @@
+---
+k3s_version: v1.37.2+k3s1
+k3s_initial_server: "{{ groups['k3s_servers'] | sort | first }}"
+k3s_initial_server_address: "{{ hostvars[k3s_initial_server].ansible_host }}"
+# Stable private API address: clouds.gcp.internal_load_balancers.k3s-api.ip_index,
+# resolved by Terraform; falls back to the first server when no load balancer is configured.
+k3s_api_address: "{{ datamonitor_resolved.gcp_load_balancer_addresses['k3s-api'] | default(k3s_initial_server_address) }}"
+k3s_api_port: "{{ ports.k3s_api }}"
+k3s_api_endpoint: "https://{{ k3s_api_address }}:{{ k3s_api_port }}"
+# Servers join the first server directly: a GCP internal passthrough load balancer
+# always answers a backend VM's own requests locally, before K3s runs there.
+k3s_server_join_endpoint: "https://{{ k3s_initial_server_address }}:{{ ports.k3s_api }}"
+k3s_config_dir: /etc/rancher/k3s
+k3s_config_path: "{{ k3s_config_dir }}/config.yaml"
+k3s_install_script: /usr/local/sbin/k3s-install.sh
+k3s_role: server
+k3s_service_name: "{{ 'k3s' if k3s_role == 'server' else 'k3s-agent' }}"

@@ -1,0 +1,89 @@
+# K3s has no GCP image credential helper: Artifact Registry accepts the node
+# service account's OAuth token, which expires after an hour, so refresh it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: registry-refresh
+  namespace: {{ k8s_app_namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: registry-refresh
+  namespace: {{ k8s_app_namespace }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [artifact-registry]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: registry-refresh
+  namespace: {{ k8s_app_namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: registry-refresh
+subjects:
+  - kind: ServiceAccount
+    name: registry-refresh
+    namespace: {{ k8s_app_namespace }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: registry-refresh
+  namespace: {{ k8s_app_namespace }}
+spec:
+  schedule: "*/30 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          serviceAccountName: registry-refresh
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: refresh
+              image: {{ k8s_app_kubectl_image | to_json }}
+              command: [/bin/sh, -ec]
+              args:
+                - |
+                  token=$(curl -sf -H 'Metadata-Flavor: Google' \
+                    http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token | jq -r .access_token)
+                  auth=$(printf 'oauth2accesstoken:%s' "$token" | base64 | tr -d '\n')
+                  config=$(printf '{"auths":{"%s":{"username":"oauth2accesstoken","password":"%s","auth":"%s"}}}' \
+                    '{{ k8s_app_registry_host }}' "$token" "$auth" | base64 | tr -d '\n')
+                  kubectl -n {{ k8s_app_namespace }} patch secret artifact-registry --type merge \
+                    -p "{\"data\":{\".dockerconfigjson\":\"$config\"}}"
+              env:
+                - name: HOME
+                  value: /tmp
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 16Mi

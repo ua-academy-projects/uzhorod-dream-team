@@ -1,0 +1,105 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ui
+  namespace: {{ k8s_app_namespace }}
+  labels:
+    app.kubernetes.io/name: ui
+    app.kubernetes.io/part-of: datamonitor
+spec:
+  replicas: {{ k8s_app_replicas.ui }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ui
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ui
+        app.kubernetes.io/part-of: datamonitor
+      annotations:
+        datamonitor/release: {{ app_release_commit | default('unknown') | to_json }}
+    spec:
+      imagePullSecrets:
+        - name: artifact-registry
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ui
+          image: {{ app_images.ui | to_json }}
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: ui-env
+          env:
+            - name: APP_BACKEND
+              value: {{ application.app_backend | to_json }}
+            # TLS ends outside the pod; enable once the Ingress serves HTTPS.
+            - name: COOKIE_SECURE
+              value: "false"
+            - name: HISTORY_SERVICE_URL
+              value: "http://history.{{ k8s_app_namespace }}.svc.cluster.local:8000"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ui
+  namespace: {{ k8s_app_namespace }}
+spec:
+  selector:
+    app.kubernetes.io/name: ui
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+# Traefik (bundled with K3s) is the reverse proxy that nginx was on the VMs.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ui
+  namespace: {{ k8s_app_namespace }}
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ui
+                port:
+                  name: http

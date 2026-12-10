@@ -1,10 +1,7 @@
 ---
 build_source_dir: "{{ deployment_root }}"
-build_registry: "{{ (region ~ '-docker.pkg.dev/' ~ project_id ~ '/' ~ registry.repository_id) if deployment_cloud == 'gcp' else (project_id ~ '.dkr.ecr.' ~ region ~ '.amazonaws.com/' ~ registry.repository_id) }}"
-build_services:
-  - fetcher
-  - history
-  - ui
+# build_registry comes from the config role (a dependency of this role).
+build_services: "{{ datamonitor_image_services }}"
 build_release_file: >-
   {{ deployment_root }}/.deploy/releases/{{ lookup('pipe',
      'git -C ' ~ (deployment_root | quote) ~

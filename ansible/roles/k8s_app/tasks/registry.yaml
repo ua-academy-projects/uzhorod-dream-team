@@ -1,0 +1,37 @@
+---
+# The in-cluster CronJob refreshes this secret every 30 minutes; this task only
+# makes the very first rollout independent of the CronJob schedule.
+- name: Read a short-lived token from the node service account
+  ansible.builtin.uri:
+    url: http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token
+    headers:
+      Metadata-Flavor: Google
+    use_proxy: false
+    return_content: true
+    timeout: 10
+  register: k8s_app_registry_token
+  until: k8s_app_registry_token is succeeded
+  retries: 4
+  delay: 5
+  changed_when: false
+  no_log: true
+
+- name: Render the registry pull secret
+  ansible.builtin.command:
+    argv: "{{ k8s_app_kubectl + ['-n', k8s_app_namespace, 'create', 'secret', 'docker-registry', 'artifact-registry', '--docker-server', k8s_app_registry_host, '--docker-username', 'oauth2accesstoken', '--docker-password', k8s_app_registry_token.json.access_token, '--dry-run=client', '-o', 'yaml'] }}"
+  register: k8s_app_registry_secret
+  changed_when: false
+  no_log: true
+
+- name: Apply the registry pull secret
+  ansible.builtin.command:
+    argv: "{{ k8s_app_kubectl + ['apply', '-f', '-'] }}"
+    stdin: "{{ k8s_app_registry_secret.stdout }}"
+  changed_when: true
+  no_log: true
+
+- name: Clear the temporary registry token
+  ansible.builtin.set_fact:
+    k8s_app_registry_token: {}
+    k8s_app_registry_secret: {}
+  no_log: true

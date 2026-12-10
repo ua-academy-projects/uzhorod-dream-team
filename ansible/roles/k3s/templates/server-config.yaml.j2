@@ -1,0 +1,13 @@
+token: "{{ k3s_token }}"
+{% if inventory_hostname == k3s_initial_server %}
+cluster-init: true
+{% else %}
+server: "{{ k3s_server_join_endpoint }}"
+{% endif %}
+{% if ports.k3s_api | int != 6443 %}
+https-listen-port: {{ ports.k3s_api }}
+{% endif %}
+tls-san:
+  - "{{ k3s_api_address }}"
+node-taint:
+  - "node-role.kubernetes.io/control-plane=true:NoSchedule"

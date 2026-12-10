@@ -1,0 +1,10 @@
+{% set svc = 'fetcher' %}
+{% set svc_env = {
+  'APP_BACKEND': application.app_backend,
+  'INSTANCE_CONNECTION_NAME': k8s_app_instance_connection_name,
+  'FETCHER_POSTGRES_HOST': k8s_app_postgres_host,
+  'FETCHER_POSTGRES_PORT': ports.postgres,
+  'FETCHER_POSTGRES_DB': database.name,
+  'FETCHER_PORT': 8000
+} %}
+{% include '_go_service.yaml.j2' %}

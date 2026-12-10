@@ -4,7 +4,7 @@
     that:
       - release_manifest_commit | default('') is match('^[0-9a-f]{40}$')
       - release_manifest_images | default({}) is mapping
-      - (release_manifest_images | default({})).keys() | list | sort == ['fetcher', 'history', 'ui']
+      - (release_manifest_images | default({})).keys() | list | sort == datamonitor_image_services | sort
     fail_msg: Build a release with playbooks/build.yaml and pass its JSON manifest using -e @/path/release.json.
 
 - name: Require images pinned to this repository by digest
@@ -12,4 +12,4 @@
     that:
       - release_manifest_images[item] is match('^' ~ ((build_registry ~ '/' ~ item) | regex_escape) ~ '@sha256:[0-9a-f]{64}$')
     fail_msg: Every application image must use its own Artifact Registry repository path and a sha256 digest.
-  loop: [fetcher, history, ui]
+  loop: "{{ datamonitor_image_services }}"

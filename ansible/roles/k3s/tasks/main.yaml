@@ -1,0 +1,91 @@
+---
+- name: Validate the K3s role settings
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - k3s_role in ['server', 'agent']
+      - k3s_version is match('^v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+$')
+      - k3s_api_address is match('^([0-9]{1,3}\.){3}[0-9]{1,3}$')
+      - k3s_token is defined
+      - k3s_token | length >= 32
+    fail_msg: Configure a pinned K3s version, private API IPv4 address and a long cluster token.
+  no_log: true
+
+- name: Create the private K3s configuration directory
+  ansible.builtin.file:
+    path: "{{ k3s_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Write the K3s server configuration
+  ansible.builtin.template:
+    src: server-config.yaml.j2
+    dest: "{{ k3s_config_path }}"
+    owner: root
+    group: root
+    mode: '0600'
+  register: k3s_server_config
+  when: k3s_role == 'server'
+  no_log: true
+  notify: Restart K3s
+
+- name: Write the K3s worker configuration
+  ansible.builtin.template:
+    src: worker-config.yaml.j2
+    dest: "{{ k3s_config_path }}"
+    owner: root
+    group: root
+    mode: '0600'
+  register: k3s_worker_config
+  when: k3s_role == 'agent'
+  no_log: true
+  notify: Restart K3s agent
+
+- name: Download the official K3s installer
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: "{{ k3s_install_script }}"
+    owner: root
+    group: root
+    mode: '0700'
+  when: not ansible_check_mode
+
+- name: Read the installed K3s version
+  ansible.builtin.command:
+    argv: [/usr/local/bin/k3s, --version]
+  register: k3s_installed_version
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Runs on first install and whenever k3s_version changes; the installer keeps config.yaml.
+- name: Install or upgrade the pinned K3s server or agent
+  ansible.builtin.command:
+    argv: [sh, "{{ k3s_install_script }}"]
+  when:
+    - not ansible_check_mode
+    - k3s_installed_version.rc != 0 or k3s_version not in k3s_installed_version.stdout
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    INSTALL_K3S_EXEC: "{{ k3s_role }}"
+  no_log: true
+
+- name: Enable and start the K3s service
+  ansible.builtin.systemd_service:
+    name: "{{ k3s_service_name }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode
+
+- name: Wait for the Kubernetes API on each server
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ ports.k3s_api }}"
+    state: started
+    timeout: 300
+  when:
+    - k3s_role == 'server'
+    - not ansible_check_mode

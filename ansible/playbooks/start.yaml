@@ -3,8 +3,6 @@
   hosts: localhost
   connection: local
   gather_facts: false
-  vars_files:
-    - "{{ lookup('env', 'DATAMONITOR_CONFIG') | default(playbook_dir ~ '/../../config/config.json', true) }}"
   roles:
     - role: validate
     - role: inventory
@@ -12,4 +10,13 @@
       vars:
         power_project: "{{ project_id }}"
         power_zone: "{{ zone }}"
-        power_instance_names: "{{ deployment_instances.values() | map(attribute='name') | list }}"
+        # start_groups (optional): start only VMs in these groups, plus the bastion.
+        power_instance_names: >-
+          {%- set names = [] -%}
+          {%- for key, vm in deployment_instances.items() -%}
+          {%- if start_groups | default([]) | length == 0 or key == 'bastion'
+                or vm.groups | default([]) | intersect(start_groups) | length > 0 -%}
+          {%- set _ = names.append(vm.name) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ names }}

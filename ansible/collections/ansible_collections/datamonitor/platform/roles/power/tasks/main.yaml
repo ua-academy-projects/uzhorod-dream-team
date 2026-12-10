@@ -20,13 +20,21 @@
     power_instances: "{{ power_inventory.resources | selectattr('name', 'in', power_instance_names) | list }}"
   no_log: true
 
-- name: Require existing VMs in a stable power state
+- name: Require every configured VM to exist in the cloud
   ansible.builtin.assert:
     quiet: true
     that:
-      - power_instances | length == power_instance_names | length
+      - power_missing | length == 0
+    fail_msg: "In config.json but not in GCP: {{ power_missing | join(', ') }}. Run terraform apply first."
+  vars:
+    power_missing: "{{ power_instance_names | difference(power_instances | map(attribute='name') | list) }}"
+
+- name: Require the VMs in a stable power state
+  ansible.builtin.assert:
+    quiet: true
+    that:
       - power_instances | map(attribute='status') | difference(['RUNNING', 'TERMINATED']) | length == 0
-    fail_msg: Apply the reviewed Terraform configuration first; wait if a VM is transitioning.
+    fail_msg: A VM is starting or stopping; wait and run again.
 
 - name: Start only existing stopped VMs using their power API
   google.cloud.gcp_compute_instance:

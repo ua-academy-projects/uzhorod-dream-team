@@ -1,0 +1,70 @@
+---
+# Runs on one K3s server, which already has kubectl and the node identity.
+- name: Validate the release and the Kubernetes settings
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - app_images is mapping
+      - app_images.fetcher is defined and app_images.history is defined and app_images.ui is defined
+      - deployment_cloud == 'gcp'
+      - k8s_app_namespace | length > 0
+    fail_msg: Pass the release manifest (-e @release.json); the K3s cluster runs in GCP only.
+
+- name: Create the private manifest directory
+  ansible.builtin.file:
+    path: "{{ k8s_app_work_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Render the namespace
+  ansible.builtin.template:
+    src: namespace.yaml.j2
+    dest: "{{ k8s_app_work_dir }}/00-namespace.yaml"
+    mode: '0600'
+
+- name: Apply the namespace
+  ansible.builtin.command:
+    argv: "{{ k8s_app_kubectl + ['apply', '-f', k8s_app_work_dir ~ '/00-namespace.yaml'] }}"
+  register: k8s_app_namespace_apply
+  changed_when: "'configured' in k8s_app_namespace_apply.stdout or 'created' in k8s_app_namespace_apply.stdout"
+
+- name: Sync service environments from Secret Manager with External Secrets
+  ansible.builtin.include_tasks: external_secrets.yaml
+  when: not ansible_check_mode
+
+- name: Create the Artifact Registry pull secret for the first rollout
+  ansible.builtin.include_tasks: registry.yaml
+  when: not ansible_check_mode
+
+- name: Render the application manifests
+  ansible.builtin.template:
+    src: "{{ item }}.yaml.j2"
+    dest: "{{ k8s_app_work_dir }}/{{ item }}.yaml"
+    mode: '0600'
+  loop: "{{ ['registry-refresh'] + datamonitor_image_services + (['rabbitmq', 'redis'] if k8s_app_hybrid | bool else []) }}"
+
+- name: Apply the application manifests
+  ansible.builtin.command:
+    argv: "{{ k8s_app_kubectl + ['apply', '-f', k8s_app_work_dir ~ '/' ~ item ~ '.yaml'] }}"
+  loop: "{{ (['rabbitmq', 'redis'] if k8s_app_hybrid | bool else []) + ['registry-refresh'] + datamonitor_image_services }}"
+  register: k8s_app_apply
+  changed_when: k8s_app_apply.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+  when: not ansible_check_mode
+
+# Pods read secrets only at start; restart them when an environment changed.
+- name: Restart the application after a secret change
+  ansible.builtin.command:
+    argv: "{{ k8s_app_kubectl + ['-n', k8s_app_namespace, 'rollout', 'restart'] + datamonitor_image_services | map('regex_replace', '^', 'deployment/') | list }}"
+  changed_when: true
+  when:
+    - k8s_app_secrets_changed | default(false) | bool
+    - not ansible_check_mode
+
+- name: Wait for every workload to roll out
+  ansible.builtin.command:
+    argv: "{{ k8s_app_kubectl + ['-n', k8s_app_namespace, 'rollout', 'status', item, '--timeout', k8s_app_rollout_timeout] }}"
+  loop: "{{ (['statefulset/rabbitmq', 'statefulset/redis'] if k8s_app_hybrid | bool else []) + datamonitor_image_services | map('regex_replace', '^', 'deployment/') | list }}"
+  changed_when: false
+  when: not ansible_check_mode

@@ -5,9 +5,6 @@
   gather_facts: false
   serial: 1
 
-  vars_files:
-    - "{{ lookup('env', 'DATAMONITOR_CONFIG') | default(playbook_dir ~ '/../../config/config.json', true) }}"
-
   pre_tasks:
     - name: Validate shared deployment settings
       ansible.builtin.import_role:
@@ -16,4 +13,6 @@
 
   roles:
     - role: datamonitor.platform.connection
+      when: deployment_cloud == 'gcp'
     - role: bastion
+      when: deployment_cloud == 'gcp'

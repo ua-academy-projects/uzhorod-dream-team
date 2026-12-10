@@ -1,0 +1,60 @@
+---
+- name: Initialize and join the K3s control plane
+  hosts: k3s_servers
+  become: true
+  gather_facts: true
+  order: sorted
+  serial: 1
+  vars:
+    k3s_role: server
+  pre_tasks:
+    # Loaded at run time, so syntax checks work without the vault password.
+    - name: Load the encrypted K3s join token
+      ansible.builtin.include_vars:
+        file: ../vars/k3s-vault.yaml
+      no_log: true
+
+    - name: Require an odd number of control-plane nodes and a valid join token
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - groups['k3s_servers'] | length is odd
+          - k3s_token is defined
+          - k3s_token | length >= 32
+        fail_msg: Put an odd number of hosts (1, 3, 5) in k3s_servers for an etcd quorum and set k3s_token in the encrypted vault file.
+      no_log: true
+
+  roles:
+    # Resolved VMs and load balancer addresses (.deploy/resolved.json).
+    - role: config
+    - role: k3s
+
+- name: Join K3s worker nodes
+  hosts: k3s_workers
+  become: true
+  gather_facts: true
+  serial: 1
+  vars:
+    k3s_role: agent
+  pre_tasks:
+    # Loaded at run time, so syntax checks work without the vault password.
+    - name: Load the encrypted K3s join token
+      ansible.builtin.include_vars:
+        file: ../vars/k3s-vault.yaml
+      no_log: true
+
+    - name: Require at least one worker and a valid join token
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - groups['k3s_servers'] | length is odd
+          - groups['k3s_workers'] | length >= 1
+          - k3s_token is defined
+          - k3s_token | length >= 32
+        fail_msg: Add three servers, at least one worker, and set k3s_token in the encrypted vault file.
+      no_log: true
+
+  roles:
+    # Resolved VMs and load balancer addresses (.deploy/resolved.json).
+    - role: config
+    - role: k3s

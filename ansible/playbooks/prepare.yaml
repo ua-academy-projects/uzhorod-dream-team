@@ -1,11 +1,7 @@
 - name: Configure instances
-  hosts: internal
+  hosts: internal:!k3s_servers:!k3s_workers
   become: true
   gather_facts: false
-
-  vars_files:
-    - "{{ lookup('env', 'DATAMONITOR_CONFIG') | default(playbook_dir ~ '/../../config/config.json', true) }}"
-    - "{{ playbook_dir }}/../../monitoring.json"
 
   pre_tasks:
     - name: Validate shared deployment settings

@@ -45,27 +45,15 @@
     - not ansible_check_mode
   block:
     - name: Install the AWS CLI for instance-profile registry access
-      ansible.builtin.apt:
-        name: awscli
-        state: present
-        update_cache: true
-        cache_valid_time: 3600
+      ansible.builtin.include_role:
+        name: aws_cli
 
-    - name: Read a short-lived ECR registry token
-      ansible.builtin.command:
-        argv: [aws, ecr, get-login-password, --region, "{{ region }}"]
-      register: registry_token
-      changed_when: false
-      no_log: true
-
-    - name: Log in to this regional ECR registry
-      community.docker.docker_login:
-        registry_url: "{{ project_id }}.dkr.ecr.{{ region }}.amazonaws.com"
-        username: AWS
-        password: "{{ registry_token.stdout }}"
-      no_log: true
-  always:
-    - name: Clear the temporary registry token
-      ansible.builtin.set_fact:
-        registry_token: {}
+    - name: Log in to this regional ECR registry without returning the token to Ansible
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail && aws ecr get-login-password --region {{ region | quote }}
+          | docker login --username AWS --password-stdin
+          {{ (project_id ~ '.dkr.ecr.' ~ region ~ '.amazonaws.com') | quote }}
+        executable: /bin/bash
+      changed_when: true
       no_log: true

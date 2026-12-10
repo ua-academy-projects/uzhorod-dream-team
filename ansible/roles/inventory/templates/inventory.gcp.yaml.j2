@@ -11,18 +11,40 @@ vars_prefix: gcp_
 retrieve_image_info: false
 cache: false
 {% set iap = 'gcloud compute start-iap-tunnel ' ~ (compute.instances.bastion.name | quote) ~ ' ' ~ compute.instances.bastion.startup.ssh_port ~ ' --listen-on-stdin --project=' ~ (project_id | quote) ~ ' --zone=' ~ (zone | quote) ~ ' --verbosity=warning' %}
+{% set bastion_user = clouds.gcp.compute.bastion.os_login_user | default(datamonitor_bastion_user, true) %}
 {# The jump destination is an SSH identity; IAP resolves the actual GCE endpoint. #}
-{% set jump = 'ssh -W %h:%p -p ' ~ compute.instances.bastion.startup.ssh_port ~ ' -l ' ~ (ansible_user | quote) ~ ' -i ' ~ (ansible_ssh_private_key_file | expanduser | quote) ~ ' -o IdentitiesOnly=yes -o ForwardAgent=no -o ProxyCommand=' ~ (iap | quote) ~ ' ' ~ (compute.instances.bastion.name | quote) %}
+{% set jump = 'ssh -W %h:%p -p ' ~ compute.instances.bastion.startup.ssh_port ~ ' -l ' ~ (bastion_user | quote) ~ ' -i ' ~ (ansible_ssh_private_key_file | expanduser | quote) ~ ' -o IdentitiesOnly=yes -o ForwardAgent=no -o ProxyCommand=' ~ (iap | quote) ~ ' ' ~ (compute.instances.bastion.name | quote) %}
 {% set bastion_args = '-o IdentitiesOnly=yes -o ProxyCommand=' ~ (iap | quote) %}
 {% set internal_args = '-o IdentitiesOnly=yes -o ProxyCommand=' ~ (jump | quote) %}
 compose:
+  ansible_user: {{ ((bastion_user | to_json) ~ ' if name == ' ~ (compute.instances.bastion.name | to_json) ~ ' else ' ~ (ansible_user | to_json)) | to_json }}
+  ansible_ssh_private_key_file: {{ (ansible_ssh_private_key_file | expanduser | to_json) | to_json }}
   ansible_port: {{ (compute.instances.bastion.startup.ssh_port ~ ' if name == ' ~ (compute.instances.bastion.name | to_json) ~ ' else ' ~ ports.ssh) | to_json }}
   ansible_ssh_common_args: {{ ((bastion_args | to_json) ~ ' if name == ' ~ (compute.instances.bastion.name | to_json) ~ ' else ' ~ (internal_args | to_json)) | to_json }}
   ansible_host: networkInterfaces[0].networkIP
 groups:
+  # Lets a combined GCP+AWS inventory tell the clouds apart.
+  cloud_gcp: "True"
   internal: {{ ("name in " ~ (deployment_instances | dict2items | rejectattr('key', 'equalto', 'bastion') | map(attribute='value.name') | list | to_json)) | to_json }}
 {% for role, vm in deployment_instances.items() %}
   {{ role }}: {{ ("name == " ~ (vm.name | to_json)) | to_json }}
+{% endfor %}
+{% set custom_groups = namespace(names=[]) %}
+{% for vm in deployment_instances.values() %}
+{% for group_name in vm.groups | default([]) %}
+{% if group_name not in custom_groups.names %}
+{% set _ = custom_groups.names.append(group_name) %}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% for group_name in custom_groups.names | sort %}
+{% set member_names = [] %}
+{% for vm in deployment_instances.values() %}
+{% if group_name in vm.groups | default([]) %}
+{% set _ = member_names.append(vm.name) %}
+{% endif %}
+{% endfor %}
+  {{ group_name }}: {{ ("name in " ~ (member_names | to_json)) | to_json }}
 {% endfor %}
 {% for os in ['ubuntu', 'debian'] %}
 {% set names = [] %}
