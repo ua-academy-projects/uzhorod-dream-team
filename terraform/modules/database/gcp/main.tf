@@ -50,7 +50,7 @@ resource "google_sql_database_instance" "main" {
   database_version    = local.config.database_version
   deletion_protection = true
   settings {
-    tier                        = local.config.tier
+    tier                        = var.sizes[local.config.size]
     edition                     = local.config.edition
     availability_type           = local.config.availability_type
     activation_policy           = "ALWAYS"

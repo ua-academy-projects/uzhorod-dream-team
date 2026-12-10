@@ -22,10 +22,10 @@
     "app_backend": "hybrid"
   },
   "services": {
-    "fetcher": {"image": true, "database_client": true},
-    "history": {"image": true, "database_client": true},
-    "ui": {"image": true, "database_client": false},
-    "postgres": {"image": false, "database_client": false}
+    "fetcher": {"image": true, "permissions": ["read_images", "connect_database"]},
+    "history": {"image": true, "permissions": ["read_images", "connect_database"]},
+    "ui": {"image": true, "permissions": ["read_images"]},
+    "postgres": {"image": false}
   },
   "defaults": {"cloud": "gcp"},
   "intercloud": {"enabled": true, "allowed_ports": ["fetcher", "history", "postgres", "rabbitmq", "redis"]},
@@ -50,10 +50,14 @@
   "bastion": {"size": "micro", "os": "ubuntu-24.04", "boot_disk": {"size_gb": 10, "type": "standard"}},
   "profiles": {
     "k3s-server": {
+      "permissions": ["read_images", "connect_database", "write_logs", "write_metrics"],
+      "secrets": ["fetcher", "history", "ui", "postgres"],
       "groups": ["k3s_servers"],
       "public_ip": false
     },
     "k3s-worker": {
+      "permissions": ["read_images", "connect_database", "write_logs", "write_metrics"],
+      "secrets": ["fetcher", "history", "ui", "postgres"],
       "groups": ["k3s_workers"],
       "public_ip": false
     }
@@ -134,7 +138,7 @@
       "cloud_sql": {
         "instance_name": "datamonitor-small",
         "database_version": "POSTGRES_18",
-        "tier": "db-f1-micro",
+        "size": "micro",
         "deletion_protection": true,
         "managed": true,
         "disk_size_gb": 10,

@@ -123,6 +123,11 @@ locals {
     if vm.cloud == "gcp" && length(setintersection(toset(try(vm.groups, [])), toset(local.gcp_kubernetes.node_groups))) > 0
   ])
   k3s_node_identity = length(local.k3s_node_keys) > 0 && local.gcp_application_resources
+  # The nodes share one identity: it gets every permission and secret any node declares.
+  k3s_node_access = {
+    permissions = toset(flatten([for vm in values(local.instances) : try(vm.permissions, []) if contains(local.k3s_node_keys, vm.resource_key)]))
+    secrets     = toset(flatten([for vm in values(local.instances) : try(vm.secrets, []) if contains(local.k3s_node_keys, vm.resource_key)]))
+  }
 
   gcp_instances = { for key, vm in local.instances : vm.resource_key => merge(vm, {
     name       = try(vm.name, "${key}-instance")

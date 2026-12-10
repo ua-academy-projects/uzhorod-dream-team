@@ -6,18 +6,25 @@ resource "google_service_account" "node" {
   display_name = "Data Monitor K3s node"
 }
 
+locals {
+  # Cloud-neutral permission words (config.json) to project roles; read_images is
+  # granted on the repository below.
+  project_roles = {
+    connect_database = "roles/cloudsql.client"
+    write_logs       = "roles/logging.logWriter"
+    write_metrics    = "roles/monitoring.metricWriter"
+  }
+}
+
 resource "google_project_iam_member" "node" {
-  for_each = toset([
-    "roles/cloudsql.client",
-    "roles/logging.logWriter",
-    "roles/monitoring.metricWriter",
-  ])
-  project = var.project_id
-  role    = each.value
-  member  = "serviceAccount:${google_service_account.node.email}"
+  for_each = toset([for word in var.permissions : local.project_roles[word] if contains(keys(local.project_roles), word)])
+  project  = var.project_id
+  role     = each.value
+  member   = "serviceAccount:${google_service_account.node.email}"
 }
 
 resource "google_artifact_registry_repository_iam_member" "node_reader" {
+  count      = contains(var.permissions, "read_images") ? 1 : 0
   project    = var.project_id
   location   = var.repository.location
   repository = var.repository.name

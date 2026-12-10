@@ -133,6 +133,15 @@ TCP 80/443; додаткові потрібні напрямки слід опи
 (інші шаблони можна задати в необов'язковому `clouds.gcp.secret_manager.service_naming`).
 Налаштування Cloud SQL, яких немає в `config.json` (edition, тип диска, backup тощо),
 беруться з defaults модуля `modules/database/gcp`.
+Розмір керованої БД задається словом `size` (`micro`/`small`/`medium`), як і для VM:
+модуль `database/gcp` перекладає його в tier Cloud SQL, `database/aws` — у клас RDS.
+
+Доступи також задаються словами, а не ролями хмари. `services.<name>.permissions`
+(`read_images`, `connect_database`) визначає права service account/IAM role сервісу;
+сервіс завжди читає власний секрет. Спільна ідентичність K3s-нод отримує
+`permissions` (додатково `write_logs`, `write_metrics`) та `secrets` (сервіси, чиї
+секрети потрібні подам) з профілів `k3s-server`/`k3s-worker`. Ролі GCP і політики
+AWS для кожного слова визначені в модулях; для звичайної VM ці поля заборонені.
 
 Початковий YAML зберігає **п'ять наявних GCP і чотири AWS VM**, їхні
 поточні параметри та назви ресурсів. AWS-записи `aws-fetcher` тощо мають

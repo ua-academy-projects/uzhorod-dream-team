@@ -23,8 +23,16 @@ resource "terraform_data" "configuration" {
       error_message = "clouds.aws.account_id must match expected_account_id when the AWS account guard is enabled."
     }
     precondition {
+      condition     = alltrue([for key, vm in module.vm_config.instances : (length(try(vm.permissions, [])) == 0 && length(try(vm.secrets, [])) == 0) || contains(local.k3s_node_keys, vm.resource_key)])
+      error_message = "permissions and secrets on a VM apply to the shared Kubernetes node identity; a service VM takes them from services.<name>."
+    }
+    precondition {
+      condition     = alltrue([for service in module.vm_config.k3s_node_access.secrets : contains(keys(local.services), service)])
+      error_message = "Kubernetes node secrets must name services from the top-level services map."
+    }
+    precondition {
       condition = alltrue([for vm in values(local.infrastructure.instances) : length(setsubtract(toset(keys(vm)), toset([
-        "cloud", "resource_key", "role", "name", "size", "os", "region", "zone", "subnet", "ip_index", "groups", "public_ip", "static_public_ip", "attach_service_account", "startup", "boot_disk", "data_disks"
+        "cloud", "resource_key", "role", "name", "size", "os", "region", "zone", "subnet", "ip_index", "groups", "permissions", "secrets", "public_ip", "static_public_ip", "attach_service_account", "startup", "boot_disk", "data_disks"
       ]))) == 0])
       error_message = "Unknown VM setting. Use role, cloud, size, os, ip_index, region/zone, boot_disk, data_disks or the documented network/access settings."
     }

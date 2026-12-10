@@ -14,7 +14,7 @@ module "aws" {
   database_name     = var.aws.database_name
   subnet_ids        = var.aws.subnet_ids
   security_group_id = var.aws.security_group_id
-  instance_class    = var.aws.instance_class
+  size              = var.aws.size
   allocated_storage = var.aws.allocated_storage
   port              = var.aws.port
 }

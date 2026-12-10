@@ -26,3 +26,12 @@ variable "token_secret_id" {
   type        = string
   default     = "datamonitor-k3s-token"
 }
+
+variable "permissions" {
+  description = "Cloud-neutral permission words: read_images, connect_database, write_logs, write_metrics."
+  type        = set(string)
+  validation {
+    condition     = length(setsubtract(var.permissions, ["read_images", "connect_database", "write_logs", "write_metrics"])) == 0
+    error_message = "Unknown permission word."
+  }
+}

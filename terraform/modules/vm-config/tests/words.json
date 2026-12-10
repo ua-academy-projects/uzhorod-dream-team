@@ -1,6 +1,6 @@
 {
   "ports": {"ssh": 22, "fetcher": 8000, "history": 8000},
-  "services": {"fetcher": {"image": true, "database_client": false}},
+  "services": {"fetcher": {"image": true}},
   "application": {"app_backend": "postgres"},
   "defaults": {"cloud": "gcp"},
   "intercloud": {"enabled": false, "allowed_ports": []},

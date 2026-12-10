@@ -104,3 +104,21 @@ def test_credentials_are_refused(config):
     config["application"]["password"] = "hunter2"
     with pytest.raises(SystemExit):
         validate_config.validate_semantics(config)
+
+
+def test_service_vm_cannot_carry_permissions(config):
+    config["instances"]["fetcher"]["permissions"] = ["read_images"]
+    with pytest.raises(SystemExit):
+        validate_config.validate_semantics(config)
+
+
+def test_node_secrets_must_name_services(config):
+    config["profiles"]["k3s-worker"]["secrets"] = ["unknown"]
+    with pytest.raises(SystemExit):
+        validate_config.validate_semantics(config)
+
+
+def test_bastion_words_merge_with_cloud_settings(config):
+    config["bastion"]["size"] = "huge"
+    with pytest.raises(SystemExit):
+        validate_config.validate_semantics(config)

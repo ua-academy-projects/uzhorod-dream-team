@@ -16,7 +16,7 @@ variable "aws" {
     database_name     = string
     subnet_ids        = list(string)
     security_group_id = string
-    instance_class    = optional(string)
+    size              = optional(string, "micro")
     allocated_storage = optional(number)
     port              = number
   })

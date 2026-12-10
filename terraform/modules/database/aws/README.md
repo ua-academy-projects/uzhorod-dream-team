@@ -14,7 +14,7 @@ module "aws" {
   database_name     = var.aws.database_name
   subnet_ids        = var.aws.subnet_ids
   security_group_id = var.aws.security_group_id
-  instance_class    = var.aws.instance_class
+  size              = var.aws.size
   allocated_storage = var.aws.allocated_storage
   port              = var.aws.port
 }
@@ -28,7 +28,8 @@ module "aws" {
 | `database_name` | `string` | yes | Initial PostgreSQL database name. |
 | `subnet_ids` | `list(string)` | yes | Private subnets for the RDS subnet group. |
 | `security_group_id` | `string` | yes | Security group attached to the RDS instance. |
-| `instance_class` | `string` | yes | RDS instance class; null uses the module default. |
+| `size` | `string` | yes | Cloud-neutral size word: micro, small or medium. |
+| `sizes` | `map(string)` | no | RDS instance class per size word (default db.t4g.micro/small/medium). |
 | `allocated_storage` | `number` | yes | Storage in GiB; null uses the module default. |
 | `port` | `number` | yes | PostgreSQL port. |
 

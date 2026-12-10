@@ -5,7 +5,7 @@ resource "aws_db_subnet_group" "main" {
 resource "aws_db_instance" "main" {
   identifier                  = var.name
   engine                      = "postgres"
-  instance_class              = var.instance_class
+  instance_class              = var.sizes[var.size]
   allocated_storage           = var.allocated_storage
   storage_type                = "gp3"
   storage_encrypted           = true

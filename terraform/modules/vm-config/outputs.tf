@@ -97,3 +97,8 @@ output "ansible" {
     ) }
   }
 }
+
+output "k3s_node_access" {
+  description = "Permission words and service secrets of the shared K3s node identity."
+  value       = local.k3s_node_access
+}

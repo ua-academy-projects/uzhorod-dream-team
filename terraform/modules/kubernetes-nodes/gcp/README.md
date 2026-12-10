@@ -15,8 +15,9 @@ module "gcp_kubernetes_nodes" {
   account_id      = local.gcp_kubernetes.node_account_id
   token_secret_id = try(local.gcp_kubernetes.token_secret_id, "datamonitor-k3s-token")
   repository      = module.registry.gcp_repository
+  permissions     = module.vm_config.k3s_node_access.permissions
   secret_ids = toset([
-    for service in keys(local.gcp_secret_services) : module.secrets.gcp_env_secret_ids[service]
+    for service in module.vm_config.k3s_node_access.secrets : module.secrets.gcp_env_secret_ids[service]
   ])
 }
 ```
@@ -29,6 +30,7 @@ module "gcp_kubernetes_nodes" {
 | `account_id` | `string` | yes | Account ID of the service account attached to every K3s node. |
 | `secret_ids` | `set(string)` | yes | Secret Manager secret IDs the application pods may read through the node identity. |
 | `repository` | `object(...)` | yes | Artifact Registry repository the nodes pull application images from. |
+| `permissions` | `set(string)` | yes | Permission words: `read_images` (repository reader), `connect_database`, `write_logs`, `write_metrics` (project roles). |
 
 ## Outputs
 

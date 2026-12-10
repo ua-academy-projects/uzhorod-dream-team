@@ -9,7 +9,8 @@ locals {
   # One service registry drives registries, secrets, IAM and database clients.
   services                 = local.configuration.services
   image_services           = toset([for name, service in local.services : name if service.image])
-  database_client_services = toset([for name, service in local.services : name if service.database_client])
+  image_reader_services    = toset([for name, service in local.services : name if contains(try(service.permissions, []), "read_images")])
+  database_client_services = toset([for name, service in local.services : name if contains(try(service.permissions, []), "connect_database")])
   # Per-service secret and VM account names; override with clouds.gcp.secret_manager.service_naming.
   gcp_service_naming = merge(
     { secret_id = "datamonitor-%s-env", account_id = "datamonitor-%s", display_name = "Data Monitor %s VM" },

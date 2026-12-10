@@ -54,3 +54,8 @@ moved {
   from = module.aws_monitoring[0]
   to   = module.monitoring.module.aws[0]
 }
+
+moved {
+  from = module.gcp_kubernetes_nodes[0].google_artifact_registry_repository_iam_member.node_reader
+  to   = module.gcp_kubernetes_nodes[0].google_artifact_registry_repository_iam_member.node_reader[0]
+}

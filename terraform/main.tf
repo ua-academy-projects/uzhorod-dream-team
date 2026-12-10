@@ -82,7 +82,7 @@ module "registry" {
   gcp = local.gcp_application_resources ? {
     config                 = local.gcp_config
     service_account_emails = module.secrets.gcp_service_account_emails
-    services               = local.image_services
+    services               = local.image_reader_services
     publishers             = var.image_publishers
   } : null
   aws = local.aws_application_resources ? { name = local.aws_config.name, services = local.image_services } : null
@@ -101,7 +101,7 @@ module "database" {
     database_name     = local.aws_config.database.name
     subnet_ids        = [for key in keys(local.aws_config.network.private_subnets) : module.network.aws_subnet_ids[key]]
     security_group_id = module.firewall.aws_security_group_ids["database"]
-    instance_class    = try(local.aws_config.database.instance_class, null)
+    size              = try(local.aws_config.database.size, "micro")
     allocated_storage = try(local.aws_config.database.allocated_storage, null)
     port              = local.application.ports.postgres
   } : null
@@ -120,7 +120,7 @@ module "access" {
     name            = local.aws_config.name
     services        = local.aws_services
     secret_arns     = module.secrets.aws_arns
-    repository_arns = module.registry.aws_arns
+    repository_arns = { for service, arn in module.registry.aws_arns : service => arn if contains(local.image_reader_services, service) }
   } : null
 }
 
@@ -166,7 +166,8 @@ module "gcp_kubernetes_nodes" {
   account_id      = local.gcp_kubernetes.node_account_id
   token_secret_id = try(local.gcp_kubernetes.token_secret_id, "datamonitor-k3s-token")
   repository      = module.registry.gcp_repository
+  permissions     = module.vm_config.k3s_node_access.permissions
   secret_ids = toset([
-    for service in keys(local.gcp_secret_services) : module.secrets.gcp_env_secret_ids[service]
+    for service in module.vm_config.k3s_node_access.secrets : module.secrets.gcp_env_secret_ids[service]
   ])
 }

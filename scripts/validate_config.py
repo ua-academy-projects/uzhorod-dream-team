@@ -165,6 +165,16 @@ def validate_semantics(config: dict) -> None:
                 fail(f"{where} names role {group!r} that no instance has")
         if "*" in flow["to"] and len(flow["to"]) > 1:
             fail(f"{where}: \"*\" must be the only target")
+    # permissions/secrets on a VM belong to the shared Kubernetes node identity.
+    node_groups = set(clouds.get("gcp", {}).get("kubernetes", {}).get("node_groups", []))
+    for key, instance in resolved.items():
+        if not (instance.get("permissions") or instance.get("secrets")):
+            continue
+        if not node_groups & set(instance.get("groups", [])):
+            fail(f"instances.{key}: permissions/secrets apply to Kubernetes nodes; set services.<name>.permissions for a service VM")
+        for service in instance.get("secrets", []):
+            if service not in config["services"]:
+                fail(f"instances.{key}.secrets names {service!r} that is not in services")
     names = [flow["name"] for flow in config.get("network_flows", [])]
     if len(names) != len(set(names)):
         fail("network_flows names must be unique")
