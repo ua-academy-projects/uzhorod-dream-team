@@ -87,5 +87,9 @@ terraform.rc
 # Local deployment environment and release manifests
 /.deploy/
 
+# The real configuration names your GCP project and AWS account: keep it local.
+# Start from the committed config/config.example.json (cp it to config/config.json).
+/config/config.json
+
 # Temporary native Terraform mock scenarios (fixtures live in /tmp).
 /terraform/.checks/

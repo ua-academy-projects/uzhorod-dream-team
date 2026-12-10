@@ -1,0 +1,4 @@
+{
+  "iap_members": ["user:you@example.com"],
+  "image_publishers": ["user:you@example.com"]
+}

@@ -1,0 +1,10 @@
+---
+# Operator-specific connection settings. They differ per person/machine, so
+# they are not in config/config.json; override any of them with the env vars.
+ansible_user: "{{ lookup('env', 'DATAMONITOR_SSH_USER') | default(lookup('env', 'USER'), true) }}"
+ansible_ssh_private_key_file: "{{ lookup('env', 'DATAMONITOR_SSH_KEY') | default('~/.ssh/google_compute_engine', true) }}"
+# OS Login user on the GCP bastion: the active gcloud account with every
+# character outside [a-z0-9] replaced by "_" (user@example.com -> user_example_com).
+datamonitor_bastion_user: >-
+  {{ lookup('env', 'DATAMONITOR_BASTION_USER')
+     | default(lookup('ansible.builtin.pipe', 'gcloud config get-value account 2>/dev/null') | lower | regex_replace('[^a-z0-9]', '_'), true) }}

@@ -1,0 +1,237 @@
+{
+  "ports": {
+    "ssh": 22,
+    "fetcher": 8000,
+    "history": 8000,
+    "postgres": 5432,
+    "rabbitmq": 5672,
+    "redis": 6379,
+    "http": 80,
+    "https": 443,
+    "ui": 8080,
+    "k3s_api": 6443,
+    "etcd_client": 2379,
+    "etcd_peer": 2380,
+    "kubelet": 10250,
+    "flannel_vxlan": 8472
+  },
+  "deployment": {"app_dir": "/opt/datamonitor"},
+  "application": {
+    "repo_url": "https://github.com/ua-academy-projects/uzhorod-dream-team.git",
+    "repo_branch": "dmytro/btc-eth-price-analyzer",
+    "app_backend": "hybrid"
+  },
+  "services": {
+    "fetcher": {"image": true, "database_client": true},
+    "history": {"image": true, "database_client": true},
+    "ui": {"image": true, "database_client": false},
+    "postgres": {"image": false, "database_client": false}
+  },
+  "defaults": {"cloud": "gcp"},
+  "intercloud": {"enabled": true, "allowed_ports": ["fetcher", "history", "postgres", "rabbitmq", "redis"]},
+  "network_flows": [
+    {"name": "bastion-ssh", "from": ["bastion"], "to": ["*"], "port_keys": ["ssh"], "clouds": ["gcp"]},
+    {"name": "ui-history", "from": ["ui"], "to": ["history"], "port_keys": ["history"]},
+    {"name": "history-fetcher", "from": ["history"], "to": ["fetcher"], "port_keys": ["fetcher"]},
+    {"name": "app-postgres", "from": ["fetcher", "history"], "to": ["postgres"], "port_keys": ["postgres"], "requires": "self_managed_database"},
+    {"name": "app-rabbitmq", "from": ["fetcher", "history"], "to": ["postgres"], "port_keys": ["rabbitmq"], "requires": "hybrid_backend"},
+    {"name": "ui-redis", "from": ["ui"], "to": ["postgres"], "port_keys": ["redis"], "requires": "hybrid_backend"},
+    {"name": "k3s-api", "from": ["k3s-server", "k3s-worker", "bastion"], "to": ["k3s-server"], "port_keys": ["k3s_api"]},
+    {"name": "k3s-etcd", "from": ["k3s-server"], "to": ["k3s-server"], "port_keys": ["etcd_client", "etcd_peer"]},
+    {"name": "k3s-kubelet", "from": ["k3s-server", "k3s-worker"], "to": ["k3s-server", "k3s-worker"], "port_keys": ["kubelet"]},
+    {
+      "name": "k3s-flannel",
+      "from": ["k3s-server", "k3s-worker"],
+      "to": ["k3s-server", "k3s-worker"],
+      "protocol": "udp",
+      "port_keys": ["flannel_vxlan"]
+    }
+  ],
+  "profiles": {
+    "k3s-server": {
+      "groups": ["k3s_servers"],
+      "network_groups": ["k3s-server"],
+      "tags": ["k3s-server-service", "internal-service"],
+      "public_ip": false
+    },
+    "k3s-worker": {
+      "groups": ["k3s_workers"],
+      "network_groups": ["k3s-worker"],
+      "tags": ["k3s-worker-service", "internal-service"],
+      "public_ip": false
+    }
+  },
+  "instances": {
+    "fetcher": {"groups": ["tier_application"], "network_groups": ["fetcher"], "ip_index": 12},
+    "postgres": {"groups": ["tier_stateful"], "network_groups": ["postgres"], "ip_index": 13},
+    "history": {"groups": ["tier_application"], "network_groups": ["history"], "ip_index": 14},
+    "ui": {
+      "groups": ["tier_application"],
+      "network_groups": ["ui"],
+      "tags": ["ui-service"],
+      "startup": {"type": "none", "ip_https": true},
+      "public_ip": true,
+      "static_public_ip": true,
+      "ip_index": 15
+    },
+    "aws-fetcher": {"cloud": "aws", "groups": ["tier_application"], "network_groups": ["fetcher"], "resource_key": "fetcher"},
+    "aws-history": {"cloud": "aws", "groups": ["tier_application"], "network_groups": ["history"], "resource_key": "history"},
+    "aws-postgres": {"cloud": "aws", "groups": ["tier_stateful"], "network_groups": ["postgres"], "resource_key": "postgres"},
+    "aws-ui": {
+      "cloud": "aws",
+      "groups": ["tier_application"],
+      "network_groups": ["ui"],
+      "resource_key": "ui",
+      "subnet": "public-a",
+      "public_ip": true,
+      "startup": {"type": "none", "ip_https": true}
+    },
+    "k3s-server-1": {"profile": "k3s-server", "ip_index": 20},
+    "k3s-server-2": {"profile": "k3s-server", "ip_index": 21},
+    "k3s-server-3": {"profile": "k3s-server", "ip_index": 22},
+    "k3s-worker-1": {"profile": "k3s-worker", "ip_index": 23}
+  },
+  "clouds": {
+    "gcp": {
+      "project_id": "my-gcp-project-id",
+      "region": "europe-west4",
+      "zone": "europe-west4-a",
+      "kubernetes": {"node_account_id": "datamonitor-k3s-node", "node_groups": ["k3s_servers", "k3s_workers"], "namespace": "datamonitor"},
+      "internal_load_balancers": {
+        "k3s-api": {"ip_index": 30, "port_key": "k3s_api", "backend_group": "k3s_servers", "target_tag": "k3s-server-service"}
+      },
+      "network": {
+        "name": "analyzer-vpc",
+        "subnet": {"name": "analyzer-subnet", "cidr": "10.10.0.0/24", "region": "europe-west4"},
+        "nat": {"name": "analyzer-nat", "enabled": true}
+      },
+      "firewall": {
+        "rules": [
+          {
+            "name": "allow-ui-web",
+            "target_tags": ["ui-service"],
+            "source_ranges": ["0.0.0.0/0"],
+            "allowed": [{"protocol": "tcp", "port_keys": ["http", "https"]}]
+          },
+          {
+            "name": "allow-iap-bastion",
+            "target_tags": ["bastion-service"],
+            "allowed": [{"protocol": "tcp", "port_keys": ["bastion_ssh"]}],
+            "source_ranges": ["35.235.240.0/20"]
+          }
+        ]
+      },
+      "secret_manager": {
+        "secret_id": "datamonitor-env",
+        "account_id": "datamonitor-vm",
+        "display_name": "Data Monitor VM Service Account",
+        "roles": ["roles/secretmanager.secretAccessor"],
+        "service_naming": {"secret_id": "datamonitor-%s-env", "account_id": "datamonitor-%s", "display_name": "Data Monitor %s VM"}
+      },
+      "compute": {
+        "sizes": {"micro": "e2-micro", "small": "e2-small", "medium": "e2-medium"},
+        "images": {"ubuntu-24.04": "projects/ubuntu-os-cloud/global/images/family/ubuntu-2404-lts-amd64"},
+        "disk_types": {"standard": "pd-standard", "balanced": "pd-balanced", "ssd": "pd-ssd"},
+        "defaults": {
+          "size": "small",
+          "os": "ubuntu-24.04",
+          "boot_disk": {"size_gb": 15, "type": "standard"},
+          "public_ip": false,
+          "attach_service_account": true
+        },
+        "bastion": {
+          "name": "bastion-instance",
+          "size": "micro",
+          "ip_index": 11,
+          "ssh_port": 56789,
+          "auth_secret_id": "datamonitor-tailscale-auth",
+          "boot_disk": {"size_gb": 10, "type": "standard"}
+        }
+      },
+      "cloud_sql": {
+        "instance_name": "datamonitor-small",
+        "database_version": "POSTGRES_18",
+        "region": "europe-west4",
+        "zone": "europe-west4-a",
+        "tier": "db-f1-micro",
+        "public_ip": false,
+        "deletion_protection": true,
+        "edition": "ENTERPRISE",
+        "managed": true,
+        "disk_size_gb": 10,
+        "disk_type": "PD_HDD",
+        "disk_autoresize": false,
+        "availability_type": "ZONAL",
+        "data_cache_enabled": false,
+        "enable_dataplex_integration": false,
+        "database_flags": {"cloudsql.iam_authentication": "on"},
+        "backup": {
+          "enabled": false,
+          "point_in_time_recovery_enabled": false,
+          "start_time": "10:00",
+          "transaction_log_retention_days": 7,
+          "retained_backups": 15
+        },
+        "private_service_access": {
+          "ranges": {
+            "google-managed-services-analyzer": {"address": "10.207.0.0", "prefix_length": 16},
+            "analyzer-vpc-ip-range": {"address": "10.38.144.0", "prefix_length": 20}
+          },
+          "peering_ranges": ["google-managed-services-analyzer"]
+        }
+      },
+      "database": {"provider": "cloud_sql", "name": "history"},
+      "registry": {"repository_id": "datamonitor"},
+      "application_resources": true,
+      "bootstrap": {
+        "project_name": "Data Monitor",
+        "service_account_id": "terraform-deployer",
+        "service_account_name": "Terraform infrastructure deployer",
+        "bucket_name": "my-gcp-project-id-tfstate",
+        "state_prefix": "datamonitor/dev"
+      }
+    },
+    "aws": {
+      "region": "eu-north-1",
+      "account_id": "123456789012",
+      "name": "datamonitor",
+      "ansible": {"ssm": {"bucket_name": "datamonitor-ssm-transfer-123456789012-eu-north-1"}},
+      "tags": {"Project": "Data Monitor", "Environment": "dev"},
+      "network": {
+        "name": "analyzer-vpc",
+        "cidr": "10.20.0.0/16",
+        "public_subnets": {"public-a": {"cidr": "10.20.1.0/24", "zone": "eu-north-1a"}},
+        "private_subnets": {"private-a": {"cidr": "10.20.0.0/24", "zone": "eu-north-1a"}},
+        "nat_subnet": "public-a"
+      },
+      "web_cidrs": ["0.0.0.0/0"],
+      "compute": {
+        "sizes": {"micro": "t3.micro", "small": "t3.small", "medium": "t3.medium"},
+        "images": {
+          "ubuntu-24.04": {
+            "owner_id": "099720109477",
+            "name_pattern": "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*",
+            "architecture": "x86_64"
+          }
+        },
+        "disk_types": {"standard": "gp3", "balanced": "gp3", "ssd": "gp3"},
+        "defaults": {
+          "size": "small",
+          "os": "ubuntu-24.04",
+          "subnet": "private-a",
+          "public_ip": false,
+          "boot_disk": {"size_gb": 15, "type": "standard"}
+        },
+        "bastion": {
+          "size": "micro",
+          "os": "ubuntu-24.04",
+          "subnet": "private-a",
+          "auth_secret_name": "datamonitor/tailscale/auth",
+          "boot_disk": {"size_gb": 10, "type": "standard"}
+        }
+      },
+      "database": {"provider": "container", "name": "history"},
+      "application_resources": true
+    }
+  }
+}

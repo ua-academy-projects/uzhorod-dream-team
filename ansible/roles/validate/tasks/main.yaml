@@ -9,17 +9,21 @@
   when: not (hostvars['localhost'].datamonitor_config_validated | default(false))
   tags: [always]
   block:
-    - name: Validate config.json against its tracked schema
+    - name: Validate the complete shared infrastructure configuration
       ansible.utils.validate:
-        data: "{{ {
-          'ansible_user': ansible_user,
-          'ansible_ssh_private_key_file': ansible_ssh_private_key_file,
-          'ports': ports,
-          'deployment': deployment,
-          'application': application
-        } | combine(datamonitor_gcp_config, recursive=true) }}"
-        criteria: "{{ lookup('ansible.builtin.file', role_path ~ '/files/config.schema.json') | from_json }}"
+        data: "{{ lookup('ansible.builtin.file', deployment_root ~ '/config/config.json') | from_json }}"
+        criteria: "{{ lookup('ansible.builtin.file', deployment_root ~ '/config/config.schema.json') | from_json }}"
         engine: ansible.utils.jsonschema
+
+    # Everything else Ansible uses is resolved by Terraform (.deploy/resolved.json)
+    # from the config.json validated above, so only operator settings are left.
+    - name: Validate the operator connection settings
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - ansible_user is match('^[a-z_][a-z0-9_-]*$')
+          - ansible_ssh_private_key_file | length > 0
+        fail_msg: Set DATAMONITOR_SSH_USER / DATAMONITOR_SSH_KEY (see ansible/playbooks/group_vars/all/operator.yaml).
 
     - name: Validate monitoring settings against their tracked schema
       ansible.utils.validate:
@@ -99,6 +103,7 @@
       ansible.builtin.assert:
         quiet: true
         that:
+          - item.1.port_keys | default([]) | difference(deployment_ports.keys() | list) | length == 0
           - effective_ports | length > 0
           - effective_ports | map('int') | min > 0
           - effective_ports | map('int') | max < 65536

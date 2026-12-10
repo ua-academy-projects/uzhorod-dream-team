@@ -3,8 +3,6 @@
   hosts: bastion:internal
   gather_facts: false
   any_errors_fatal: true
-  vars_files:
-    - "{{ lookup('env', 'DATAMONITOR_CONFIG') | default(playbook_dir ~ '/../../config/config.json', true) }}"
   roles:
     - role: validate
     - role: datamonitor.platform.connection
