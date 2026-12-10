@@ -20,3 +20,9 @@ variable "repository" {
     name     = string
   })
 }
+
+variable "token_secret_id" {
+  description = "Secret Manager secret ID for the K3s cluster join token."
+  type        = string
+  default     = "datamonitor-k3s-token"
+}

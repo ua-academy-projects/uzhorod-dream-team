@@ -32,3 +32,33 @@ argument_specs:
         type: str
       k3s_service_name:
         type: raw
+      k3s_token_secret_id:
+        type: raw
+        description: Secret Manager secret with the join token (created by Terraform, filled on the first run).
+      k3s_token_project:
+        type: raw
+        description: GCP project of the token secret.
+      k3s_token:
+        type: str
+        description: Join token; when unset it is read from (or first stored in) Secret Manager.
+      k3s_credential_provider_enabled:
+        type: raw
+        description: Install the kubelet credential provider (GCP only).
+      k3s_credential_provider_tag:
+        type: str
+        description: Release tag of kubernetes/cloud-provider-gcp the commit belongs to.
+      k3s_credential_provider_commit:
+        type: str
+        description: Pinned commit auth-provider-gcp is built from.
+      k3s_credential_provider_build_image:
+        type: str
+        description: Go image used for the build on the controller.
+      k3s_credential_provider_cache:
+        type: raw
+        description: Cached binary on the controller.
+      k3s_credential_provider_dir:
+        type: str
+        description: Credential provider directory K3s reads.
+      k3s_credential_provider_match_images:
+        type: list
+        description: Registries served by the provider.

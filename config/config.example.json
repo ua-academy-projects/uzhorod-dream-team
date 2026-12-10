@@ -96,7 +96,7 @@
       "project_id": "my-gcp-project-id",
       "region": "europe-west4",
       "zone": "europe-west4-a",
-      "kubernetes": {"node_account_id": "datamonitor-k3s-node", "node_groups": ["k3s_servers", "k3s_workers"], "namespace": "datamonitor"},
+      "kubernetes": {"node_account_id": "datamonitor-k3s-node", "node_groups": ["k3s_servers", "k3s_workers"], "namespace": "datamonitor", "token_secret_id": "datamonitor-k3s-token"},
       "internal_load_balancers": {
         "k3s-api": {"ip_index": 30, "port_key": "k3s_api", "backend_group": "k3s_servers", "target_tag": "k3s-server-service"}
       },

@@ -32,3 +32,15 @@ resource "google_secret_manager_secret_iam_member" "node_secrets" {
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.node.email}"
 }
+
+# The K3s join token. Terraform owns the secret, not its value: the k3s Ansible
+# role adds the first version (the running cluster's token, or a new random one)
+# so the token never sits in the Terraform state. Nodes get no access to it.
+resource "google_secret_manager_secret" "cluster_token" {
+  project   = var.project_id
+  secret_id = var.token_secret_id
+
+  replication {
+    auto {}
+  }
+}

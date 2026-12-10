@@ -4,13 +4,10 @@ k8s_app_kubectl: [/usr/local/bin/k3s, kubectl]
 # Private scratch space for rendered manifests and secret env files on the server.
 k8s_app_work_dir: /root/datamonitor-k8s
 k8s_app_hybrid: "{{ application.app_backend == 'hybrid' }}"
-k8s_app_registry_host: "{{ region }}-docker.pkg.dev"
 k8s_app_instance_connection_name: "{{ (project_id ~ ':' ~ cloud_sql.region ~ ':' ~ cloud_sql.instance_name) if database.provider == 'cloud_sql' else '' }}"
 # Only used when the database is not Cloud SQL.
 k8s_app_postgres_host: "{{ compute.instances.postgres.network_ip | default('') }}"
 k8s_app_rollout_timeout: 300s
-# Same Kubernetes minor version as the cluster; refreshes the registry pull secret.
-k8s_app_kubectl_image: alpine/k8s:1.37.2
 k8s_app_rabbitmq_image: rabbitmq:3.13-alpine
 k8s_app_redis_image: redis:7-alpine
 k8s_app_replicas:

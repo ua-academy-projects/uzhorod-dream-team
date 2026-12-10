@@ -1,4 +1,8 @@
 ---
+- name: Load the K3s join token from Secret Manager
+  ansible.builtin.include_tasks: token.yaml
+  when: k3s_token is not defined
+
 - name: Validate the K3s role settings
   ansible.builtin.assert:
     quiet: true
@@ -42,6 +46,10 @@
   when: k3s_role == 'agent'
   no_log: true
   notify: Restart K3s agent
+
+- name: Let nodes pull from Artifact Registry with their own identity
+  ansible.builtin.include_tasks: credential_provider.yaml
+  when: k3s_credential_provider_enabled | bool
 
 - name: Download the official K3s installer
   ansible.builtin.get_url:

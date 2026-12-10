@@ -255,14 +255,15 @@ verify the activation policy and completed operation rather than this field alon
 Three K3s servers (`k3s_servers`, embedded etcd, control-plane taint) and workers (`k3s_workers`) are ordinary VMs in `config/config.json`; the bastion stays the only entry point.
 
 - **API load balancer.** `clouds.gcp.internal_load_balancers.k3s-api` (`ip_index` 30) puts a GCP internal TCP load balancer at `10.10.0.30:6443` in front of the servers. Workers, the bastion and `kubectl` use it. Servers join the first server directly: a passthrough load balancer answers a backend's own requests locally, before K3s runs there.
+- **Join token.** Terraform creates the empty secret `datamonitor-k3s-token` (`clouds.gcp.kubernetes.token_secret_id`); the first `make k3s` stores the running cluster's token there, or a new random one, and every later run reads it. The value never enters the Terraform state, and nodes cannot read it.
 - **Node identity.** `clouds.gcp.kubernetes` gives every node the `datamonitor-k3s-node` service account: Cloud SQL client, Artifact Registry reader and read access to the service secrets.
-- **Application.** `make deploy-k8s` deploys the same release images as the VMs to the `datamonitor` namespace: fetcher, history, ui behind Traefik, and RabbitMQ/Redis for `APP_BACKEND=hybrid`. A CronJob refreshes the registry pull token every 30 minutes.
+- **Application.** `make deploy-k8s` deploys the same release images as the VMs to the `datamonitor` namespace: fetcher, history, ui behind Traefik, and RabbitMQ/Redis for `APP_BACKEND=hybrid`. Nodes pull the images with their own service account through the kubelet credential provider `auth-provider-gcp` (built once on the controller from a pinned commit, cached in `.deploy/bin/`, installed by `make k3s`), so there is no pull secret to refresh.
 - **Secrets through Helm.** The [External Secrets Operator](https://external-secrets.io) is installed from its Helm chart (version pinned in `ansible/collections/ansible_collections/datamonitor/platform/roles/k8s_app/defaults/main.yaml`) by the Helm controller built into K3s: a `HelmChart` resource, no helm binary. A `ClusterSecretStore` reads GCP Secret Manager as the node service account, and one `ExternalSecret` per service turns the stored `.env` file into the `<service>-env` secret (Compose quote rules, broker/cache URLs pointed at the in-cluster services) and re-syncs it every hour. Ansible restarts the workloads only when a secret really changed.
 
 ```bash
 make tf-plan            # review, then apply the plan
 make configure          # regenerate the inventory
-make k3s                # install/upgrade K3s (asks for the vault password)
+make k3s                # install/upgrade K3s (join token from Secret Manager)
 make deploy-k8s         # deploy the application release
 ```
 

@@ -22,8 +22,6 @@ RESOLVE_TF := terraform -chdir=$(CURDIR)/terraform/resolve
 CONFIG_FILE ?= $(CURDIR)/config/config.json
 TF_ARGS ?=
 TF_PLAN ?= /tmp/datamonitor.tfplan
-# The K3s join token is vault-encrypted; set K3S_VAULT_ARGS= when ANSIBLE_VAULT_PASSWORD_FILE is exported.
-K3S_VAULT_ARGS ?= --ask-vault-pass
 
 .PHONY: help setup test resolve validate config-validate configure configure-aws start start-aws build build-aws deploy deploy-ui deploy-aws k3s deploy-k8s inventory inventory-all inventory-aws tf-init-local tf-validate tf-plan
 
@@ -43,7 +41,7 @@ help:
 	@echo 'make configure-aws — validate config and generate AWS EC2/SSM inventory'
 	@echo 'make start      — start existing stopped VMs'
 	@echo 'make build      — build/reuse the application release'
-	@echo 'make k3s        — install/upgrade the K3s cluster (asks for the vault password)'
+	@echo 'make k3s        — install/upgrade the K3s cluster (join token from Secret Manager)'
 	@echo 'make deploy-k8s — build/reuse the release and deploy the application to K3s'
 	@echo 'make inventory  — list running GCP hosts'
 	@echo 'make inventory-aws — list running AWS hosts discovered through EC2 inventory'
@@ -120,7 +118,7 @@ deploy-aws: $(RESOLVED)
 
 k3s: $(RESOLVED)
 	$(PLAYBOOK) -i "$(INVENTORY)" ansible/playbooks/wait.yaml --limit 'k3s_servers:k3s_workers'
-	$(PLAYBOOK) -i "$(INVENTORY)" ansible/playbooks/k3s.yaml $(K3S_VAULT_ARGS)
+	$(PLAYBOOK) -i "$(INVENTORY)" ansible/playbooks/k3s.yaml
 
 deploy-k8s: $(RESOLVED)
 	$(LOCAL_PLAYBOOK) ansible/playbooks/release.yaml -e 'build_release_file=$(RELEASE)' -e '{"start_groups": ["k3s_servers", "k3s_workers"]}'

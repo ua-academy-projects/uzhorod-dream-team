@@ -13,8 +13,6 @@ argument_specs:
         description: Private scratch space for rendered manifests and secret env files on the server.
       k8s_app_hybrid:
         type: raw
-      k8s_app_registry_host:
-        type: raw
       k8s_app_instance_connection_name:
         type: raw
       k8s_app_postgres_host:
@@ -22,9 +20,6 @@ argument_specs:
         description: Only used when the database is not Cloud SQL.
       k8s_app_rollout_timeout:
         type: str
-      k8s_app_kubectl_image:
-        type: str
-        description: Same Kubernetes minor version as the cluster; refreshes the registry pull secret.
       k8s_app_rabbitmq_image:
         type: str
       k8s_app_redis_image:

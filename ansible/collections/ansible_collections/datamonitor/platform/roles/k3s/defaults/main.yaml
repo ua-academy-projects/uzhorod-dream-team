@@ -15,3 +15,19 @@ k3s_config_path: "{{ k3s_config_dir }}/config.yaml"
 k3s_install_script: /usr/local/sbin/k3s-install.sh
 k3s_role: server
 k3s_service_name: "{{ 'k3s' if k3s_role == 'server' else 'k3s-agent' }}"
+# Secret Manager secret with the join token (created by Terraform, filled on the first run).
+k3s_token_secret_id: "{{ clouds.gcp.kubernetes.token_secret_id | default('datamonitor-k3s-token') }}"
+k3s_token_project: "{{ clouds.gcp.project_id }}"
+# Kubelet image credential provider: nodes pull from Artifact Registry with their
+# own service account, so no pull secret has to be created or refreshed.
+# auth-provider-gcp publishes no binaries; it is built once on the controller
+# from this pinned commit (same minor version as Kubernetes) and cached.
+k3s_credential_provider_enabled: "{{ deployment_cloud == 'gcp' }}"
+k3s_credential_provider_tag: auth-provider-gcp/v37.3.1
+k3s_credential_provider_commit: 9b7054b6964a275904f52bc0bb4b6d75cd475810
+k3s_credential_provider_build_image: golang:1.27-alpine
+k3s_credential_provider_cache: "{{ deployment_root }}/.deploy/bin/auth-provider-gcp-{{ k3s_credential_provider_commit[:12] }}"
+# K3s reads the provider from these default paths.
+k3s_credential_provider_dir: /var/lib/rancher/credentialprovider
+k3s_credential_provider_match_images:
+  - "{{ region }}-docker.pkg.dev"

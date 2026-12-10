@@ -34,8 +34,13 @@
   ansible.builtin.include_tasks: external_secrets.yaml
   when: not ansible_check_mode
 
-- name: Create the Artifact Registry pull secret for the first rollout
-  ansible.builtin.include_tasks: registry.yaml
+# Nodes pull with the kubelet credential provider (k3s role); remove the pull
+# secret and its refresh CronJob left by earlier releases.
+- name: Remove the old registry pull secret and its refresh job
+  ansible.builtin.command:
+    argv: "{{ k8s_app_kubectl + ['-n', k8s_app_namespace, 'delete', '--ignore-not-found', 'cronjob/registry-refresh', 'rolebinding/registry-refresh', 'role/registry-refresh', 'serviceaccount/registry-refresh', 'secret/artifact-registry'] }}"
+  register: k8s_app_registry_cleanup
+  changed_when: "'deleted' in k8s_app_registry_cleanup.stdout"
   when: not ansible_check_mode
 
 - name: Render the application manifests
@@ -43,12 +48,12 @@
     src: "{{ item }}.yaml.j2"
     dest: "{{ k8s_app_work_dir }}/{{ item }}.yaml"
     mode: '0600'
-  loop: "{{ ['registry-refresh'] + datamonitor_image_services + (['rabbitmq', 'redis'] if k8s_app_hybrid | bool else []) }}"
+  loop: "{{ datamonitor_image_services + (['rabbitmq', 'redis'] if k8s_app_hybrid | bool else []) }}"
 
 - name: Apply the application manifests
   ansible.builtin.command:
     argv: "{{ k8s_app_kubectl + ['apply', '-f', k8s_app_work_dir ~ '/' ~ item ~ '.yaml'] }}"
-  loop: "{{ (['rabbitmq', 'redis'] if k8s_app_hybrid | bool else []) + ['registry-refresh'] + datamonitor_image_services }}"
+  loop: "{{ (['rabbitmq', 'redis'] if k8s_app_hybrid | bool else []) + datamonitor_image_services }}"
   register: k8s_app_apply
   changed_when: k8s_app_apply.stdout_lines | reject('search', ' unchanged$') | list | length > 0
   when: not ansible_check_mode

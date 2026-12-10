@@ -182,9 +182,10 @@ module "gcp_kubernetes_nodes" {
   count  = local.k3s_node_identity ? 1 : 0
   source = "./modules/kubernetes-nodes/gcp"
 
-  project_id = local.infrastructure.clouds.gcp.project_id
-  account_id = local.gcp_kubernetes.node_account_id
-  repository = module.gcp_registry[0].repository
+  project_id      = local.infrastructure.clouds.gcp.project_id
+  account_id      = local.gcp_kubernetes.node_account_id
+  token_secret_id = try(local.gcp_kubernetes.token_secret_id, "datamonitor-k3s-token")
+  repository      = module.gcp_registry[0].repository
   secret_ids = toset([
     for service in keys(local.gcp_secret_services) : module.gcp_secrets[0].env_secret_ids[service]
   ])

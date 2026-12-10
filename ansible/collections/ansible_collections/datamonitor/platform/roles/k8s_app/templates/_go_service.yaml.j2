@@ -24,8 +24,6 @@ spec:
       annotations:
         datamonitor/release: {{ app_release_commit | default('unknown') | to_json }}
     spec:
-      imagePullSecrets:
-        - name: artifact-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
