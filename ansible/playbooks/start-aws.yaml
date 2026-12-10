@@ -3,8 +3,6 @@
   hosts: localhost
   connection: local
   gather_facts: false
-  vars_files:
-    - "{{ lookup('env', 'DATAMONITOR_CONFIG') | default(playbook_dir ~ '/../../config/config.json', true) }}"
   pre_tasks:
     - name: Validate the AWS deployment configuration before starting instances
       ansible.builtin.import_role:
@@ -28,8 +26,13 @@
       vars:
         aws_resource_key: "{{ item.value.resource_key | default(item.key) }}"
         aws_instance_name: "{{ item.value.name | default(clouds.aws.name ~ '-' ~ aws_resource_key) }}"
-      loop: "{{ instances | dict2items }}"
+      loop: "{{ datamonitor_instances | dict2items }}"
       when: (item.value.cloud | default(defaults.cloud)) == 'aws'
+
+    - name: Add the generated AWS bastion when AWS service VMs are configured
+      ansible.builtin.set_fact:
+        aws_expected_instances: "{{ (aws_expected_instances | default([])) + [clouds.aws.name ~ '-bastion'] }}"
+      when: aws_expected_instances | default([]) | length > 0
 
     - name: Find configured AWS service instances
       amazon.aws.ec2_instance_info:

@@ -1,0 +1,70 @@
+---
+- name: Check whether the AWS CLI is already installed
+  ansible.builtin.command:
+    argv: [aws, --version]
+  register: aws_cli_version
+  changed_when: false
+  failed_when: false
+
+- name: Install AWS CLI prerequisites
+  ansible.builtin.apt:
+    name: [curl, unzip]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: aws_cli_version.rc != 0
+
+- name: Detect the AWS CLI package architecture
+  ansible.builtin.command:
+    argv: [uname, -m]
+  register: aws_cli_machine_arch
+  changed_when: false
+  when: aws_cli_version.rc != 0
+
+- name: Map the machine architecture to an AWS CLI package
+  ansible.builtin.set_fact:
+    aws_cli_arch: "{{ {'x86_64': 'x86_64', 'aarch64': 'aarch64'}.get(aws_cli_machine_arch.stdout | trim, '') }}"
+  when: aws_cli_version.rc != 0
+
+- name: Require a supported AWS CLI architecture
+  ansible.builtin.assert:
+    that: aws_cli_arch | length > 0
+    fail_msg: "Unsupported AWS CLI architecture: {{ aws_cli_machine_arch.stdout | default('unknown') }}"
+  when: aws_cli_version.rc != 0
+
+- name: Download the official AWS CLI v2 installer
+  ansible.builtin.get_url:
+    url: "https://awscli.amazonaws.com/awscli-exe-linux-{{ aws_cli_arch }}.zip"
+    dest: /tmp/datamonitor-awscliv2.zip
+    mode: '0600'
+  when: aws_cli_version.rc != 0
+
+- name: Extract the AWS CLI v2 installer
+  ansible.builtin.unarchive:
+    src: /tmp/datamonitor-awscliv2.zip
+    dest: /tmp
+    remote_src: true
+  when: aws_cli_version.rc != 0
+
+- name: Install AWS CLI v2
+  ansible.builtin.command:
+    argv:
+      - /tmp/aws/install
+      - --bin-dir
+      - /usr/local/bin
+      - --install-dir
+      - /usr/local/aws-cli
+  args:
+    creates: /usr/local/aws-cli/v2/current
+  when: aws_cli_version.rc != 0
+
+- name: Remove the AWS CLI installer archive
+  ansible.builtin.file:
+    path: /tmp/datamonitor-awscliv2.zip
+    state: absent
+  when: aws_cli_version.rc != 0
+
+- name: Verify the AWS CLI installation
+  ansible.builtin.command:
+    argv: [aws, --version]
+  changed_when: false

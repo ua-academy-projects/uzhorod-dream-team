@@ -5,27 +5,64 @@ regions:
 filters:
   instance-state-name: running
 {% set aws_vm_names = [] %}
-{% for key, vm in instances.items() %}
+{% for key, vm in datamonitor_instances.items() %}
 {% if (vm.cloud | default(defaults.cloud, true)) == 'aws' %}
 {% set resource_key = vm.resource_key | default(key, true) %}
 {% set name = vm.name | default(clouds.aws.name ~ '-' ~ resource_key, true) %}
 {% set _ = aws_vm_names.append(name) %}
 {% endif %}
 {% endfor %}
+{% if datamonitor_aws_instances | length > 1 %}
+{% set _ = aws_vm_names.append(clouds.aws.name ~ '-bastion') %}
+{% endif %}
   tag:Name: {{ aws_vm_names | to_json }}
 hostnames:
   - instance-id
 compose:
   ansible_host: instance_id
   ansible_connection: "'amazon.aws.aws_ssm'"
-  ansible_user: {{ ("'" ~ (clouds.aws.ansible.ssh_user | default('ubuntu')) ~ "'") | to_json }}
   ansible_aws_ssm_region: {{ ("'" ~ clouds.aws.region ~ "'") | to_json }}
   ansible_aws_ssm_bucket_name: {{ ("'" ~ clouds.aws.ansible.ssm.bucket_name ~ "'") | to_json }}
+  ansible_aws_ssm_bucket_sse_mode: "'AES256'"
 groups:
-{% for role in ['bastion', 'fetcher', 'history', 'postgres', 'ui'] %}
+  # Lets a combined GCP+AWS inventory tell the clouds apart.
+  cloud_aws: "True"
+{% for role in ['bastion'] + (services.keys() | list) %}
   {{ role }}: {{ ("tags.Service == '" ~ role ~ "'") | to_json }}
 {% endfor %}
-  internal: {{ "tags.Service in ['fetcher', 'history', 'postgres', 'ui']" | to_json }}
+{% set custom_groups = namespace(names=[]) %}
+{% for key, vm in datamonitor_instances.items() %}
+{% if (vm.cloud | default(defaults.cloud, true)) == 'aws' %}
+{% for group_name in vm.groups | default([]) %}
+{% if group_name not in custom_groups.names %}
+{% set _ = custom_groups.names.append(group_name) %}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% endfor %}
+{% for group_name in custom_groups.names | sort %}
+  {{ group_name }}: {{ ("'" ~ group_name ~ "' in tags.Groups.split(',')") | to_json }}
+{% endfor %}
+  internal: {{ ("tags.Service in " ~ (services.keys() | list | to_json)) | to_json }}
+{# OS groups mirror the GCP inventory: resolve each VM's image key to its AMI name pattern. #}
+{% set aws_images = clouds.aws.compute.images %}
+{% for os in ['ubuntu', 'debian'] %}
+{% set names = [] %}
+{% for key, vm in datamonitor_instances.items() %}
+{% if (vm.cloud | default(defaults.cloud, true)) == 'aws' %}
+{% set image_key = vm.image | default(clouds.aws.compute.defaults.os, true) %}
+{% if os in (aws_images[image_key].name_pattern | default(image_key)) | lower %}
+{% set _ = names.append(vm.name | default(clouds.aws.name ~ '-' ~ (vm.resource_key | default(key, true)), true)) %}
+{% endif %}
+{% endif %}
+{% endfor %}
+{% if datamonitor_aws_instances | length > 1 and os in (aws_images[clouds.aws.compute.bastion.os].name_pattern | default(clouds.aws.compute.bastion.os)) | lower %}
+{% set _ = names.append(clouds.aws.name ~ '-bastion') %}
+{% endif %}
+{% if names %}
+  os_{{ os }}: {{ ("tags.Name in " ~ (names | to_json)) | to_json }}
+{% endif %}
+{% endfor %}
 keyed_groups:
   - key: tags.Service
     prefix: service

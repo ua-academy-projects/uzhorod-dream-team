@@ -7,62 +7,35 @@
     fail_msg: Specify an AWS Secrets Manager secret ID and destination.
 
 - name: Install the AWS CLI for instance-profile secret access
-  ansible.builtin.apt:
-    name: awscli
-    state: present
-    update_cache: true
-    cache_valid_time: 3600
+  ansible.builtin.include_role:
+    name: aws_cli
 
-- name: Read the service environment using the VM instance profile
+- name: Install the secret writer for instance-profile access
+  ansible.builtin.copy:
+    src: aws-secret-to-env.py
+    dest: /usr/local/sbin/datamonitor-secret-to-env
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Fetch and write the service environment on the VM
   ansible.builtin.command:
     argv:
-      - aws
-      - secretsmanager
-      - get-secret-value
+      - python3
+      - /usr/local/sbin/datamonitor-secret-to-env
       - --region
       - "{{ region }}"
       - --secret-id
       - "{{ secret_access_secret_id }}"
-      - --query
-      - SecretString
-      - --output
-      - text
+      - --destination
+      - "{{ secret_access_dest }}"
+      - --endpoints-json
+      - "{{ secret_access_url_endpoints | default([]) | to_json }}"
   register: secret_access_payload
-  changed_when: false
+  changed_when: secret_access_payload.stdout == 'changed'
   no_log: true
 
-- name: Require a nonempty environment payload
-  ansible.builtin.assert:
-    that:
-      - secret_access_payload.stdout | trim | length > 0
-    fail_msg: The AWS service environment secret must not be empty.
-  no_log: true
-
-- name: Prepare the private environment content
-  ansible.builtin.set_fact:
-    secret_access_environment: "{{ secret_access_payload.stdout }}"
-  no_log: true
-
-- name: Apply explicit URL endpoint overrides before writing the environment
-  ansible.builtin.include_tasks: endpoint.yaml
-  loop: "{{ secret_access_url_endpoints | default([]) }}"
-  loop_control:
-    loop_var: secret_access_endpoint
-    label: "{{ secret_access_endpoint.variable }}"
-  no_log: true
-
-- name: Write the service environment with private permissions
-  ansible.builtin.copy:
-    content: "{{ secret_access_environment }}"
-    dest: "{{ secret_access_dest }}"
-    owner: root
-    group: root
-    mode: '0600'
-  no_log: true
-  diff: false
-
-- name: Clear the temporary secret payload
+- name: Clear the temporary result
   ansible.builtin.set_fact:
     secret_access_payload: {}
-    secret_access_environment: ''
   no_log: true

@@ -1,0 +1,41 @@
+---
+- name: Verify intercloud subnet routers
+  hosts: bastion
+  become: true
+  gather_facts: false
+  roles:
+    - role: config
+  tasks:
+    - name: Verify router bootstrap for mixed-cloud deployments
+      when: datamonitor_intercloud_enabled | bool
+      block:
+        - name: Wait for cloud-init router bootstrap to finish
+          ansible.builtin.command:
+            argv: [cloud-init, status, --wait]
+          register: router_cloud_init
+          changed_when: false
+
+        - name: Check IPv4 forwarding is enabled
+          ansible.builtin.command:
+            argv: [sysctl, -n, net.ipv4.ip_forward]
+          register: router_forwarding
+          changed_when: false
+
+        - name: Require IPv4 forwarding for subnet routing
+          ansible.builtin.assert:
+            that:
+              - router_forwarding.stdout | trim == '1'
+
+        - name: Check the Tailscale router is connected
+          ansible.builtin.command:
+            argv: [tailscale, status, --json]
+          register: router_tailscale_status
+          changed_when: false
+          retries: 30
+          delay: 10
+          until: (router_tailscale_status.stdout | from_json).BackendState == 'Running'
+
+        - name: Require Tailscale to be running
+          ansible.builtin.assert:
+            that:
+              - (router_tailscale_status.stdout | from_json).BackendState == 'Running'
