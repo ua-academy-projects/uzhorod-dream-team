@@ -6,7 +6,7 @@
   pre_tasks:
     - name: Validate the AWS deployment configuration before starting instances
       ansible.builtin.import_role:
-        name: validate
+        name: datamonitor.platform.validate
       vars:
         deployment_cloud: aws
       tags: [always]

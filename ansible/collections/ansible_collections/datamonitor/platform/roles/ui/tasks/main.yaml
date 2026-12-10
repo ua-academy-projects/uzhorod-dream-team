@@ -1,0 +1,158 @@
+---
+- name: Validate UI deployment settings
+  ansible.builtin.assert:
+    that:
+    - ui_port | int > 0
+    - ui_port | int < 65536
+    - ui_http_port | int > 0
+    - ui_http_port | int < 65536
+    - ui_https_port | int > 0
+    - ui_https_port | int < 65536
+    - ([ui_port | int, ui_http_port | int, ui_https_port | int] | unique | length) == 3
+    - ui_wait_timeout | int > 0
+    - not (ui_https_enabled | bool) or (ui_http_port | int == 80 and ui_https_port | int == 443)
+    fail_msg: Use distinct valid ports, a positive wait timeout and public ports 80/443 for IP HTTPS.
+- name: Validate release and authenticate to Artifact Registry
+  ansible.builtin.include_role:
+    name: datamonitor.platform.registry_access
+
+- name: Get application code
+  ansible.builtin.include_role:
+    name: datamonitor.platform.app_source
+  vars:
+    app_source_dir: '{{ ui_app_dir }}'
+    app_source_repo: "{{ application.repo_url }}"
+    app_source_ref: "{{ app_release_commit | default(application.repo_branch) }}"
+- name: Read the shared Compose definition
+  ansible.builtin.slurp:
+    src: '{{ ui_compose_dir }}/docker-compose.yml'
+  register: ui_compose_source
+- name: Parse the shared Compose definition
+  ansible.builtin.set_fact:
+    ui_compose_base: '{{ ui_compose_source.content | b64decode | from_yaml }}'
+    ui_tls_ready: false
+    ui_certificate_ip: '{{ ui_public_ip }}'
+- name: Create nginx and certificate directories
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+  - '{{ ui_nginx_dir }}'
+  - '{{ ui_nginx_log_dir }}'
+  - '{{ ui_acme_webroot }}'
+  - /etc/letsencrypt
+- name: Rotate the nginx logs written to the host
+  ansible.builtin.copy:
+    dest: /etc/logrotate.d/datamonitor-nginx
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      {{ ui_nginx_log_dir }}/*.log {
+          daily
+          rotate 7
+          maxsize 50M
+          compress
+          delaycompress
+          missingok
+          notifempty
+          copytruncate
+      }
+- name: Prepare the UI environment
+  ansible.builtin.include_role:
+    name: datamonitor.platform.secret_access
+  vars:
+    secret_access_project: "{{ project_id }}"
+    secret_access_secret_id: "{{ secret_manager.services.ui.secret_id }}"
+    secret_access_dest: '{{ ui_compose_dir }}/ui/.env'
+    secret_access_url_endpoints: "{{ [{'variable': 'REDIS_URL', 'schemes': ['redis', 'rediss'], 'host': compute.instances.postgres.network_ip, 'port': ports.redis}] if application.app_backend == 'hybrid' else [] }}"
+  when: not ansible_check_mode
+- name: Deploy UI and nginx
+  block:
+  - name: Prepare IP HTTPS and replace legacy certificate renewal
+    ansible.builtin.include_tasks: https_prepare.yaml
+    when:
+    - ui_https_enabled | bool
+    - not ansible_check_mode
+  - name: Disable old certificate renewal when HTTPS is disabled
+    ansible.builtin.include_tasks: https_disable.yaml
+    when:
+    - not (ui_https_enabled | bool)
+    - not ansible_check_mode
+  - name: Configure nginx for the available certificate
+    ansible.builtin.include_tasks: nginx.yaml
+  - name: Deploy UI and nginx containers
+    ansible.builtin.include_role:
+      name: datamonitor.platform.compose_app
+    vars:
+      compose_app_dir: '{{ ui_compose_dir }}'
+      compose_app_template: '{{ deployment_roles_dir }}/ui/templates/compose.ui.yaml.j2'
+      compose_app_files:
+      - compose.ui.yaml
+      compose_app_env_files:
+      - ui/.env
+      compose_app_profiles:
+      - ui
+      compose_app_services:
+      - ui
+      - nginx
+      compose_app_dependencies: true
+      compose_app_wait_timeout: '{{ ui_wait_timeout }}'
+  - name: Apply nginx configuration before certificate validation
+    ansible.builtin.meta: flush_handlers
+  - name: Obtain or renew the IP certificate and enable HTTPS
+    ansible.builtin.include_tasks: https_issue.yaml
+    when:
+    - ui_https_enabled | bool
+    - not ansible_check_mode
+  - name: Check the UI application on localhost
+    ansible.builtin.uri:
+      url: http://127.0.0.1:{{ ui_port }}/
+      use_proxy: false
+      status_code: 200
+      timeout: 10
+    register: ui_health
+    until: ui_health is succeeded
+    retries: 12
+    delay: 5
+    when: not ansible_check_mode
+  - name: Check the nginx HTTP endpoint
+    ansible.builtin.uri:
+      url: http://{{ '127.0.0.1' if ui_bind_ip == '0.0.0.0' else ui_bind_ip }}:{{ ui_http_port }}/healthz
+      use_proxy: false
+      status_code: 200
+      timeout: 5
+    register: ui_nginx_health
+    until: ui_nginx_health is succeeded
+    retries: 12
+    delay: 5
+    when: not ansible_check_mode
+  - name: Check HTTPS including the public certificate
+    ansible.builtin.uri:
+      url: https://{{ ui_certificate_ip }}/
+      use_proxy: false
+      validate_certs: true
+      status_code: 200
+      timeout: 10
+    register: ui_https_health
+    until: ui_https_health is succeeded
+    retries: 6
+    delay: 5
+    when:
+    - ui_https_enabled | bool
+    - not ansible_check_mode
+  - name: Remove the legacy shared environment
+    ansible.builtin.include_role:
+      name: datamonitor.platform.compose_app
+      tasks_from: cleanup.yaml
+    vars:
+      compose_app_dir: '{{ ui_compose_dir }}'
+  always:
+  - name: Restore certificate renewal even if HTTPS preparation or deployment fails
+    ansible.builtin.include_tasks: https_restore.yaml
+    when:
+    - ui_https_enabled | bool
+    - not ansible_check_mode

@@ -1,0 +1,5 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Install the AWS CLI v2 on an EC2 instance

@@ -26,8 +26,8 @@
 
   roles:
     # Resolved VMs and load balancer addresses (.deploy/resolved.json).
-    - role: config
-    - role: k3s
+    - role: datamonitor.platform.config
+    - role: datamonitor.platform.k3s
 
 - name: Join K3s worker nodes
   hosts: k3s_workers
@@ -56,5 +56,5 @@
 
   roles:
     # Resolved VMs and load balancer addresses (.deploy/resolved.json).
-    - role: config
-    - role: k3s
+    - role: datamonitor.platform.config
+    - role: datamonitor.platform.k3s

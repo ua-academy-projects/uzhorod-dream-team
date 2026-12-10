@@ -6,11 +6,11 @@
   pre_tasks:
     - name: Validate shared deployment settings
       ansible.builtin.import_role:
-        name: validate
+        name: datamonitor.platform.validate
       tags: [always]
   tasks:
     # kubectl on any server reaches the whole cluster; one server is enough.
     - name: Deploy from the first K3s server
       ansible.builtin.include_role:
-        name: k8s_app
+        name: datamonitor.platform.k8s_app
       when: inventory_hostname == groups['k3s_servers'] | sort | first

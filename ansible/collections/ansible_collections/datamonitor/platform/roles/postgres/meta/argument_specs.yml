@@ -1,0 +1,20 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Deploy PostgreSQL, RabbitMQ and Redis with Docker Compose
+    options:
+      postgres_app_dir:
+        type: raw
+      postgres_compose_dir:
+        type: raw
+      postgres_bind_ip:
+        type: raw
+      postgres_port:
+        type: raw
+      redis_port:
+        type: raw
+      rabbitmq_port:
+        type: raw
+      postgres_wait_timeout:
+        type: int

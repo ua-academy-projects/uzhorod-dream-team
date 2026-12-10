@@ -122,7 +122,7 @@ Changing an SSH port also requires an explicit SSH configuration migration.
 | `config/config.schema.json` | `make config-validate`, `make tf-plan` | Перевірка повного JSON-конфігу перед Terraform plan. |
 | `monitoring.json` | Terraform та Ansible | Спільні налаштування моніторингу. |
 | `.deploy/resolved.json` | Ansible (роль `config`) | ВМ, теги, firewall-правила, розраховані Terraform-модулем `vm-config` (`make resolve`). |
-| `ansible/roles/validate/files/monitoring.schema.json` | Ansible | Перевірка `monitoring.json` до роботи з VM. |
+| `ansible/collections/ansible_collections/datamonitor/platform/roles/validate/files/monitoring.schema.json` | Ansible | Перевірка `monitoring.json` до роботи з VM. |
 | `ansible.cfg` | Ansible CLI через Makefile | Шляхи ролей/collections, inventory, Python discovery, SSH timeout та pipelining. |
 | `terraform/bootstrap/bootstrap.env`, операторські tfvars | Локальні bootstrap/Terraform команди | Дані акаунта, авторизації та дозволених операторів; не комітити. |
 
@@ -257,7 +257,7 @@ Three K3s servers (`k3s_servers`, embedded etcd, control-plane taint) and worker
 - **API load balancer.** `clouds.gcp.internal_load_balancers.k3s-api` (`ip_index` 30) puts a GCP internal TCP load balancer at `10.10.0.30:6443` in front of the servers. Workers, the bastion and `kubectl` use it. Servers join the first server directly: a passthrough load balancer answers a backend's own requests locally, before K3s runs there.
 - **Node identity.** `clouds.gcp.kubernetes` gives every node the `datamonitor-k3s-node` service account: Cloud SQL client, Artifact Registry reader and read access to the service secrets.
 - **Application.** `make deploy-k8s` deploys the same release images as the VMs to the `datamonitor` namespace: fetcher, history, ui behind Traefik, and RabbitMQ/Redis for `APP_BACKEND=hybrid`. A CronJob refreshes the registry pull token every 30 minutes.
-- **Secrets through Helm.** The [External Secrets Operator](https://external-secrets.io) is installed from its Helm chart (version pinned in `ansible/roles/k8s_app/defaults/main.yaml`) by the Helm controller built into K3s: a `HelmChart` resource, no helm binary. A `ClusterSecretStore` reads GCP Secret Manager as the node service account, and one `ExternalSecret` per service turns the stored `.env` file into the `<service>-env` secret (Compose quote rules, broker/cache URLs pointed at the in-cluster services) and re-syncs it every hour. Ansible restarts the workloads only when a secret really changed.
+- **Secrets through Helm.** The [External Secrets Operator](https://external-secrets.io) is installed from its Helm chart (version pinned in `ansible/collections/ansible_collections/datamonitor/platform/roles/k8s_app/defaults/main.yaml`) by the Helm controller built into K3s: a `HelmChart` resource, no helm binary. A `ClusterSecretStore` reads GCP Secret Manager as the node service account, and one `ExternalSecret` per service turns the stored `.env` file into the `<service>-env` secret (Compose quote rules, broker/cache URLs pointed at the in-cluster services) and re-syncs it every hour. Ansible restarts the workloads only when a secret really changed.
 
 ```bash
 make tf-plan            # review, then apply the plan

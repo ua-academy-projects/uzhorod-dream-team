@@ -4,9 +4,9 @@ version: 1.0.0
 readme: COLLECTION.md
 authors:
   - Dmytro Nazaruk
-description: GCP provisioning and immutable application deployment
+description: Multi-cloud (GCP, AWS) provisioning, Docker Compose and K3s deployment of the Data Monitor application
 license: []
-tags: [gcp, docker, infrastructure]
+tags: [gcp, aws, docker, k3s, infrastructure]
 dependencies:
   community.docker: ">=3.8.0,<6.0.0"
   google.cloud: ">=1.15.0"

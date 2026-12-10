@@ -4,8 +4,8 @@
   connection: local
   gather_facts: false
   roles:
-    - role: validate
-    - role: inventory
+    - role: datamonitor.platform.validate
+    - role: datamonitor.platform.inventory
     - role: datamonitor.platform.power
       vars:
         power_project: "{{ project_id }}"

@@ -1,0 +1,14 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Deploy the fetcher service with Docker Compose
+    options:
+      fetcher_app_dir:
+        type: raw
+      fetcher_compose_dir:
+        type: raw
+      fetcher_wait_timeout:
+        type: int
+      fetcher_port:
+        type: raw

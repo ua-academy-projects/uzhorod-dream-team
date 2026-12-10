@@ -4,5 +4,5 @@
   connection: local
   gather_facts: false
   roles:
-    - role: validate
-    - role: images
+    - role: datamonitor.platform.validate
+    - role: datamonitor.platform.images

@@ -8,11 +8,11 @@
   pre_tasks:
     - name: Validate shared deployment settings
       ansible.builtin.import_role:
-        name: validate
+        name: datamonitor.platform.validate
       tags: [always]
 
   roles:
     - role: datamonitor.platform.connection
       when: deployment_cloud == 'gcp'
-    - role: bastion
+    - role: datamonitor.platform.bastion
       when: deployment_cloud == 'gcp'

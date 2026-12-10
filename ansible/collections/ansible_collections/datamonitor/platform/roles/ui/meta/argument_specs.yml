@@ -1,0 +1,41 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Deploy the UI and nginx with TLS certificates
+    options:
+      ui_app_dir:
+        type: raw
+      ui_compose_dir:
+        type: raw
+      ui_wait_timeout:
+        type: int
+      ui_port:
+        type: raw
+        description: Host loopback port; the application listens on 8000 inside the container.
+      ui_http_port:
+        type: raw
+      ui_https_port:
+        type: raw
+      ui_bind_ip:
+        type: str
+      ui_https_enabled:
+        type: raw
+      ui_public_ip:
+        type: raw
+        description: Prefer the address discovered by the AWS inventory; GCP falls back to its metadata service.
+      ui_nginx_dir:
+        type: str
+      ui_nginx_log_dir:
+        type: str
+        description: Host directory for nginx access/error logs; the Ops Agent ships access.log to Cloud Logging.
+      ui_acme_webroot:
+        type: str
+      ui_certbot_dir:
+        type: str
+      ui_certbot_package:
+        type: str
+      ui_docker_cli:
+        type: str
+      ui_certbot_argv:
+        type: list

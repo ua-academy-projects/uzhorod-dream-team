@@ -1,0 +1,5 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Validate config.json and monitoring.json before touching any VM

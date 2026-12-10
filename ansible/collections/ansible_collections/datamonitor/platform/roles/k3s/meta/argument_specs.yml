@@ -1,0 +1,34 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Install K3s as a server or an agent and join the cluster
+    options:
+      k3s_version:
+        type: str
+      k3s_initial_server:
+        type: raw
+      k3s_initial_server_address:
+        type: raw
+      k3s_api_address:
+        type: raw
+        description: 'Stable private API address: clouds.gcp.internal_load_balancers.k3s-api.ip_index, resolved by Terraform;
+          falls back to the first server when no load balancer is configured.'
+      k3s_api_port:
+        type: raw
+      k3s_api_endpoint:
+        type: raw
+      k3s_server_join_endpoint:
+        type: raw
+        description: 'Servers join the first server directly: a GCP internal passthrough load balancer always answers a backend
+          VM''s own requests locally, before K3s runs there.'
+      k3s_config_dir:
+        type: str
+      k3s_config_path:
+        type: raw
+      k3s_install_script:
+        type: str
+      k3s_role:
+        type: str
+      k3s_service_name:
+        type: raw

@@ -1,0 +1,30 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Deploy one Go HTTP service with Compose and wait for its health check
+    options:
+      http_service_name:
+        type: str
+        required: true
+        description: Service name (fetcher, history).
+      http_service_template:
+        type: path
+        required: true
+        description: Compose template on the controller.
+      http_service_app_dir:
+        type: path
+        required: true
+        description: Application checkout on the VM.
+      http_service_compose_dir:
+        type: path
+        required: true
+        description: Compose project directory on the VM.
+      http_service_port:
+        type: raw
+        required: true
+        description: Port the health check calls.
+      http_service_wait_timeout:
+        type: raw
+        required: true
+        description: Seconds to wait for the service to become healthy.

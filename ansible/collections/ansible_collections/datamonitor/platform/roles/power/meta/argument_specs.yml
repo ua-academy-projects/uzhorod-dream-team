@@ -1,0 +1,18 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Start existing stopped GCP VMs
+    options:
+      power_project:
+        type: str
+        required: true
+        description: GCP project.
+      power_zone:
+        type: str
+        required: true
+        description: GCP zone.
+      power_instance_names:
+        type: raw
+        required: true
+        description: VM names to start when stopped.

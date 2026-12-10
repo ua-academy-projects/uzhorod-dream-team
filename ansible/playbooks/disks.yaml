@@ -5,5 +5,5 @@
   gather_facts: false
   roles:
     - role: datamonitor.platform.connection
-    - role: config
-    - role: data_disks
+    - role: datamonitor.platform.config
+    - role: datamonitor.platform.data_disks

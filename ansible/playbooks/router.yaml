@@ -4,7 +4,7 @@
   become: true
   gather_facts: false
   roles:
-    - role: config
+    - role: datamonitor.platform.config
   tasks:
     - name: Verify router bootstrap for mixed-cloud deployments
       when: datamonitor_intercloud_enabled | bool

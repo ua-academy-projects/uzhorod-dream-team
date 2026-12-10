@@ -1,0 +1,14 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Validate a release manifest (commit and image digests)
+    options:
+      release_manifest_commit:
+        type: str
+        required: true
+        description: Application commit of the release.
+      release_manifest_images:
+        type: dict
+        required: true
+        description: Service name to image reference with digest.

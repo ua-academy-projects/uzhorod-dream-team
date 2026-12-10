@@ -6,7 +6,7 @@
   pre_tasks:
     - name: Validate configuration
       ansible.builtin.import_role:
-        name: validate
+        name: datamonitor.platform.validate
       tags: [always]
   roles:
     - role: datamonitor.platform.connection

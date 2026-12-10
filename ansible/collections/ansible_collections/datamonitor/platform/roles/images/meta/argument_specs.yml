@@ -1,0 +1,13 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Build or reuse application images and write the release manifest
+    options:
+      build_source_dir:
+        type: raw
+      build_services:
+        type: raw
+        description: build_registry comes from the config role (a dependency of this role).
+      build_release_file:
+        type: raw

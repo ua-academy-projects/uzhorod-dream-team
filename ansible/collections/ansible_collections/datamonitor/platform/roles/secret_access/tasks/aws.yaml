@@ -8,7 +8,7 @@
 
 - name: Install the AWS CLI for instance-profile secret access
   ansible.builtin.include_role:
-    name: aws_cli
+    name: datamonitor.platform.aws_cli
 
 - name: Install the secret writer for instance-profile access
   ansible.builtin.copy:

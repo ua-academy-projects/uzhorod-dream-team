@@ -1,0 +1,89 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Derive deployment variables from config.json and the Terraform resolver output
+    options:
+      datamonitor_resolved_file:
+        type: raw
+        description: VMs are resolved once by Terraform (modules/vm-config) and written to .deploy/resolved.json by `make
+          resolve`; Ansible never re-derives them.
+      datamonitor_resolved:
+        type: raw
+      datamonitor_instances:
+        type: raw
+      deployment_root:
+        type: raw
+      deployment_roles_dir:
+        type: raw
+        description: Roles of the datamonitor.platform collection (Compose templates are rendered by other roles).
+      deployment_inventory:
+        type: raw
+      deployment_aws_inventory:
+        type: raw
+      deployment_cloud:
+        type: raw
+      datamonitor_active_clouds:
+        type: raw
+      datamonitor_intercloud_enabled:
+        type: raw
+      project_id:
+        type: raw
+        description: Normalized cloud aliases preserve the service-role interface while allowing the GCP and AWS deployment
+          flows to run independently.
+      region:
+        type: raw
+      zone:
+        type: raw
+      bootstrap:
+        type: raw
+      network:
+        type: raw
+      datamonitor_gcp_firewall:
+        type: raw
+        description: Edge rules from config plus the rules generated from network_flows (by Terraform).
+      firewall:
+        type: raw
+      cloud_sql:
+        type: raw
+      database:
+        type: raw
+      registry:
+        type: raw
+      build_registry:
+        type: raw
+      datamonitor_aws_secret_services:
+        type: raw
+      datamonitor_image_services:
+        type: raw
+        description: Service registry (config.json "services") and names derived from it.
+      datamonitor_gcp_secret_services:
+        type: raw
+      datamonitor_gcp_secret_manager:
+        type: raw
+      secret_manager:
+        type: raw
+      datamonitor_gcp_compute_defaults:
+        type: raw
+        description: GCP defaults with the size/os/disk words already translated by Terraform.
+      datamonitor_gcp_instances:
+        type: raw
+      datamonitor_aws_instances:
+        type: raw
+        description: Resolved AWS VMs plus the addresses only the live EC2 inventory knows.
+      compute:
+        type: dict
+      datamonitor_gcp_config:
+        type: dict
+      datamonitor_gcp_compute_view:
+        type: dict
+      deployment_instances:
+        type: raw
+      deployment_app_dir:
+        type: raw
+      deployment_compose_dir:
+        type: raw
+      deployment_ports:
+        type: raw
+      deployment_history_url:
+        type: raw

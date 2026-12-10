@@ -1,0 +1,22 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: 'Harden the GCP bastion: sshd port, UFW firewall and fail2ban'
+    options:
+      bastion_port:
+        type: raw
+      bastion_packages:
+        type: list
+      bastion_cache_valid_time:
+        type: int
+      bastion_max_auth_tries:
+        type: int
+      bastion_fail2ban_maxretry:
+        type: int
+      bastion_fail2ban_findtime:
+        type: int
+      bastion_fail2ban_bantime:
+        type: int
+      bastion_connection_timeout:
+        type: int

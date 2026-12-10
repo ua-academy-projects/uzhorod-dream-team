@@ -1,0 +1,48 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Deploy the application, Redis, RabbitMQ and External Secrets to K3s
+    options:
+      k8s_app_namespace:
+        type: raw
+      k8s_app_kubectl:
+        type: list
+      k8s_app_work_dir:
+        type: str
+        description: Private scratch space for rendered manifests and secret env files on the server.
+      k8s_app_hybrid:
+        type: raw
+      k8s_app_registry_host:
+        type: raw
+      k8s_app_instance_connection_name:
+        type: raw
+      k8s_app_postgres_host:
+        type: raw
+        description: Only used when the database is not Cloud SQL.
+      k8s_app_rollout_timeout:
+        type: str
+      k8s_app_kubectl_image:
+        type: str
+        description: Same Kubernetes minor version as the cluster; refreshes the registry pull secret.
+      k8s_app_rabbitmq_image:
+        type: str
+      k8s_app_redis_image:
+        type: str
+      k8s_app_replicas:
+        type: dict
+      k8s_app_storage:
+        type: dict
+      k8s_app_external_secrets:
+        type: dict
+        description: External Secrets Operator (Helm chart through the K3s Helm controller).
+      k8s_app_secret_services:
+        type: raw
+        description: 'Secrets ESO keeps in sync: one <service>-env per service (+ postgres-env for RabbitMQ/Redis).'
+      k8s_app_secret_names:
+        type: raw
+      k8s_app_endpoints:
+        type: dict
+        description: In-cluster addresses that replace the VM addresses inside the URLs of each environment.
+      k8s_app_broker_endpoint:
+        type: raw

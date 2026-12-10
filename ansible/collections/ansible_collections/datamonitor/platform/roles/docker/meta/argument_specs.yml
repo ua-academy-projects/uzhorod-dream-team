@@ -1,0 +1,10 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Install Docker Engine and the Compose plugin
+    options:
+      docker_packages:
+        type: list
+      docker_cache_valid_time:
+        type: int

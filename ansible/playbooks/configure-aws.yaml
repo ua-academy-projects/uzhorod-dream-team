@@ -30,5 +30,5 @@
           - aws_ssm_bucket_versioning.stdout | trim in ['', 'None']
         fail_msg: S3 versioning must be disabled, not suspended; old versions of Ansible transfer objects may remain.
   roles:
-    - role: validate
-    - role: inventory
+    - role: datamonitor.platform.validate
+    - role: datamonitor.platform.inventory

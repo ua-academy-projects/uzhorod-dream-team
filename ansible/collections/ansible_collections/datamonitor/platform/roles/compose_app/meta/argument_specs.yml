@@ -1,0 +1,77 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  render:
+    short_description: 'Render, start and clean up a Docker Compose project: render step'
+    options:
+      compose_app_dir:
+        type: path
+        required: true
+        description: Compose project directory on the VM.
+      compose_app_template:
+        type: path
+        required: true
+        description: Compose template on the controller.
+      compose_app_files:
+        type: list
+        required: false
+        description: Compose files of the project.
+  start:
+    short_description: 'Render, start and clean up a Docker Compose project: start step'
+    options:
+      compose_app_dir:
+        type: path
+        required: true
+        description: Compose project directory on the VM.
+      compose_app_files:
+        type: list
+        required: false
+        description: Compose files of the project.
+      compose_app_env_files:
+        type: list
+        required: false
+        description: Env files passed to Compose.
+      compose_app_profiles:
+        type: list
+        required: false
+        description: Compose profiles to enable.
+      compose_app_services:
+        type: raw
+        required: false
+        description: Services to start.
+      compose_app_wait_timeout:
+        type: raw
+        required: false
+        description: Seconds to wait for healthy services.
+  cleanup:
+    short_description: 'Render, start and clean up a Docker Compose project: cleanup step'
+    options:
+      compose_app_dir:
+        type: path
+        required: true
+        description: Compose project directory on the VM.
+  main:
+    short_description: Render, start and clean up a Docker Compose project
+    options:
+      compose_app_owner:
+        type: str
+      compose_app_group:
+        type: str
+      compose_app_files:
+        type: list
+      compose_app_env_files:
+        type: list
+      compose_app_profiles:
+        type: list
+      compose_app_build:
+        type: str
+      compose_app_pull:
+        type: str
+      compose_app_dependencies:
+        type: bool
+      compose_app_wait_timeout:
+        type: int
+      compose_app_logging:
+        type: dict
+      compose_app_security:
+        type: dict

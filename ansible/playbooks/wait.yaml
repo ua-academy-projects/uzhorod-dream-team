@@ -4,5 +4,5 @@
   gather_facts: false
   any_errors_fatal: true
   roles:
-    - role: validate
+    - role: datamonitor.platform.validate
     - role: datamonitor.platform.connection

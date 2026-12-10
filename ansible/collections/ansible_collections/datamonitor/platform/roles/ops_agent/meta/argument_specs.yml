@@ -1,0 +1,14 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Install and configure the Google Cloud Ops Agent
+    options:
+      ops_agent_enabled:
+        type: raw
+        required: false
+        description: Install the agent (false removes nothing).
+      ops_agent_config:
+        type: raw
+        required: false
+        description: Ops Agent configuration.

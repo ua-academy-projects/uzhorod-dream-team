@@ -1,0 +1,18 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Check out the application repository at a release commit
+    options:
+      app_source_dir:
+        type: path
+        required: true
+        description: Checkout directory on the VM.
+      app_source_repo:
+        type: str
+        required: true
+        description: Git repository URL.
+      app_source_ref:
+        type: str
+        required: false
+        description: Commit or branch to check out.

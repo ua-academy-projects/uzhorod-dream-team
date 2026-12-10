@@ -1,0 +1,12 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Format and mount persistent data disks
+    options:
+      data_disk_filesystem:
+        type: str
+      data_disk_mount_options:
+        type: str
+      data_disk_service_roles:
+        type: raw

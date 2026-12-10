@@ -1,0 +1,22 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Write a service .env file from GCP Secret Manager or AWS Secrets Manager
+    options:
+      secret_access_secret_id:
+        type: str
+        required: true
+        description: Secret holding the service .env file.
+      secret_access_dest:
+        type: path
+        required: true
+        description: Where the .env file is written on the VM.
+      secret_access_project:
+        type: str
+        required: false
+        description: GCP project (GCP only).
+      secret_access_url_endpoints:
+        type: list
+        required: false
+        description: URL variables whose host and port are rewritten to the deployment addresses.
