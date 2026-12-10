@@ -4,13 +4,13 @@ Secret Manager secret and VM service account per service; each account may read 
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `terraform/modules/secrets/main.tf` (the root calls `module "secrets"`):
 
 ```hcl
-module "gcp_secrets" {
-  count  = local.gcp_application_resources ? 1 : 0
-  source = "./modules/secrets/gcp"
-  config = local.gcp_config
+module "gcp" {
+  source = "./gcp"
+  count  = var.gcp == null ? 0 : 1
+  config = var.gcp.config
 }
 ```
 

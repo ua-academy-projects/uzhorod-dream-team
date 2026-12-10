@@ -4,14 +4,14 @@ Secrets Manager secret per service holding its environment.
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `terraform/modules/secrets/main.tf` (the root calls `module "secrets"`):
 
 ```hcl
-module "aws_secrets" {
-  count    = length(local.aws_services) > 0 ? 1 : 0
-  source   = "./modules/secrets/aws"
-  name     = local.aws_config.name
-  services = local.aws_services
+module "aws" {
+  source   = "./aws"
+  count    = var.aws == null ? 0 : 1
+  name     = var.aws.name
+  services = var.aws.services
 }
 ```
 

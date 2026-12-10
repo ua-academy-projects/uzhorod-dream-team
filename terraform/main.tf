@@ -30,13 +30,13 @@ module "compute" {
   gcp_config                    = local.gcp_network_enabled ? local.gcp_config : null
   aws_config                    = local.aws_config
   gcp_subnet_id                 = module.network.gcp_subnet_id
-  gcp_service_accounts          = merge(try(module.gcp_secrets[0].service_account_emails, {}), { for key in local.k3s_node_keys : key => module.gcp_kubernetes_nodes[0].email if local.k3s_node_identity })
+  gcp_service_accounts          = merge(module.secrets.gcp_service_account_emails, { for key in local.k3s_node_keys : key => module.gcp_kubernetes_nodes[0].email if local.k3s_node_identity })
   gcp_router_enabled            = local.intercloud_enabled
   aws_instances                 = local.aws_instances
   aws_images                    = local.aws_config.compute.images
   aws_subnet_ids                = module.network.aws_subnet_ids
   aws_security_group_ids        = module.firewall.aws_security_group_ids
-  aws_profiles                  = try(module.aws_iam[0].profiles, {})
+  aws_profiles                  = module.access.aws_profiles
   aws_bastion_security_group_id = module.firewall.aws_bastion_security_group_id
   aws_router_enabled            = local.intercloud_enabled
   gcp_peer_cidr                 = local.intercloud_enabled ? local.infrastructure.clouds.gcp.network.subnet.cidr : null
@@ -69,97 +69,77 @@ module "dns" {
   aws_public_ips  = module.compute.aws_public_ips
 }
 
-
-module "gcp_secrets" {
-  count  = local.gcp_application_resources ? 1 : 0
-  source = "./modules/secrets/gcp"
-  config = local.gcp_config
+# Application resources: one call per concern, each module picks its clouds
+# (a cloud's input is null when that cloud does not need the resource).
+module "secrets" {
+  source = "./modules/secrets"
+  gcp    = local.gcp_application_resources ? { config = local.gcp_config } : null
+  aws    = length(local.aws_services) > 0 ? { name = local.aws_config.name, services = local.aws_services } : null
 }
 
-module "gcp_registry" {
-  count                  = local.gcp_application_resources ? 1 : 0
-  source                 = "./modules/registry/gcp"
-  config                 = local.gcp_config
-  service_account_emails = module.gcp_secrets[0].service_account_emails
-  services               = local.image_services
-  publishers             = var.image_publishers
+module "registry" {
+  source = "./modules/registry"
+  gcp = local.gcp_application_resources ? {
+    config                 = local.gcp_config
+    service_account_emails = module.secrets.gcp_service_account_emails
+    services               = local.image_services
+    publishers             = var.image_publishers
+  } : null
+  aws = local.aws_application_resources ? { name = local.aws_config.name, services = local.image_services } : null
 }
 
-module "gcp_sql" {
-  count                  = try(local.infrastructure.clouds.gcp.cloud_sql.managed, false) ? 1 : 0
-  source                 = "./modules/database/gcp"
-  config                 = local.gcp_config
-  client_services        = local.database_client_services
-  network_id             = module.network.gcp_network_id
-  service_account_emails = try(module.gcp_secrets[0].service_account_emails, {})
+module "database" {
+  source = "./modules/database"
+  gcp = try(local.infrastructure.clouds.gcp.cloud_sql.managed, false) ? {
+    config                 = local.gcp_config
+    network_id             = module.network.gcp_network_id
+    service_account_emails = module.secrets.gcp_service_account_emails
+    client_services        = local.database_client_services
+  } : null
+  aws = local.aws_config.database.provider == "rds" ? {
+    name              = local.aws_config.name
+    database_name     = local.aws_config.database.name
+    subnet_ids        = [for key in keys(local.aws_config.network.private_subnets) : module.network.aws_subnet_ids[key]]
+    security_group_id = module.firewall.aws_security_group_ids["database"]
+    instance_class    = try(local.aws_config.database.instance_class, null)
+    allocated_storage = try(local.aws_config.database.allocated_storage, null)
+    port              = local.application.ports.postgres
+  } : null
 }
 
-module "gcp_iap" {
-  count      = contains(local.active_vm_clouds, "gcp") ? 1 : 0
-  source     = "./modules/access/gcp"
-  config     = local.gcp_config
-  members    = var.iap_members
-  depends_on = [module.compute]
+module "access" {
+  source = "./modules/access"
+  gcp = contains(local.active_vm_clouds, "gcp") ? {
+    project_id   = local.gcp_config.project_id
+    zone         = local.gcp_config.zone
+    bastion_name = module.compute.gcp_bastion_name
+    ssh_port     = local.gcp_config.compute.instances.bastion.startup.ssh_port
+    members      = var.iap_members
+  } : null
+  aws = length(local.aws_services) > 0 ? {
+    name            = local.aws_config.name
+    services        = local.aws_services
+    secret_arns     = module.secrets.aws_arns
+    repository_arns = module.registry.aws_arns
+  } : null
 }
 
-module "gcp_monitoring" {
-  count                  = local.gcp_application_resources ? 1 : 0
-  source                 = "./modules/monitoring/gcp"
-  config                 = local.gcp_config
-  monitoring             = local.monitoring
-  instance_ids           = module.compute.gcp_numeric_instance_ids
-  service_account_emails = module.gcp_secrets[0].service_account_emails
-  public_ips             = merge(module.compute.aws_public_ips, module.compute.gcp_public_ips)
-  uptime_host            = try(local.monitoring.gcp.uptime_host, null)
-}
-
-module "aws_registry" {
-  count    = local.aws_application_resources ? 1 : 0
-  source   = "./modules/registry/aws"
-  name     = local.aws_config.name
-  services = local.image_services
-}
-
-module "aws_secrets" {
-  count    = length(local.aws_services) > 0 ? 1 : 0
-  source   = "./modules/secrets/aws"
-  name     = local.aws_config.name
-  services = local.aws_services
-}
-
-module "aws_iam" {
-  count           = length(local.aws_services) > 0 ? 1 : 0
-  source          = "./modules/access/aws"
-  name            = local.aws_config.name
-  services        = local.aws_services
-  secret_arns     = module.aws_secrets[0].arns
-  repository_arns = try(module.aws_registry[0].arns, {})
-}
-
-module "aws_database" {
-  count             = local.aws_config.database.provider == "rds" ? 1 : 0
-  source            = "./modules/database/aws"
-  name              = local.aws_config.name
-  database_name     = local.aws_config.database.name
-  subnet_ids        = [for key in keys(local.aws_config.network.private_subnets) : module.network.aws_subnet_ids[key]]
-  security_group_id = module.firewall.aws_security_group_ids["database"]
-  instance_class    = try(local.aws_config.database.instance_class, null)
-  allocated_storage = try(local.aws_config.database.allocated_storage, null)
-  port              = local.application.ports.postgres
-}
-
-module "aws_monitoring" {
-  count         = local.aws_application_resources && local.monitoring.aws.enabled ? 1 : 0
-  source        = "./modules/monitoring/aws"
-  name          = local.aws_config.name
-  instance_ids  = module.compute.aws_instance_ids
-  email         = local.monitoring.aws.email
-  cpu_threshold = local.monitoring.aws.cpu_threshold
-}
-
-moved {
-  from = module.compute.module.gcp[0].google_compute_instance.instances["bastion"]
-  to   = module.compute.module.gcp[0].google_compute_instance.bastion[0]
+module "monitoring" {
+  source = "./modules/monitoring"
+  gcp = local.gcp_application_resources ? {
+    config                 = local.gcp_config
+    monitoring             = local.monitoring
+    instance_ids           = module.compute.gcp_numeric_instance_ids
+    service_account_emails = module.secrets.gcp_service_account_emails
+    public_ips             = merge(module.compute.aws_public_ips, module.compute.gcp_public_ips)
+    uptime_host            = try(local.monitoring.gcp.uptime_host, null)
+  } : null
+  aws = local.aws_application_resources && local.monitoring.aws.enabled ? {
+    name          = local.aws_config.name
+    instance_ids  = module.compute.aws_instance_ids
+    email         = local.monitoring.aws.email
+    cpu_threshold = local.monitoring.aws.cpu_threshold
+  } : null
 }
 
 module "gcp_load_balancers" {
@@ -185,8 +165,8 @@ module "gcp_kubernetes_nodes" {
   project_id      = local.infrastructure.clouds.gcp.project_id
   account_id      = local.gcp_kubernetes.node_account_id
   token_secret_id = try(local.gcp_kubernetes.token_secret_id, "datamonitor-k3s-token")
-  repository      = module.gcp_registry[0].repository
+  repository      = module.registry.gcp_repository
   secret_ids = toset([
-    for service in keys(local.gcp_secret_services) : module.gcp_secrets[0].env_secret_ids[service]
+    for service in keys(local.gcp_secret_services) : module.secrets.gcp_env_secret_ids[service]
   ])
 }

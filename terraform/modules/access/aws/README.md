@@ -4,16 +4,16 @@ Per-service IAM roles and instance profiles for EC2: each service may read only 
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `terraform/modules/access/main.tf` (the root calls `module "access"`):
 
 ```hcl
-module "aws_iam" {
-  count           = length(local.aws_services) > 0 ? 1 : 0
-  source          = "./modules/access/aws"
-  name            = local.aws_config.name
-  services        = local.aws_services
-  secret_arns     = module.aws_secrets[0].arns
-  repository_arns = try(module.aws_registry[0].arns, {})
+module "aws" {
+  source          = "./aws"
+  count           = var.aws == null ? 0 : 1
+  name            = var.aws.name
+  services        = var.aws.services
+  secret_arns     = var.aws.secret_arns
+  repository_arns = var.aws.repository_arns
 }
 ```
 

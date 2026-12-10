@@ -61,3 +61,8 @@ output "gcp_instance_links" {
   description = "Self link, zone and private IP of each GCP VM, keyed by VM resource key."
   value       = var.gcp_config == null ? {} : module.gcp[0].instance_links
 }
+
+output "gcp_bastion_name" {
+  description = "Name of the GCP bastion VM (an implicit dependency on the VM for IAP access), or null."
+  value       = try(module.gcp[0].bastion_name, null)
+}

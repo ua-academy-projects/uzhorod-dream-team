@@ -4,15 +4,16 @@ Artifact Registry Docker repository with immutable tags, reader access for servi
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `terraform/modules/registry/main.tf` (the root calls `module "registry"`):
 
 ```hcl
-module "gcp_registry" {
-  count                  = local.gcp_application_resources ? 1 : 0
-  source                 = "./modules/registry/gcp"
-  config                 = local.gcp_config
-  service_account_emails = module.gcp_secrets[0].service_account_emails
-  publishers             = var.image_publishers
+module "gcp" {
+  source                 = "./gcp"
+  count                  = var.gcp == null ? 0 : 1
+  config                 = var.gcp.config
+  service_account_emails = var.gcp.service_account_emails
+  services               = var.gcp.services
+  publishers             = var.gcp.publishers
 }
 ```
 

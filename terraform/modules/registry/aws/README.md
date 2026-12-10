@@ -4,14 +4,14 @@ ECR repositories per service.
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `terraform/modules/registry/main.tf` (the root calls `module "registry"`):
 
 ```hcl
-module "aws_registry" {
-  count    = local.aws_application_resources ? 1 : 0
-  source   = "./modules/registry/aws"
-  name     = local.aws_config.name
-  services = toset(["fetcher", "history", "ui"])
+module "aws" {
+  source   = "./aws"
+  count    = var.aws == null ? 0 : 1
+  name     = var.aws.name
+  services = var.aws.services
 }
 ```
 

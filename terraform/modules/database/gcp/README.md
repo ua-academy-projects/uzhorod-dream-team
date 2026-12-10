@@ -4,15 +4,16 @@ Cloud SQL PostgreSQL with private IP through private services access, plus `clou
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `terraform/modules/database/main.tf` (the root calls `module "database"`):
 
 ```hcl
-module "gcp_sql" {
-  count                  = try(local.infrastructure.clouds.gcp.cloud_sql.managed, false) ? 1 : 0
-  source                 = "./modules/database/gcp"
-  config                 = local.gcp_config
-  network_id             = module.network.gcp_network_id
-  service_account_emails = try(module.gcp_secrets[0].service_account_emails, {})
+module "gcp" {
+  source                 = "./gcp"
+  count                  = var.gcp == null ? 0 : 1
+  config                 = var.gcp.config
+  network_id             = var.gcp.network_id
+  service_account_emails = var.gcp.service_account_emails
+  client_services        = var.gcp.client_services
 }
 ```
 

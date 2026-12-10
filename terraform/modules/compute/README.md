@@ -14,13 +14,13 @@ module "compute" {
   gcp_config                    = local.gcp_network_enabled ? local.gcp_config : null
   aws_config                    = local.aws_config
   gcp_subnet_id                 = module.network.gcp_subnet_id
-  gcp_service_accounts          = merge(try(module.gcp_secrets[0].service_account_emails, {}), { for key in local.k3s_node_keys : key => module.gcp_kubernetes_nodes[0].email if local.k3s_node_identity })
+  gcp_service_accounts          = merge(module.secrets.gcp_service_account_emails, { for key in local.k3s_node_keys : key => module.gcp_kubernetes_nodes[0].email if local.k3s_node_identity })
   gcp_router_enabled            = local.intercloud_enabled
   aws_instances                 = local.aws_instances
   aws_images                    = local.aws_config.compute.images
   aws_subnet_ids                = module.network.aws_subnet_ids
   aws_security_group_ids        = module.firewall.aws_security_group_ids
-  aws_profiles                  = try(module.aws_iam[0].profiles, {})
+  aws_profiles                  = module.access.aws_profiles
   aws_bastion_security_group_id = module.firewall.aws_bastion_security_group_id
   aws_router_enabled            = local.intercloud_enabled
   gcp_peer_cidr                 = local.intercloud_enabled ? local.infrastructure.clouds.gcp.network.subnet.cidr : null

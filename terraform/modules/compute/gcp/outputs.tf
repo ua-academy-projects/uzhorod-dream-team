@@ -44,3 +44,8 @@ output "instance_links" {
     network_ip = vm.network_interface[0].network_ip
   } }
 }
+
+output "bastion_name" {
+  description = "Name of the GCP bastion VM, or null when it is not created."
+  value       = try(google_compute_instance.bastion[0].name, null)
+}

@@ -4,16 +4,16 @@ CloudWatch CPU alarms for EC2 VMs with an SNS email subscription.
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `terraform/modules/monitoring/main.tf` (the root calls `module "monitoring"`):
 
 ```hcl
-module "aws_monitoring" {
-  count         = local.aws_application_resources && local.monitoring.aws.enabled ? 1 : 0
-  source        = "./modules/monitoring/aws"
-  name          = local.aws_config.name
-  instance_ids  = module.compute.aws_instance_ids
-  email         = local.monitoring.aws.email
-  cpu_threshold = local.monitoring.aws.cpu_threshold
+module "aws" {
+  source        = "./aws"
+  count         = var.aws == null ? 0 : 1
+  name          = var.aws.name
+  instance_ids  = var.aws.instance_ids
+  email         = var.aws.email
+  cpu_threshold = var.aws.cpu_threshold
 }
 ```
 

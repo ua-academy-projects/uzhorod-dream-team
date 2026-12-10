@@ -147,7 +147,14 @@ Root викликає `vm-config` для нормалізації provider/resou
 разом із наявними ID та публічними IP. GCP inventory Ansible і далі знаходить запущені VM через cloud
 inventory plugin, а не читає збережений Terraform output.
 
-Усередині кожного
+Ресурси застосунку теж ідуть через диспетчери, по одному виклику на тему:
+`secrets`, `registry`, `database`, `access`, `monitoring`. Root передає кожному
+`gcp = {...}` та/або `aws = {...}` або `null`, якщо в цій хмарі ресурс не потрібен.
+Тому нова хмара (наприклад Azure) додає лише дочірній модуль `azure/` і вхід
+`azure` у диспетчері, а не нові блоки в `main.tf`. Старі адреси `module.gcp_*`
+та `module.aws_*` перенесено блоками `moved` у `moved.tf`.
+
+Усередині кожного диспетчера
 є статичні виклики реалізацій AWS/GCP: Terraform не обирає provider рядком.
 Мережі/subnets і правила доступу передаються compute через outputs/inputs.
 Мережа створюється у хмарі з VM; наявний managed Cloud SQL утримує потрібну

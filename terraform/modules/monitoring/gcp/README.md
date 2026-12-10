@@ -4,18 +4,18 @@ Cloud Monitoring from `monitoring.json`: Ops Agent IAM, utilization alerts, UI u
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `terraform/modules/monitoring/main.tf` (the root calls `module "monitoring"`):
 
 ```hcl
-module "gcp_monitoring" {
-  count                  = local.gcp_application_resources ? 1 : 0
-  source                 = "./modules/monitoring/gcp"
-  config                 = local.gcp_config
-  monitoring             = local.monitoring
-  instance_ids           = module.compute.gcp_numeric_instance_ids
-  service_account_emails = module.gcp_secrets[0].service_account_emails
-  public_ips             = merge(module.compute.aws_public_ips, module.compute.gcp_public_ips)
-  uptime_host            = try(local.monitoring.gcp.uptime_host, null)
+module "gcp" {
+  source                 = "./gcp"
+  count                  = var.gcp == null ? 0 : 1
+  config                 = var.gcp.config
+  monitoring             = var.gcp.monitoring
+  instance_ids           = var.gcp.instance_ids
+  service_account_emails = var.gcp.service_account_emails
+  public_ips             = var.gcp.public_ips
+  uptime_host            = var.gcp.uptime_host
 }
 ```
 

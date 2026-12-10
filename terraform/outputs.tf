@@ -51,12 +51,12 @@ output "dns_record_names" {
   }
 }
 
-output "cloud_sql_connection_name" { value = try(module.gcp_sql[0].connection_name, null) }
+output "cloud_sql_connection_name" { value = module.database.gcp_connection_name }
 
 # Preserve outputs from the former GCP root for existing scripts and operators.
 output "artifact_registry" {
   description = "GCP application image repository, retained for compatibility."
-  value       = try(module.gcp_registry[0].url, null)
+  value       = module.registry.gcp_url
 }
 
 output "ui_public_ip" {
