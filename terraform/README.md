@@ -20,9 +20,11 @@
   application resources конкретної хмари;
 - `instances` — усі VM з обох хмар, з унікальними ключами;
 - `instances.*.groups` — необов'язкові логічні групи Ansible для VM;
-- `instances.*.network_groups` — необов'язкові мережеві групи: у GCP вони
-  стають network tags із суфіксом `-service`, в AWS для кожної створюється
-  Security Group. Якщо поле відсутнє, береться `resource_key` VM;
+- `instances.*.role` — необов'язкова мережева роль VM: у GCP вона стає
+  network tag `<role>-service`, в AWS — Security Group, і саме її називають
+  `network_flows`. За замовчуванням — назва профілю, далі `resource_key`, далі ключ VM;
+- `bastion` — спільні `size`, `os`, `boot_disk` бастіона для всіх хмар;
+  `clouds.<cloud>.compute.bastion` містить лише специфічне для хмари і може їх перевизначити;
 - `ports`, `deployment`, `application` — спільні параметри застосунку й
   розгортання.
 - необов'язковий `clouds.gcp.dns` / `clouds.aws.dns` — посилання на вже
@@ -76,7 +78,6 @@
     "remote": {
       "cloud": "aws",
       "size": "medium",
-      "groups": ["tier_application"],
       "data_disks": {
         "data": { "size_gb": 50 },
         "backup": { "size_gb": 100, "device_name": "/dev/sdg" }
@@ -110,16 +111,16 @@
 і змонтує диск за UUID. Без `mount_path` диск не форматується й не монтується.
 Persistent disks/EBS та VM захищені `prevent_destroy`.
 
-`groups` додає логічні групи до GCP/AWS Ansible inventory. `network_groups`
-окремо визначає мережеву ідентичність VM для firewall; так інвентарні групи
-не змінюють правила доступу. Для GCP значення стають network tags, а для AWS
-створюються Security Groups. Міжсервісні правила та публічний доступ до UI
-прив'язуються до цих груп.
-У конфігу прикладу `tier_application` позначає application VM, а
-`tier_stateful` — PostgreSQL VM. Назви мають відповідати формату Ansible
-group; вбудовані групи Ansible, сервісів та ОС зарезервовані.
+`groups` додає логічні групи до GCP/AWS Ansible inventory (наприклад
+`k3s_servers`). `role` окремо визначає мережеву ідентичність VM для firewall;
+так інвентарні групи не змінюють правила доступу. Для GCP роль стає network tag
+`<role>-service` (приватні VM також отримують `internal-service`, що дозволяє
+SSH від Bastion), для AWS створюється Security Group. Міжсервісні правила
+(`network_flows`) та публічний доступ до UI прив'язуються до ролей.
+Назви `groups` мають відповідати формату Ansible group; вбудовані групи
+Ansible, сервісів та ОС зарезервовані.
 
-Додаткові GCP-поля: `name`, `tags`, `static_public_ip`,
+Додаткові GCP-поля: `name`, `static_public_ip`,
 `attach_service_account`, `startup`. Для AWS `name` задає Name tag;
 без нього залишається `datamonitor-<resource_key>`. `public_ip=true` для AWS
 потрібно поєднувати з public subnet; web ingress штатно прив'язаний до `ui`.
@@ -132,7 +133,6 @@ TCP 80/443; додаткові потрібні напрямки слід опи
 (інші шаблони можна задати в необов'язковому `clouds.gcp.secret_manager.service_naming`).
 Налаштування Cloud SQL, яких немає в `config.json` (edition, тип диска, backup тощо),
 беруться з defaults модуля `modules/database/gcp`.
-Без явних tags вона отримує `internal-service`, що дозволяє SSH від Bastion.
 
 Початковий YAML зберігає **п'ять наявних GCP і чотири AWS VM**, їхні
 поточні параметри та назви ресурсів. AWS-записи `aws-fetcher` тощо мають

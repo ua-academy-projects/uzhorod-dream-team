@@ -46,6 +46,7 @@
           "requires": { "enum": ["self_managed_database", "hybrid_backend"] },
           "clouds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["gcp", "aws"] } }
         } } },
+    "bastion": { "$ref": "#/$defs/bastion" },
     "profiles": { "type": "object", "description": "Reusable VM settings; an instance names one with \"profile\" and overrides any field.",
       "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
       "additionalProperties": { "allOf": [{ "$ref": "#/$defs/instance" }, { "not": { "required": ["profile"] } }] } },
@@ -56,6 +57,9 @@
     }
   },
   "$defs": {
+    "bastion": { "type": "object", "additionalProperties": false, "required": ["size", "os", "boot_disk"],
+      "description": "One bastion shape for every cloud with VMs; clouds.<cloud>.compute.bastion adds cloud-specific settings and may override these.",
+      "properties": { "size": { "$ref": "#/$defs/word" }, "os": { "type": "string", "minLength": 1 }, "boot_disk": { "$ref": "#/$defs/disk" } } },
     "ports": {
       "type": "object", "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" }, "additionalProperties": { "$ref": "#/$defs/port" },
       "required": ["ssh", "fetcher", "history", "postgres", "rabbitmq", "redis", "http", "https", "ui"],
@@ -80,9 +84,9 @@
         "os": { "type": "string", "minLength": 1, "description": "Key of clouds.<cloud>.compute.images, e.g. ubuntu-24.04." },
         "region": { "type": "string", "minLength": 1 },
         "zone": { "type": "string", "minLength": 1 }, "subnet": { "type": "string", "minLength": 1 },
-        "ip_index": { "$ref": "#/$defs/ipIndex" }, "tags": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+        "ip_index": { "$ref": "#/$defs/ipIndex" },
         "groups": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "not": { "enum": ["all", "ungrouped", "internal", "bastion", "fetcher", "history", "postgres", "ui", "os_ubuntu", "os_debian", "cloud_gcp", "cloud_aws"] } } },
-        "network_groups": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } },
+        "role": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "Network identity used by network_flows and GCP tags; defaults to the profile name, then resource_key, then the instance key." },
         "public_ip": { "type": "boolean" }, "static_public_ip": { "type": "boolean" },
         "attach_service_account": { "type": "boolean" }, "startup": { "$ref": "#/$defs/startup" },
         "boot_disk": { "$ref": "#/$defs/disk" }, "data_disks": { "type": "object", "additionalProperties": { "$ref": "#/$defs/dataDisk" } }
@@ -172,10 +176,10 @@
         "size": { "$ref": "#/$defs/word" }, "os": { "type": "string", "minLength": 1 }, "public_ip": { "type": "boolean" }, "attach_service_account": { "type": "boolean" }, "boot_disk": { "$ref": "#/$defs/disk" }
       } } }
     },
-    "gcpBastion": { "type": "object", "additionalProperties": false, "required": ["name", "size", "ip_index", "ssh_port", "auth_secret_id", "boot_disk"], "properties": {
+    "gcpBastion": { "type": "object", "additionalProperties": false, "required": ["name", "ip_index", "ssh_port", "auth_secret_id"], "properties": {
       "name": { "type": "string", "minLength": 1 }, "size": { "$ref": "#/$defs/word" }, "os": { "type": "string", "minLength": 1 }, "ip_index": { "$ref": "#/$defs/ipIndex" }, "ssh_port": { "$ref": "#/$defs/port" }, "os_login_user": { "type": "string", "pattern": "^[a-z_][a-z0-9_-]*$" }, "auth_secret_id": { "type": "string", "minLength": 1 }, "boot_disk": { "$ref": "#/$defs/disk" }
     } },
-    "awsBastion": { "type": "object", "additionalProperties": false, "required": ["size", "os", "subnet", "auth_secret_name", "boot_disk"], "properties": {
+    "awsBastion": { "type": "object", "additionalProperties": false, "required": ["subnet", "auth_secret_name"], "properties": {
       "size": { "$ref": "#/$defs/word" }, "os": { "type": "string", "minLength": 1 }, "subnet": { "type": "string", "minLength": 1 }, "auth_secret_name": { "type": "string", "minLength": 1 }, "boot_disk": { "$ref": "#/$defs/disk" }
     } },
     "cloudSql": {

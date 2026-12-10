@@ -73,7 +73,7 @@ def coherence_errors(config: dict) -> list[str]:
         check_word(cloud, "sizes", defaults.get("size"), f"clouds.{cloud}.compute.defaults.size")
         check_word(cloud, "images", defaults.get("os"), f"clouds.{cloud}.compute.defaults.os")
         check_word(cloud, "disk_types", defaults.get("boot_disk", {}).get("type"), f"clouds.{cloud}.compute.defaults.boot_disk.type")
-        bastion = compute.get("bastion", {})
+        bastion = {**config.get("bastion", {}), **compute.get("bastion", {})}
         check_word(cloud, "sizes", bastion.get("size"), f"clouds.{cloud}.compute.bastion.size")
         check_word(cloud, "images", bastion.get("os"), f"clouds.{cloud}.compute.bastion.os")
         check_word(cloud, "disk_types", bastion.get("boot_disk", {}).get("type"), f"clouds.{cloud}.compute.bastion.boot_disk.type")
@@ -147,12 +147,14 @@ def validate_semantics(config: dict) -> None:
         if profile is not None and profile not in profiles:
             fail(f"instances.{key}.profile={profile!r} is not in profiles")
         resolved[key] = {**profiles.get(profile, {}), **{k: v for k, v in instance.items() if k != "profile"}}
+        # Same default as terraform/modules/vm-config: profile name, resource_key, instance key.
+        resolved[key].setdefault("role", profile or instance.get("resource_key", key))
 
     # Cross references that JSON Schema cannot express.
     ports = set(config["ports"])
     network_groups = {"bastion"}
     for key, instance in resolved.items():
-        network_groups.update(instance.get("network_groups", [instance.get("resource_key", key)]))
+        network_groups.add(instance["role"])
     for index, flow in enumerate(config.get("network_flows", [])):
         where = f"network_flows[{index}] ({flow['name']})"
         for port_key in flow["port_keys"]:
@@ -160,7 +162,7 @@ def validate_semantics(config: dict) -> None:
                 fail(f"{where} uses port key {port_key!r} that is not in ports")
         for group in flow["from"] + [g for g in flow["to"] if g != "*"]:
             if group not in network_groups:
-                fail(f"{where} names network group {group!r} that no instance uses")
+                fail(f"{where} names role {group!r} that no instance has")
         if "*" in flow["to"] and len(flow["to"]) > 1:
             fail(f"{where}: \"*\" must be the only target")
     names = [flow["name"] for flow in config.get("network_flows", [])]

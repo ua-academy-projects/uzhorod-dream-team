@@ -47,40 +47,32 @@
       "port_keys": ["flannel_vxlan"]
     }
   ],
+  "bastion": {"size": "micro", "os": "ubuntu-24.04", "boot_disk": {"size_gb": 10, "type": "standard"}},
   "profiles": {
     "k3s-server": {
       "groups": ["k3s_servers"],
-      "network_groups": ["k3s-server"],
-      "tags": ["k3s-server-service", "internal-service"],
       "public_ip": false
     },
     "k3s-worker": {
       "groups": ["k3s_workers"],
-      "network_groups": ["k3s-worker"],
-      "tags": ["k3s-worker-service", "internal-service"],
       "public_ip": false
     }
   },
   "instances": {
-    "fetcher": {"groups": ["tier_application"], "network_groups": ["fetcher"], "ip_index": 12},
-    "postgres": {"groups": ["tier_stateful"], "network_groups": ["postgres"], "ip_index": 13},
-    "history": {"groups": ["tier_application"], "network_groups": ["history"], "ip_index": 14},
+    "fetcher": {"ip_index": 12},
+    "postgres": {"ip_index": 13},
+    "history": {"ip_index": 14},
     "ui": {
-      "groups": ["tier_application"],
-      "network_groups": ["ui"],
-      "tags": ["ui-service"],
       "startup": {"type": "none", "ip_https": true},
       "public_ip": true,
       "static_public_ip": true,
       "ip_index": 15
     },
-    "aws-fetcher": {"cloud": "aws", "groups": ["tier_application"], "network_groups": ["fetcher"], "resource_key": "fetcher"},
-    "aws-history": {"cloud": "aws", "groups": ["tier_application"], "network_groups": ["history"], "resource_key": "history"},
-    "aws-postgres": {"cloud": "aws", "groups": ["tier_stateful"], "network_groups": ["postgres"], "resource_key": "postgres"},
+    "aws-fetcher": {"cloud": "aws", "resource_key": "fetcher"},
+    "aws-history": {"cloud": "aws", "resource_key": "history"},
+    "aws-postgres": {"cloud": "aws", "resource_key": "postgres"},
     "aws-ui": {
       "cloud": "aws",
-      "groups": ["tier_application"],
-      "network_groups": ["ui"],
       "resource_key": "ui",
       "subnet": "public-a",
       "public_ip": true,
@@ -134,11 +126,9 @@
         },
         "bastion": {
           "name": "bastion-instance",
-          "size": "micro",
           "ip_index": 11,
           "ssh_port": 56789,
-          "auth_secret_id": "datamonitor-tailscale-auth",
-          "boot_disk": {"size_gb": 10, "type": "standard"}
+          "auth_secret_id": "datamonitor-tailscale-auth"
         }
       },
       "cloud_sql": {
@@ -198,13 +188,7 @@
           "public_ip": false,
           "boot_disk": {"size_gb": 15, "type": "standard"}
         },
-        "bastion": {
-          "size": "micro",
-          "os": "ubuntu-24.04",
-          "subnet": "private-a",
-          "auth_secret_name": "datamonitor/tailscale/auth",
-          "boot_disk": {"size_gb": 10, "type": "standard"}
-        }
+        "bastion": {"subnet": "private-a", "auth_secret_name": "datamonitor/tailscale/auth"}
       },
       "database": {"provider": "container", "name": "history"},
       "application_resources": true

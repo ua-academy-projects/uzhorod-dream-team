@@ -24,9 +24,9 @@ resource "terraform_data" "configuration" {
     }
     precondition {
       condition = alltrue([for vm in values(local.infrastructure.instances) : length(setsubtract(toset(keys(vm)), toset([
-        "cloud", "resource_key", "name", "size", "os", "region", "zone", "subnet", "ip_index", "tags", "groups", "network_groups", "public_ip", "static_public_ip", "attach_service_account", "startup", "boot_disk", "data_disks"
+        "cloud", "resource_key", "role", "name", "size", "os", "region", "zone", "subnet", "ip_index", "groups", "public_ip", "static_public_ip", "attach_service_account", "startup", "boot_disk", "data_disks"
       ]))) == 0])
-      error_message = "Unknown VM setting. Use cloud, size, os, ip_index, region/zone, boot_disk, data_disks or the documented network/access settings."
+      error_message = "Unknown VM setting. Use role, cloud, size, os, ip_index, region/zone, boot_disk, data_disks or the documented network/access settings."
     }
     precondition {
       condition = alltrue([for vm in values(local.infrastructure.instances) : alltrue([
@@ -36,9 +36,9 @@ resource "terraform_data" "configuration" {
     }
     precondition {
       condition = alltrue([for vm in values(local.infrastructure.instances) : alltrue([
-        for group in try(vm.network_groups, []) : can(regex("^[a-z][a-z0-9-]*$", group))
+        for group in [vm.role] : can(regex("^[a-z][a-z0-9-]*$", group))
       ])])
-      error_message = "network_groups must use lowercase network identifiers containing letters, digits and hyphens."
+      error_message = "role must be a lowercase network identifier containing letters, digits and hyphens."
     }
     precondition {
       condition     = alltrue([for vm in values(local.instances) : vm.region == try(local.infrastructure.clouds[vm.cloud].region, "INVALID")])

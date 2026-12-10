@@ -49,12 +49,14 @@ in `clouds.<cloud>.compute.sizes` / `images` / `disk_types` (`small` is
 (`cidrhost(subnet, ip_index)`), not a fixed address. One plan supports VM
 resources in both clouds.
 Optional `instances.*.groups` adds logical Ansible inventory groups.
-`instances.*.network_groups` controls network identity: GCP maps each value to
-a `*-service` network tag, and AWS creates/attaches a Security Group for each
-value. If omitted, the VM's resolved `resource_key` is used. This keeps Ansible
-grouping separate from firewall policy, following the group-driven network
-model used in the reference branch. AWS service-to-service rules and public
-web access follow those network groups.
+`instances.*.role` is the VM's one network identity: GCP maps it to a
+`<role>-service` network tag (private VMs also get `internal-service`), AWS
+creates/attaches a Security Group, and `network_flows` name roles. It defaults
+to the profile name, then `resource_key`, then the instance key, so most VMs
+never set it. This keeps Ansible grouping separate from firewall policy.
+The top-level `bastion` holds the size, OS and boot disk shared by every
+cloud's bastion; `clouds.<cloud>.compute.bastion` keeps only cloud-specific
+settings (GCP name, ip_index, SSH port; AWS subnet) and the Tailscale secret.
 Modules are organized by function: network, firewall, compute, access, secrets,
 registry, database and monitoring.
 

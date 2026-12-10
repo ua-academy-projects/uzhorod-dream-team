@@ -2,9 +2,12 @@ locals {
   configuration = var.configuration
 
   # Expand VM profiles: profile fields first, instance fields override.
+  # role is the VM's one identity: its network group (firewall flows, security
+  # groups) and its GCP tags. It defaults to the profile name, else the resource key.
   declared_instances = { for key, vm in local.configuration.instances : key => merge(
     try(local.configuration.profiles[vm.profile], {}),
-    { for field, value in vm : field => value if field != "profile" }
+    { for field, value in vm : field => value if field != "profile" },
+    { role = coalesce(try(vm.role, null), try(local.configuration.profiles[vm.profile].role, null), try(vm.profile, null), try(vm.resource_key, null), key) }
   ) }
 
   placements = {
@@ -57,7 +60,10 @@ locals {
   ) }
 
   # Bastions and load balancers use the same vocabulary.
-  gcp_bastion_config = try(local.configuration.clouds.gcp.compute.bastion, null)
+  # Shared bastion shape (top-level bastion) plus each cloud's own settings.
+  gcp_bastion_config = try(local.configuration.clouds.gcp.compute.bastion, null) == null ? null : merge(
+    try(local.configuration.bastion, {}), local.configuration.clouds.gcp.compute.bastion
+  )
   gcp_bastion_resolved = local.gcp_bastion_config == null ? null : {
     machine_type = try(local.configuration.clouds.gcp.compute.sizes[local.gcp_bastion_config.size], "INVALID")
     image        = try(tostring(local.configuration.clouds.gcp.compute.images[coalesce(try(local.gcp_bastion_config.os, null), local.configuration.clouds.gcp.compute.defaults.os)]), "INVALID")
@@ -67,7 +73,9 @@ locals {
       type    = try(local.configuration.clouds.gcp.compute.disk_types[try(local.gcp_bastion_config.boot_disk.type, "standard")], "INVALID")
     }
   }
-  aws_bastion_config = try(local.configuration.clouds.aws.compute.bastion, null)
+  aws_bastion_config = try(local.configuration.clouds.aws.compute.bastion, null) == null ? null : merge(
+    try(local.configuration.bastion, {}), local.configuration.clouds.aws.compute.bastion
+  )
   aws_bastion_resolved = local.aws_bastion_config == null ? null : {
     machine_type     = try(local.configuration.clouds.aws.compute.sizes[local.aws_bastion_config.size], "INVALID")
     image            = contains(keys(try(local.configuration.clouds.aws.compute.images, {})), local.aws_bastion_config.os) ? local.aws_bastion_config.os : "INVALID"
@@ -119,11 +127,9 @@ locals {
   gcp_instances = { for key, vm in local.instances : vm.resource_key => merge(vm, {
     name       = try(vm.name, "${key}-instance")
     network_ip = try(vm.network_ip, null)
-    tags = distinct(concat(
-      [for group in try(vm.network_groups, [vm.resource_key]) : "${group}-service"],
-      try(vm.tags, ["internal-service"])
-    ))
-    network_groups         = toset(try(vm.network_groups, [vm.resource_key]))
+    # Public VMs are reached only through their own rules, private ones also as internal-service.
+    tags                   = concat(["${vm.role}-service"], try(vm.public_ip, false) ? [] : ["internal-service"])
+    network_groups         = toset([vm.role])
     public_ip              = try(vm.public_ip, false)
     static_public_ip       = try(vm.static_public_ip, false)
     groups                 = try(vm.groups, [])
@@ -160,7 +166,7 @@ locals {
     disk_size      = vm.boot_disk.size_gb
     boot_disk_type = vm.boot_disk.type
     groups         = try(vm.groups, [])
-    network_groups = toset(try(vm.network_groups, [vm.resource_key]))
+    network_groups = toset([vm.role])
     # The subnet is authoritative for EC2 placement; an explicit zone is checked in the root.
     zone = coalesce(try(vm.zone, null), try(merge(local.aws.network.public_subnets, local.aws.network.private_subnets)[vm.subnet].zone, null), "INVALID")
   }) if vm.cloud == "aws" }
@@ -171,7 +177,7 @@ locals {
       name         = "${local.aws.name}-bastion"
       machine_type = local.aws_bastion_resolved.machine_type
       region       = local.aws.region
-      zone         = local.aws.network.private_subnets[local.aws.compute.bastion.subnet].zone
+      zone         = local.aws.network.private_subnets[local.aws_bastion_config.subnet].zone
       network_ip   = null
       public_ip    = false
       boot_disk    = local.aws_bastion_resolved.boot_disk

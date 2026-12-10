@@ -56,7 +56,8 @@ groups:
 {% endif %}
 {% endif %}
 {% endfor %}
-{% if datamonitor_aws_instances | length > 1 and os in (aws_images[clouds.aws.compute.bastion.os].name_pattern | default(clouds.aws.compute.bastion.os)) | lower %}
+{% set bastion_os = clouds.aws.compute.bastion.os | default(bastion.os) %}
+{% if datamonitor_aws_instances | length > 1 and os in (aws_images[bastion_os].name_pattern | default(bastion_os)) | lower %}
 {% set _ = names.append(clouds.aws.name ~ '-bastion') %}
 {% endif %}
 {% if names %}
