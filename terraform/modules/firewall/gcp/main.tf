@@ -1,6 +1,6 @@
 locals {
   config      = var.config.firewall
-  ports       = merge(var.config.ports, { bastion_ssh = try(var.config.compute.instances.bastion.startup.ssh_port, var.config.ports.ssh) })
+  ports       = var.config.ports
   active_tags = toset(flatten([for vm in values(var.config.compute.instances) : vm.tags]))
   rules = [for rule in local.config.rules : merge(rule, {
     source_tags = [for tag in rule.source_tags : tag if contains(local.active_tags, tag)]

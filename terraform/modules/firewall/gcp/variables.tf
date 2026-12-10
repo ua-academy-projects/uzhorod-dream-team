@@ -33,8 +33,7 @@ variable "config" {
     compute = object({
 
       instances = map(object({
-        tags    = optional(list(string), [])
-        startup = optional(object({ ssh_port = optional(number, 22) }), {})
+        tags = optional(list(string), [])
       }))
     })
   })
@@ -43,11 +42,11 @@ variable "config" {
     condition = alltrue(flatten([
       for rule in var.config.firewall.rules : [
         for allow in rule.allowed : alltrue([
-          for key in allow.port_keys : contains(concat(keys(var.config.ports), ["bastion_ssh"]), key)
+          for key in allow.port_keys : contains(keys(var.config.ports), key)
         ])
       ]
     ]))
-    error_message = "Firewall port_keys must reference config.ports or bastion_ssh."
+    error_message = "Firewall port_keys must reference config.ports."
   }
   validation {
     condition     = alltrue([for port in values(var.config.ports) : port >= 1 && port <= 65535 && floor(port) == port])

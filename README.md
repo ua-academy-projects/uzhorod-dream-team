@@ -111,9 +111,10 @@ from `.deploy/resolved.json` (`make resolve`) and the rest from `clouds.gcp`. Bo
 and Ansible consume its monitoring settings independently. AWS EC2 discovery
 through Systems Manager is available with `make configure-aws`. Install the AWS
 CLI and Session Manager Plugin on the controller; `make setup` installs the
-`amazon.aws` collection and boto3. Bastion's SSH port stays
-in `compute.instances.bastion.startup.ssh_port`; firewall `port_keys` refers to it
-as `bastion_ssh`. Other named firewall ports refer directly to `ports` keys.
+`amazon.aws` collection and boto3. The bastion SSH port is
+`ports.bastion_ssh`, shared by the GCP and Azure bastions (the AWS bastion is
+reached through Systems Manager and keeps `ports.ssh`). Firewall `port_keys`
+refer only to `ports` keys.
 Service-to-service traffic is described once in `network_flows` (groups, port keys,
 optional `requires`/`clouds`) and becomes GCP firewall rules (`allow-<name>`) and
 AWS security group rules; `clouds.gcp.firewall.rules` keeps only edge rules with

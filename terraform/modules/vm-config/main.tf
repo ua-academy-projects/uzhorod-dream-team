@@ -94,7 +94,7 @@ locals {
     machine_type = try(local.configuration.clouds.azure.compute.sizes[local.azure_bastion_config.size], "INVALID")
     image        = contains(keys(try(local.configuration.clouds.azure.compute.images, {})), try(local.azure_bastion_config.os, "")) ? local.azure_bastion_config.os : "INVALID"
     network_ip   = try(cidrhost(local.configuration.clouds.azure.network.vm_subnet, local.azure_bastion_config.ip_index), "INVALID")
-    ssh_port     = local.azure_bastion_config.ssh_port
+    ssh_port     = local.configuration.ports.bastion_ssh
     boot_disk = {
       size_gb = try(local.azure_bastion_config.boot_disk.size_gb, 30)
       type    = try(local.configuration.clouds.azure.compute.disk_types[try(local.azure_bastion_config.boot_disk.type, "standard")], "INVALID")
@@ -177,7 +177,7 @@ locals {
       data_disks             = {}
       startup = {
         type     = "bastion"
-        ssh_port = try(local.gcp.compute.bastion.ssh_port, 56789)
+        ssh_port = local.configuration.ports.bastion_ssh
       }
     }
   } : {}

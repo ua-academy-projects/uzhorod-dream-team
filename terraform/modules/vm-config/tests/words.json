@@ -1,5 +1,5 @@
 {
-  "ports": {"ssh": 22, "fetcher": 8000, "history": 8000},
+  "ports": {"ssh": 22, "bastion_ssh": 2222, "fetcher": 8000, "history": 8000},
   "services": {"fetcher": {"image": true}},
   "application": {"app_backend": "postgres"},
   "defaults": {"cloud": "gcp"},
@@ -25,7 +25,7 @@
         "images": {"ubuntu": "projects/ubuntu-os-cloud/global/images/family/ubuntu-2404-lts-amd64"},
         "disk_types": {"standard": "pd-standard", "ssd": "pd-ssd"},
         "defaults": {"size": "small", "os": "ubuntu", "boot_disk": {"size_gb": 15, "type": "standard"}, "public_ip": false, "attach_service_account": false},
-        "bastion": {"name": "bastion-instance", "size": "small", "ip_index": 11, "ssh_port": 2222, "boot_disk": {"size_gb": 10, "type": "standard"}}
+        "bastion": {"name": "bastion-instance", "size": "small", "ip_index": 11, "boot_disk": {"size_gb": 10, "type": "standard"}}
       },
       "internal_load_balancers": {"api": {"ip_index": 30, "port_key": "ssh", "backend_group": "k3s_workers", "target_tag": "x"}}
     },

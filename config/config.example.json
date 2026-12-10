@@ -1,6 +1,7 @@
 {
   "ports": {
     "ssh": 22,
+    "bastion_ssh": 56789,
     "fetcher": 8000,
     "history": 8000,
     "postgres": 5432,
@@ -132,7 +133,6 @@
         "bastion": {
           "name": "bastion-instance",
           "ip_index": 11,
-          "ssh_port": 56789,
           "auth_secret_id": "datamonitor-tailscale-auth"
         }
       },
@@ -208,7 +208,7 @@
         "images": {"ubuntu-24.04": {"publisher": "Canonical", "offer": "ubuntu-24_04-lts", "sku": "server"}},
         "disk_types": {"standard": "Standard_LRS", "balanced": "StandardSSD_LRS", "ssd": "Premium_LRS"},
         "defaults": {"size": "small", "os": "ubuntu-24.04", "boot_disk": {"size_gb": 30, "type": "standard"}},
-        "bastion": {"ip_index": 10, "ssh_port": 56789, "boot_disk": {"size_gb": 30, "type": "standard"}}
+        "bastion": {"ip_index": 10, "boot_disk": {"size_gb": 30, "type": "standard"}}
       },
       "database": {"provider": "flexible_server", "name": "history", "size": "micro", "version": "18", "storage_gb": 32, "region": "northeurope", "cidr": "10.31.0.0/24"},
       "application_resources": true

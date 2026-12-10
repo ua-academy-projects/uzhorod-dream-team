@@ -256,7 +256,7 @@ plan напряму до наявного state; спершу сплануй sta
   `"clouds"`), SSH до бастіона — лише з `azure_admin_cidrs`, решта трафіку VNet
   заборонена (вбудоване `AllowVnetInBound` перекрито);
 - `compute/azure` — VM зі статичною приватною адресою (`ip_index`), system-assigned
-  identity; бастіон має публічну IP, а cloud-init переносить SSH на `ssh_port`;
+  identity; бастіон має публічну IP, а cloud-init переносить SSH на `ports.bastion_ssh`;
 - `secrets/azure` — Key Vault (RBAC), оператору — Secrets Officer;
 - `registry/azure` — ACR Basic без admin-користувача;
 - `database/azure` — PostgreSQL Flexible Server лише з приватним доступом у власній
@@ -275,7 +275,7 @@ plan напряму до наявного state; спершу сплануй sta
 
 Операторські параметри (не в `config.json`): `azure_admin_cidrs` (ваша адреса для SSH),
 `azure_admin_user`, `azure_ssh_public_key_file`. Підключення:
-`ssh -J datamonitor@<bastion_public_ip>:<ssh_port> datamonitor@<private_ip>`
+`ssh -J datamonitor@<bastion_public_ip>:<ports.bastion_ssh> datamonitor@<private_ip>`
 (значення — у `terraform output azure`).
 
 ## Перевірки та команди

@@ -72,8 +72,8 @@
           "disk_types": { "type": "object", "additionalProperties": { "type": "string" } },
           "defaults": { "type": "object", "additionalProperties": false, "required": ["size", "os", "boot_disk"], "properties": {
             "size": { "$ref": "#/$defs/word" }, "os": { "type": "string" }, "boot_disk": { "$ref": "#/$defs/disk" } } },
-          "bastion": { "type": "object", "additionalProperties": false, "required": ["ip_index", "ssh_port"], "properties": {
-            "ip_index": { "$ref": "#/$defs/ipIndex" }, "ssh_port": { "$ref": "#/$defs/port" }, "size": { "$ref": "#/$defs/word" }, "os": { "type": "string" }, "boot_disk": { "$ref": "#/$defs/disk" } } } } },
+          "bastion": { "type": "object", "additionalProperties": false, "required": ["ip_index"], "properties": {
+            "ip_index": { "$ref": "#/$defs/ipIndex" }, "size": { "$ref": "#/$defs/word" }, "os": { "type": "string" }, "boot_disk": { "$ref": "#/$defs/disk" } } } } },
         "database": { "type": "object", "additionalProperties": false, "required": ["provider", "name"], "properties": {
           "provider": { "enum": ["flexible_server", "container"] }, "name": { "type": "string" }, "size": { "enum": ["micro", "small", "medium"] },
           "version": { "type": "string" }, "storage_gb": { "type": "integer", "minimum": 32 }, "zone": { "enum": ["1", "2", "3"] },
@@ -88,9 +88,9 @@
       "properties": { "size": { "$ref": "#/$defs/word" }, "os": { "type": "string", "minLength": 1 }, "boot_disk": { "$ref": "#/$defs/disk" } } },
     "ports": {
       "type": "object", "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" }, "additionalProperties": { "$ref": "#/$defs/port" },
-      "required": ["ssh", "fetcher", "history", "postgres", "rabbitmq", "redis", "http", "https", "ui"],
+      "required": ["ssh", "bastion_ssh", "fetcher", "history", "postgres", "rabbitmq", "redis", "http", "https", "ui"],
       "properties": {
-        "ssh": { "$ref": "#/$defs/port" }, "fetcher": { "$ref": "#/$defs/port" },
+        "ssh": { "$ref": "#/$defs/port" }, "bastion_ssh": { "$ref": "#/$defs/port", "description": "SSH port of every bastion that moves SSH off 22 (GCP and Azure)." }, "fetcher": { "$ref": "#/$defs/port" },
         "history": { "$ref": "#/$defs/port" }, "postgres": { "$ref": "#/$defs/port" },
         "rabbitmq": { "$ref": "#/$defs/port" }, "redis": { "$ref": "#/$defs/port" },
         "http": { "$ref": "#/$defs/port" }, "https": { "$ref": "#/$defs/port" }, "ui": { "$ref": "#/$defs/port" }
@@ -203,8 +203,8 @@
         "size": { "$ref": "#/$defs/word" }, "os": { "type": "string", "minLength": 1 }, "public_ip": { "type": "boolean" }, "attach_service_account": { "type": "boolean" }, "boot_disk": { "$ref": "#/$defs/disk" }
       } } }
     },
-    "gcpBastion": { "type": "object", "additionalProperties": false, "required": ["name", "ip_index", "ssh_port", "auth_secret_id"], "properties": {
-      "name": { "type": "string", "minLength": 1 }, "size": { "$ref": "#/$defs/word" }, "os": { "type": "string", "minLength": 1 }, "ip_index": { "$ref": "#/$defs/ipIndex" }, "ssh_port": { "$ref": "#/$defs/port" }, "os_login_user": { "type": "string", "pattern": "^[a-z_][a-z0-9_-]*$" }, "auth_secret_id": { "type": "string", "minLength": 1 }, "boot_disk": { "$ref": "#/$defs/disk" }
+    "gcpBastion": { "type": "object", "additionalProperties": false, "required": ["name", "ip_index", "auth_secret_id"], "properties": {
+      "name": { "type": "string", "minLength": 1 }, "size": { "$ref": "#/$defs/word" }, "os": { "type": "string", "minLength": 1 }, "ip_index": { "$ref": "#/$defs/ipIndex" }, "os_login_user": { "type": "string", "pattern": "^[a-z_][a-z0-9_-]*$" }, "auth_secret_id": { "type": "string", "minLength": 1 }, "boot_disk": { "$ref": "#/$defs/disk" }
     } },
     "awsBastion": { "type": "object", "additionalProperties": false, "required": ["subnet", "auth_secret_name"], "properties": {
       "size": { "$ref": "#/$defs/word" }, "os": { "type": "string", "minLength": 1 }, "subnet": { "type": "string", "minLength": 1 }, "auth_secret_name": { "type": "string", "minLength": 1 }, "boot_disk": { "$ref": "#/$defs/disk" }
