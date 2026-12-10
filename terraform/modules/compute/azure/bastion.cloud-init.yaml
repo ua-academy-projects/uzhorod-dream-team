@@ -1,0 +1,15 @@
+#cloud-config
+# Ubuntu 24.04 starts sshd through ssh.socket: move both the socket and sshd to the bastion port.
+write_files:
+  - path: /etc/ssh/sshd_config.d/10-bastion-port.conf
+    content: |
+      Port ${ssh_port}
+  - path: /etc/systemd/system/ssh.socket.d/10-bastion-port.conf
+    content: |
+      [Socket]
+      ListenStream=
+      ListenStream=${ssh_port}
+runcmd:
+  - systemctl daemon-reload
+  - systemctl restart ssh.socket
+  - systemctl restart ssh

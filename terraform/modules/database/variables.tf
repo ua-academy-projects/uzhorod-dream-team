@@ -22,3 +22,25 @@ variable "aws" {
   })
   default = null
 }
+
+variable "azure" {
+  description = "Azure PostgreSQL Flexible Server, or null."
+  type = object({
+    name                = string
+    suffix              = string
+    location            = string
+    resource_group_name = string
+    vnet_id             = string
+    vnet_name           = string
+    region              = string
+    cidr                = string
+    database_name       = string
+    size                = optional(string, "micro")
+    postgres_version    = optional(string, "18")
+    storage_gb          = optional(number, 32)
+    zone                = optional(string)
+    key_vault_id        = string
+    key_vault_writer    = string
+  })
+  default = null
+}

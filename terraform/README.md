@@ -241,6 +241,43 @@ AWS CIDR змінено з `10.10.0.0/16` на `10.20.0.0/16`, бо старий
 plan напряму до наявного state; спершу сплануй staged network migration і
 перевір заміни та ресурси під `prevent_destroy`.
 
+### Azure
+
+Третя хмара задається `clouds.azure`, а VM потрапляє туди полем `"cloud": "azure"`
+(у конфігу — `azure-fetcher` з `resource_key: fetcher`). Слова `size`/`os`/диск
+перекладаються словником `clouds.azure.compute` так само, як для GCP/AWS.
+
+Що створюється (кожна тема — дочірній модуль `azure/` у своєму диспетчері):
+
+- `network/azure` — resource group, VNet і підмережа VM (default outbound access,
+  без платного NAT gateway);
+- `firewall/azure` — application security group на кожну роль і NSG на підмережі VM:
+  `network_flows` стають правилами між групами (у flow можна обмежити
+  `"clouds"`), SSH до бастіона — лише з `azure_admin_cidrs`, решта трафіку VNet
+  заборонена (вбудоване `AllowVnetInBound` перекрито);
+- `compute/azure` — VM зі статичною приватною адресою (`ip_index`), system-assigned
+  identity; бастіон має публічну IP, а cloud-init переносить SSH на `ssh_port`;
+- `secrets/azure` — Key Vault (RBAC), оператору — Secrets Officer;
+- `registry/azure` — ACR Basic без admin-користувача;
+- `database/azure` — PostgreSQL Flexible Server лише з приватним доступом у власній
+  невеликій VNet (`database.cidr`) у регіоні `database.region`, з'єднаній з VNet VM
+  через peering; private DNS-зона прив'язана до обох мереж; `size` → SKU, пароль
+  адміністратора — у Key Vault;
+- `access/azure` — ролі для identity VM: Key Vault Secrets User, AcrPull для `read_images`.
+
+Квота пробної підписки — 4 vCPU на регіон: бастіон `micro` (Standard_B2ats_v2) +
+одна VM `small` (Standard_B2als_v2). У `westeurope` B-серія для пробної підписки
+недоступна, тому регіон VM — `swedencentral`. PostgreSQL пробна підписка там
+створити не може (`RegionalAllocationFailed` у всіх зонах), а в `northeurope` і
+`polandcentral` може — тому база в `northeurope`. Провайдери ресурсів (`Microsoft.Compute`,
+`Network`, `KeyVault`, `DBforPostgreSQL`, `ContainerRegistry`, `Storage`,
+`ManagedIdentity`) реєструються один раз: `az provider register --namespace ...`.
+
+Операторські параметри (не в `config.json`): `azure_admin_cidrs` (ваша адреса для SSH),
+`azure_admin_user`, `azure_ssh_public_key_file`. Підключення:
+`ssh -J datamonitor@<bastion_public_ip>:<ssh_port> datamonitor@<private_ip>`
+(значення — у `terraform output azure`).
+
 ## Перевірки та команди
 
 ```bash

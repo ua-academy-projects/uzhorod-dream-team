@@ -58,6 +58,18 @@ locals {
 
   aws_instances = module.vm_config.aws_instances
 
+  # Azure: one VM resource group per deployment; global names get a stable suffix.
+  azure_config    = try(local.infrastructure.clouds.azure, null)
+  azure_instances = module.vm_config.azure_instances
+  azure_enabled   = local.azure_config != null && length(local.azure_instances) > 0
+  azure_suffix    = local.azure_config == null ? "" : substr(sha1(local.azure_config.subscription_id), 0, 6)
+  azure_placement = local.azure_enabled ? {
+    name                = local.azure_config.name
+    suffix              = local.azure_suffix
+    location            = module.network.azure.location
+    resource_group_name = module.network.azure.resource_group_name
+  } : null
+
   # K3s coherence: servers and workers are the VMs in clouds.gcp.kubernetes.node_groups.
   k3s_nodes         = [for vm in values(local.instances) : vm if length(setintersection(toset(try(vm.groups, [])), toset(try(local.gcp_kubernetes.node_groups, [])))) > 0]
   k3s_server_count  = length([for vm in local.k3s_nodes : vm if contains(try(vm.groups, []), "k3s_servers")])

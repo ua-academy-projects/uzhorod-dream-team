@@ -57,3 +57,25 @@ variable "gcp_peer_cidrs" {
   type        = list(string)
   default     = []
 }
+
+variable "azure" {
+  description = "Azure network security inputs, or null."
+  type = object({
+    name                = string
+    location            = string
+    resource_group_name = string
+    vm_subnet           = string
+    vm_subnet_id        = string
+    roles               = set(string)
+    flows = list(object({
+      name     = string
+      from     = list(string)
+      to       = list(string)
+      protocol = string
+      ports    = list(number)
+    }))
+    admin_cidrs      = list(string)
+    bastion_ssh_port = number
+  })
+  default = null
+}

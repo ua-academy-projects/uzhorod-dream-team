@@ -7,6 +7,7 @@ module "network" {
   source     = "./modules/network"
   gcp_config = local.gcp_network_enabled ? local.gcp_config : null
   aws_config = local.aws_network_enabled ? local.aws_config : null
+  azure      = local.azure_enabled ? local.azure_config : null
 }
 
 module "firewall" {
@@ -23,6 +24,17 @@ module "firewall" {
     for key in local.infrastructure.intercloud.allowed_ports : local.application.ports[key]
   ]) : toset([])
   bastion_enabled = contains(local.active_vm_clouds, "aws")
+  azure = local.azure_enabled ? {
+    name                = local.azure_config.name
+    location            = module.network.azure.location
+    resource_group_name = module.network.azure.resource_group_name
+    vm_subnet           = local.azure_config.network.vm_subnet
+    vm_subnet_id        = module.network.azure.vm_subnet_id
+    roles               = module.vm_config.azure_roles
+    flows               = module.vm_config.azure_flow_rules
+    admin_cidrs         = var.azure_admin_cidrs
+    bastion_ssh_port    = module.vm_config.azure_bastion.ssh_port
+  } : null
 }
 
 module "compute" {
@@ -41,7 +53,18 @@ module "compute" {
   aws_router_enabled            = local.intercloud_enabled
   gcp_peer_cidr                 = local.intercloud_enabled ? local.infrastructure.clouds.gcp.network.subnet.cidr : null
   aws_intercloud_ports          = local.intercloud_enabled ? toset([for key in local.infrastructure.intercloud.allowed_ports : local.application.ports[key]]) : toset([])
-  depends_on                    = [module.firewall, module.network]
+  azure = local.azure_enabled ? {
+    location                       = module.network.azure.location
+    resource_group_name            = module.network.azure.resource_group_name
+    subnet_id                      = module.network.azure.vm_subnet_id
+    application_security_group_ids = module.firewall.azure_application_security_group_ids
+    instances                      = local.azure_instances
+    bastion                        = module.vm_config.azure_bastion
+    images                         = local.azure_config.compute.images
+    admin_user                     = var.azure_admin_user
+    ssh_public_key                 = file(pathexpand(var.azure_ssh_public_key_file))
+  } : null
+  depends_on = [module.firewall, module.network]
 }
 
 module "intercloud_routes" {
@@ -75,6 +98,7 @@ module "secrets" {
   source = "./modules/secrets"
   gcp    = local.gcp_application_resources ? { config = local.gcp_config } : null
   aws    = length(local.aws_services) > 0 ? { name = local.aws_config.name, services = local.aws_services } : null
+  azure  = local.azure_placement
 }
 
 module "registry" {
@@ -85,7 +109,8 @@ module "registry" {
     services               = local.image_reader_services
     publishers             = var.image_publishers
   } : null
-  aws = local.aws_application_resources ? { name = local.aws_config.name, services = local.image_services } : null
+  aws   = local.aws_application_resources ? { name = local.aws_config.name, services = local.image_services } : null
+  azure = local.azure_placement
 }
 
 module "database" {
@@ -105,6 +130,19 @@ module "database" {
     allocated_storage = try(local.aws_config.database.allocated_storage, null)
     port              = local.application.ports.postgres
   } : null
+  azure = local.azure_enabled && try(local.azure_config.database.provider, "") == "flexible_server" ? merge(local.azure_placement, {
+    vnet_id          = module.network.azure.vnet_id
+    vnet_name        = module.network.azure.vnet_name
+    region           = try(local.azure_config.database.region, local.azure_config.region)
+    cidr             = local.azure_config.database.cidr
+    database_name    = local.azure_config.database.name
+    size             = try(local.azure_config.database.size, "micro")
+    postgres_version = try(local.azure_config.database.version, "18")
+    storage_gb       = try(local.azure_config.database.storage_gb, 32)
+    zone             = try(local.azure_config.database.zone, null)
+    key_vault_id     = module.secrets.azure_vault_id
+    key_vault_writer = module.secrets.azure_operator_access_id
+  }) : null
 }
 
 module "access" {
@@ -121,6 +159,13 @@ module "access" {
     services        = local.aws_services
     secret_arns     = module.secrets.aws_arns
     repository_arns = { for service, arn in module.registry.aws_arns : service => arn if contains(local.image_reader_services, service) }
+  } : null
+  azure = local.azure_enabled ? {
+    principal_ids  = module.compute.azure_principal_ids
+    secret_readers = toset(keys(local.azure_instances))
+    image_readers  = toset([for key in keys(local.azure_instances) : key if contains(local.image_reader_services, key)])
+    key_vault_id   = module.secrets.azure_vault_id
+    registry_id    = module.registry.azure_id
   } : null
 }
 

@@ -34,3 +34,17 @@ module "aws" {
   intercloud_ports = var.intercloud_ports
   bastion_enabled  = var.bastion_enabled
 }
+
+module "azure" {
+  source              = "./azure"
+  count               = var.azure == null ? 0 : 1
+  name                = var.azure.name
+  location            = var.azure.location
+  resource_group_name = var.azure.resource_group_name
+  vm_subnet           = var.azure.vm_subnet
+  vm_subnet_id        = var.azure.vm_subnet_id
+  roles               = var.azure.roles
+  flows               = var.azure.flows
+  admin_cidrs         = var.azure.admin_cidrs
+  bastion_ssh_port    = var.azure.bastion_ssh_port
+}

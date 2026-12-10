@@ -28,3 +28,14 @@ output "aws_route_table_ids" {
   description = "AWS route table IDs keyed by \"public\"/\"private\"."
   value       = try(module.aws[0].route_table_ids, {})
 }
+
+output "azure" {
+  description = "Azure resource group, location, virtual network and subnet IDs, or null."
+  value = var.azure == null ? null : {
+    resource_group_name = module.azure[0].resource_group_name
+    location            = module.azure[0].location
+    vnet_id             = module.azure[0].vnet_id
+    vm_subnet_id        = module.azure[0].vm_subnet_id
+    vnet_name           = module.azure[0].vnet_name
+  }
+}

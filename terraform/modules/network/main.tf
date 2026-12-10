@@ -13,3 +13,12 @@ module "aws" {
   private_subnets = var.aws_config.network.private_subnets
   nat_subnet      = var.aws_config.network.nat_subnet
 }
+
+module "azure" {
+  source    = "./azure"
+  count     = var.azure == null ? 0 : 1
+  name      = var.azure.name
+  region    = var.azure.region
+  cidr      = var.azure.network.cidr
+  vm_subnet = var.azure.network.vm_subnet
+}

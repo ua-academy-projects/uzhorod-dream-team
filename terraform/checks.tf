@@ -5,8 +5,8 @@ resource "terraform_data" "configuration" {
       error_message = "Every instance profile must name an entry in the top-level profiles map."
     }
     precondition {
-      condition     = contains(["aws", "gcp"], local.infrastructure.defaults.cloud) && alltrue([for vm in values(local.placements) : contains(["aws", "gcp"], vm.cloud)])
-      error_message = "defaults.cloud and every VM cloud must be aws or gcp."
+      condition     = contains(["aws", "gcp", "azure"], local.infrastructure.defaults.cloud) && alltrue([for vm in values(local.placements) : contains(["aws", "gcp", "azure"], vm.cloud)])
+      error_message = "defaults.cloud and every VM cloud must be aws, gcp or azure."
     }
     precondition {
       condition     = !local.intercloud_enabled || local.gcp_cidr_start > local.aws_cidr_end || local.aws_cidr_start > local.gcp_cidr_end
@@ -17,6 +17,19 @@ resource "terraform_data" "configuration" {
         for key in local.infrastructure.intercloud.allowed_ports : contains(keys(local.application.ports), key)
       ])
       error_message = "intercloud.allowed_ports must reference keys from the shared ports map."
+    }
+    precondition {
+      condition     = length(local.azure_instances) == 0 || local.azure_config != null
+      error_message = "A VM with cloud = azure needs clouds.azure."
+    }
+    precondition {
+      condition = length(local.azure_instances) == 0 || alltrue([for vm in concat(values(local.azure_instances), [module.vm_config.azure_bastion]) :
+      vm.machine_type != "INVALID" && vm.image != "INVALID" && vm.network_ip != "INVALID" && vm.boot_disk.type != "INVALID"])
+      error_message = "Every Azure VM and the Azure bastion need size, os, disk type and ip_index known to clouds.azure.compute and its VM subnet."
+    }
+    precondition {
+      condition     = length(module.vm_config.azure_fixed_ips) == length(distinct(module.vm_config.azure_fixed_ips))
+      error_message = "Two Azure VMs (or a VM and the bastion) share one private address."
     }
     precondition {
       condition     = var.expected_account_id == null || try(local.infrastructure.clouds.aws.account_id == var.expected_account_id, true)

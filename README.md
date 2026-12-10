@@ -59,6 +59,10 @@ cloud's bastion; `clouds.<cloud>.compute.bastion` keeps only cloud-specific
 settings (GCP name, ip_index, SSH port; AWS subnet) and the Tailscale secret.
 Modules are organized by function: network, firewall, compute, access, secrets,
 registry, database and monitoring.
+Each function module dispatches to `gcp/`, `aws/` and `azure/` children. Azure
+(`clouds.azure`, VMs with `"cloud": "azure"`) gets a VNet, an NSG built from
+`network_flows`, a bastion with SSH from `azure_admin_cidrs`, Key Vault, ACR and a
+private PostgreSQL Flexible Server; see `terraform/README.md`.
 
 Run `make test`, `make tf-init-local` and `make tf-validate` for local checks.
 `make test` needs no cloud access: pytest checks the config validator against

@@ -9,3 +9,13 @@ variable "aws_config" {
   type        = any
   default     = null
 }
+
+variable "azure" {
+  description = "Azure network settings (clouds.azure), or null."
+  type = object({
+    name    = string
+    region  = string
+    network = object({ cidr = string, vm_subnet = string })
+  })
+  default = null
+}

@@ -122,3 +122,21 @@ def test_bastion_words_merge_with_cloud_settings(config):
     config["bastion"]["size"] = "huge"
     with pytest.raises(SystemExit):
         validate_config.validate_semantics(config)
+
+
+def test_azure_reserves_the_first_four_addresses(config):
+    config["instances"]["azure-fetcher"]["ip_index"] = 3
+    [message] = errors_of(config)
+    assert "azure" in message
+
+
+def test_azure_ip_index_clashing_with_its_bastion(config):
+    config["instances"]["azure-fetcher"]["ip_index"] = config["clouds"]["azure"]["compute"]["bastion"]["ip_index"]
+    [message] = errors_of(config)
+    assert "already used" in message
+
+
+def test_azure_database_network_must_not_overlap_the_vm_network(config):
+    config["clouds"]["azure"]["database"]["cidr"] = "10.30.5.0/24"
+    [message] = errors_of(config)
+    assert "overlaps" in message

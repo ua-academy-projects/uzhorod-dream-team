@@ -16,3 +16,13 @@ module "aws" {
   secret_arns     = var.aws.secret_arns
   repository_arns = var.aws.repository_arns
 }
+
+module "azure" {
+  source         = "./azure"
+  count          = var.azure == null ? 0 : 1
+  principal_ids  = var.azure.principal_ids
+  secret_readers = var.azure.secret_readers
+  image_readers  = var.azure.image_readers
+  key_vault_id   = var.azure.key_vault_id
+  registry_id    = var.azure.registry_id
+}

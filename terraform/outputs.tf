@@ -75,3 +75,17 @@ output "internal_load_balancer_ips" {
   description = "Private frontend addresses of GCP internal load balancers, keyed by name."
   value       = try(module.gcp_load_balancers[0].addresses, {})
 }
+
+output "azure" {
+  description = "Azure bastion address, VM private addresses, Key Vault, registry and database host."
+  value = local.azure_enabled ? {
+    bastion_public_ip = try(module.compute.azure_public_ips["bastion"], null)
+    bastion_ssh_port  = module.vm_config.azure_bastion.ssh_port
+    admin_user        = var.azure_admin_user
+    private_ips       = module.compute.azure_private_ips
+    key_vault_uri     = module.secrets.azure_vault_uri
+    registry          = module.registry.azure_login_server
+    database_fqdn     = module.database.azure_fqdn
+    database_secret   = module.database.azure_admin_password_secret
+  } : null
+}

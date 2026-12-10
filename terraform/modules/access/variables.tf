@@ -20,3 +20,15 @@ variable "aws" {
   })
   default = null
 }
+
+variable "azure" {
+  description = "Azure role assignments for the VM identities, or null."
+  type = object({
+    principal_ids  = map(string)
+    secret_readers = set(string)
+    image_readers  = set(string)
+    key_vault_id   = string
+    registry_id    = string
+  })
+  default = null
+}

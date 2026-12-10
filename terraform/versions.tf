@@ -5,7 +5,9 @@ terraform {
   backend "gcs" {}
 
   required_providers {
-    google = { source = "hashicorp/google", version = "6.8.0" }
-    aws    = { source = "hashicorp/aws", version = "~> 6.0" }
+    google  = { source = "hashicorp/google", version = "6.8.0" }
+    aws     = { source = "hashicorp/aws", version = "~> 6.0" }
+    azurerm = { source = "hashicorp/azurerm", version = "~> 4.0" }
+    random  = { source = "hashicorp/random", version = "~> 3.6" }
   }
 }

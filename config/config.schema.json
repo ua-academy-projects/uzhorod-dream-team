@@ -28,7 +28,7 @@
     },
     "defaults": {
       "type": "object", "additionalProperties": false, "required": ["cloud"],
-      "properties": { "cloud": { "enum": ["gcp", "aws"] } }
+      "properties": { "cloud": { "enum": ["gcp", "aws", "azure"] } }
     },
     "intercloud": {
       "type": "object", "additionalProperties": false, "required": ["enabled", "allowed_ports"],
@@ -44,7 +44,7 @@
           "protocol": { "enum": ["tcp", "udp"] },
           "port_keys": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" } },
           "requires": { "enum": ["self_managed_database", "hybrid_backend"] },
-          "clouds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["gcp", "aws"] } }
+          "clouds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["gcp", "aws", "azure"] } }
         } } },
     "bastion": { "$ref": "#/$defs/bastion" },
     "profiles": { "type": "object", "description": "Reusable VM settings; an instance names one with \"profile\" and overrides any field.",
@@ -53,10 +53,35 @@
     "instances": { "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/instance" } },
     "clouds": {
       "type": "object", "minProperties": 1, "additionalProperties": false,
-      "properties": { "gcp": { "$ref": "#/$defs/gcp" }, "aws": { "$ref": "#/$defs/aws" } }
+      "properties": { "gcp": { "$ref": "#/$defs/gcp" }, "aws": { "$ref": "#/$defs/aws" }, "azure": { "$ref": "#/$defs/azure" } }
     }
   },
   "$defs": {
+    "azure": {
+      "type": "object", "additionalProperties": false,
+      "required": ["subscription_id", "region", "name", "network", "compute", "database", "application_resources"],
+      "properties": {
+        "subscription_id": { "type": "string", "pattern": "^[0-9a-f-]{36}$" }, "region": { "type": "string" }, "zone": { "type": "string" },
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9]{2,20}$" },
+        "network": { "type": "object", "additionalProperties": false, "required": ["cidr", "vm_subnet"], "properties": {
+          "cidr": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$" }, "vm_subnet": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$" } } },
+        "compute": { "type": "object", "additionalProperties": false, "required": ["sizes", "images", "disk_types", "defaults", "bastion"], "properties": {
+          "sizes": { "type": "object", "additionalProperties": { "type": "string" } },
+          "images": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["publisher", "offer", "sku"],
+            "properties": { "publisher": { "type": "string" }, "offer": { "type": "string" }, "sku": { "type": "string" }, "version": { "type": "string" } } } },
+          "disk_types": { "type": "object", "additionalProperties": { "type": "string" } },
+          "defaults": { "type": "object", "additionalProperties": false, "required": ["size", "os", "boot_disk"], "properties": {
+            "size": { "$ref": "#/$defs/word" }, "os": { "type": "string" }, "boot_disk": { "$ref": "#/$defs/disk" } } },
+          "bastion": { "type": "object", "additionalProperties": false, "required": ["ip_index", "ssh_port"], "properties": {
+            "ip_index": { "$ref": "#/$defs/ipIndex" }, "ssh_port": { "$ref": "#/$defs/port" }, "size": { "$ref": "#/$defs/word" }, "os": { "type": "string" }, "boot_disk": { "$ref": "#/$defs/disk" } } } } },
+        "database": { "type": "object", "additionalProperties": false, "required": ["provider", "name"], "properties": {
+          "provider": { "enum": ["flexible_server", "container"] }, "name": { "type": "string" }, "size": { "enum": ["micro", "small", "medium"] },
+          "version": { "type": "string" }, "storage_gb": { "type": "integer", "minimum": 32 }, "zone": { "enum": ["1", "2", "3"] },
+          "region": { "type": "string", "description": "Database region when it differs from the VMs (a trial subscription may not get PostgreSQL in every region)." },
+          "cidr": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$", "description": "Address space of the database network, peered with the VM network." } } },
+        "application_resources": { "type": "boolean" }
+      }
+    },
     "permissions": { "type": "array", "uniqueItems": true, "items": { "enum": ["read_images", "connect_database", "write_logs", "write_metrics"] }, "description": "Cloud-neutral access words; each cloud module maps them to its own roles or policies." },
     "bastion": { "type": "object", "additionalProperties": false, "required": ["size", "os", "boot_disk"],
       "description": "One bastion shape for every cloud with VMs; clouds.<cloud>.compute.bastion adds cloud-specific settings and may override these.",
@@ -79,7 +104,7 @@
       "type": "object", "additionalProperties": false,
       "properties": {
         "profile": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
-        "cloud": { "enum": ["gcp", "aws"] }, "resource_key": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+        "cloud": { "enum": ["gcp", "aws", "azure"] }, "resource_key": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
         "name": { "type": "string", "minLength": 1 },
         "size": { "$ref": "#/$defs/word", "description": "Key of clouds.<cloud>.compute.sizes, e.g. small." },
         "os": { "type": "string", "minLength": 1, "description": "Key of clouds.<cloud>.compute.images, e.g. ubuntu-24.04." },

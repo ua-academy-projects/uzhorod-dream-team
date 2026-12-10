@@ -30,7 +30,7 @@
   "defaults": {"cloud": "gcp"},
   "intercloud": {"enabled": true, "allowed_ports": ["fetcher", "history", "postgres", "rabbitmq", "redis"]},
   "network_flows": [
-    {"name": "bastion-ssh", "from": ["bastion"], "to": ["*"], "port_keys": ["ssh"], "clouds": ["gcp"]},
+    {"name": "bastion-ssh", "from": ["bastion"], "to": ["*"], "port_keys": ["ssh"], "clouds": ["gcp", "azure"]},
     {"name": "ui-history", "from": ["ui"], "to": ["history"], "port_keys": ["history"]},
     {"name": "history-fetcher", "from": ["history"], "to": ["fetcher"], "port_keys": ["fetcher"]},
     {"name": "app-postgres", "from": ["fetcher", "history"], "to": ["postgres"], "port_keys": ["postgres"], "requires": "self_managed_database"},
@@ -75,6 +75,7 @@
     "aws-fetcher": {"cloud": "aws", "resource_key": "fetcher"},
     "aws-history": {"cloud": "aws", "resource_key": "history"},
     "aws-postgres": {"cloud": "aws", "resource_key": "postgres"},
+    "azure-fetcher": {"cloud": "azure", "resource_key": "fetcher", "ip_index": 12},
     "aws-ui": {
       "cloud": "aws",
       "resource_key": "ui",
@@ -195,6 +196,21 @@
         "bastion": {"subnet": "private-a", "auth_secret_name": "datamonitor/tailscale/auth"}
       },
       "database": {"provider": "container", "name": "history"},
+      "application_resources": true
+    },
+    "azure": {
+      "subscription_id": "00000000-0000-0000-0000-000000000000",
+      "region": "swedencentral",
+      "name": "datamonitor",
+      "network": {"cidr": "10.30.0.0/16", "vm_subnet": "10.30.1.0/24"},
+      "compute": {
+        "sizes": {"micro": "Standard_B2ats_v2", "small": "Standard_B2als_v2", "medium": "Standard_B2as_v2"},
+        "images": {"ubuntu-24.04": {"publisher": "Canonical", "offer": "ubuntu-24_04-lts", "sku": "server"}},
+        "disk_types": {"standard": "Standard_LRS", "balanced": "StandardSSD_LRS", "ssd": "Premium_LRS"},
+        "defaults": {"size": "small", "os": "ubuntu-24.04", "boot_disk": {"size_gb": 30, "type": "standard"}},
+        "bastion": {"ip_index": 10, "ssh_port": 56789, "boot_disk": {"size_gb": 30, "type": "standard"}}
+      },
+      "database": {"provider": "flexible_server", "name": "history", "size": "micro", "version": "18", "storage_gb": 32, "region": "northeurope", "cidr": "10.31.0.0/24"},
       "application_resources": true
     }
   }

@@ -57,3 +57,19 @@ variable "aws_intercloud_ports" {
   type        = set(number)
   default     = []
 }
+
+variable "azure" {
+  description = "Azure VMs and their placement, or null."
+  type = object({
+    location                       = string
+    resource_group_name            = string
+    subnet_id                      = string
+    application_security_group_ids = map(string)
+    instances                      = any
+    bastion                        = any
+    images                         = any
+    admin_user                     = string
+    ssh_public_key                 = string
+  })
+  default = null
+}

@@ -24,7 +24,7 @@ locals {
     size     = coalesce(try(vm.size, null), try(local.configuration.clouds[vm.cloud].compute.defaults.size, null), "INVALID")
     os       = coalesce(try(vm.os, null), try(local.configuration.clouds[vm.cloud].compute.defaults.os, null), "INVALID")
     ip_index = try(vm.ip_index, null)
-    subnet_cidr = vm.cloud == "gcp" ? try(local.configuration.clouds.gcp.network.subnet.cidr, null) : try(
+    subnet_cidr = vm.cloud == "gcp" ? try(local.configuration.clouds.gcp.network.subnet.cidr, null) : vm.cloud == "azure" ? try(local.configuration.clouds.azure.network.vm_subnet, null) : try(
       merge(local.configuration.clouds.aws.network.public_subnets, local.configuration.clouds.aws.network.private_subnets)[
         try(vm.subnet, local.configuration.clouds.aws.compute.defaults.subnet)
       ].cidr,
@@ -47,7 +47,8 @@ locals {
       )
       network_ip = local.choices[key].ip_index == null ? null : try(cidrhost(local.choices[key].subnet_cidr, local.choices[key].ip_index), "INVALID")
       region     = coalesce(try(vm.region, null), try(local.configuration.clouds[vm.cloud].region, null), "INVALID")
-      zone = coalesce(try(vm.zone, null), try(local.configuration.clouds[vm.cloud].zone, null), try(
+      # Azure zones are optional: no zone means a regional VM.
+      zone = vm.cloud == "azure" ? try(coalesce(try(vm.zone, null), try(local.configuration.clouds.azure.zone, null)), null) : coalesce(try(vm.zone, null), try(local.configuration.clouds[vm.cloud].zone, null), try(
         merge(local.configuration.clouds[vm.cloud].network.public_subnets, local.configuration.clouds[vm.cloud].network.private_subnets)[try(vm.subnet, local.configuration.clouds[vm.cloud].compute.defaults.subnet)].zone,
       null), "INVALID")
       boot_disk = merge(local.choices[key].boot_disk, {
@@ -86,6 +87,19 @@ locals {
       type    = try(local.configuration.clouds.aws.compute.disk_types[try(local.aws_bastion_config.boot_disk.type, "standard")], "INVALID")
     }
   }
+  azure_bastion_config = try(local.configuration.clouds.azure.compute.bastion, null) == null ? null : merge(
+    try(local.configuration.bastion, {}), local.configuration.clouds.azure.compute.bastion
+  )
+  azure_bastion_resolved = local.azure_bastion_config == null ? null : {
+    machine_type = try(local.configuration.clouds.azure.compute.sizes[local.azure_bastion_config.size], "INVALID")
+    image        = contains(keys(try(local.configuration.clouds.azure.compute.images, {})), try(local.azure_bastion_config.os, "")) ? local.azure_bastion_config.os : "INVALID"
+    network_ip   = try(cidrhost(local.configuration.clouds.azure.network.vm_subnet, local.azure_bastion_config.ip_index), "INVALID")
+    ssh_port     = local.azure_bastion_config.ssh_port
+    boot_disk = {
+      size_gb = try(local.azure_bastion_config.boot_disk.size_gb, 30)
+      type    = try(local.configuration.clouds.azure.compute.disk_types[try(local.azure_bastion_config.boot_disk.type, "standard")], "INVALID")
+    }
+  }
   gcp_compute_defaults = try({
     machine_type           = try(local.configuration.clouds.gcp.compute.sizes[local.configuration.clouds.gcp.compute.defaults.size], "INVALID")
     public_ip              = local.configuration.clouds.gcp.compute.defaults.public_ip
@@ -107,6 +121,10 @@ locals {
     values(local.gcp_load_balancer_addresses)
   )
   aws_fixed_ips = [for vm in values(local.instances) : vm.network_ip if vm.cloud == "aws" && vm.network_ip != null]
+  azure_fixed_ips = concat(
+    [for vm in values(local.instances) : vm.network_ip if vm.cloud == "azure" && vm.network_ip != null],
+    local.azure_bastion_resolved == null ? [] : [local.azure_bastion_resolved.network_ip]
+  )
 
   gcp                       = local.configuration.clouds.gcp
   aws                       = local.configuration.clouds.aws
@@ -191,11 +209,36 @@ locals {
     }
   } : {}
 
+  azure = try(local.configuration.clouds.azure, null)
+  azure_instances = { for key, vm in local.instances : vm.resource_key => {
+    name         = try(vm.name, "${try(local.azure.name, "datamonitor")}-${vm.resource_key}")
+    role         = vm.role
+    machine_type = vm.machine_type
+    image        = vm.image
+    zone         = vm.zone
+    network_ip   = vm.network_ip
+    public_ip    = try(vm.public_ip, false)
+    groups       = try(vm.groups, [])
+    boot_disk    = vm.boot_disk
+    data_disks   = vm.data_disks
+  } if vm.cloud == "azure" }
+  # The Azure bastion: SSH on its own port from the operator addresses, then a jump to the private VMs.
+  azure_bastion = length(local.azure_instances) > 0 ? {
+    name         = "${local.azure.name}-bastion"
+    role         = "bastion"
+    machine_type = local.azure_bastion_resolved.machine_type
+    image        = local.azure_bastion_resolved.image
+    zone         = try(local.azure.zone, null)
+    network_ip   = local.azure_bastion_resolved.network_ip
+    ssh_port     = local.azure_bastion_resolved.ssh_port
+    boot_disk    = local.azure_bastion_resolved.boot_disk
+  } : null
+
   # Cloud-neutral network flows -> GCP firewall rules and AWS security group rules.
   flows = [for flow in try(local.configuration.network_flows, []) : merge(flow, {
     protocol = try(flow.protocol, "tcp")
     requires = try(flow.requires, null)
-    clouds   = try(flow.clouds, ["gcp", "aws"])
+    clouds   = try(flow.clouds, ["gcp", "aws", "azure"])
   })]
   # "*" = every internal VM: each application VM's group tag plus internal-service.
   gcp_internal_tags = distinct(concat(flatten([for vm in values(local.gcp_instances) : [for group in vm.network_groups : "${group}-service"]]), ["internal-service"]))
@@ -223,6 +266,19 @@ locals {
       }
     ] if contains(flow.clouds, "aws") && !contains(flow.to, "*") && (flow.requires != "hybrid_backend" || local.configuration.application.app_backend == "hybrid")
   ]) : rule.key => { source = rule.source, target = rule.target, port = rule.port, protocol = rule.protocol } }
+
+  # Azure: one application security group per role; "*" targets the whole VM subnet.
+  azure_roles = toset(concat([for vm in values(local.azure_instances) : vm.role], local.azure_bastion == null ? [] : ["bastion"]))
+  azure_flow_rules = [for flow in local.flows : {
+    name     = flow.name
+    from     = flow.from
+    to       = flow.to
+    protocol = flow.protocol
+    ports    = [for key in flow.port_keys : local.configuration.ports[key]]
+    } if contains(flow.clouds, "azure") && length(setintersection(toset(flow.from), local.azure_roles)) > 0 && (
+    contains(flow.to, "*") || length(setintersection(toset(flow.to), local.azure_roles)) > 0
+    ) && flow.requires != "self_managed_database" && (flow.requires != "hybrid_backend" || local.configuration.application.app_backend == "hybrid")
+  ]
 
   # Field set the Ansible roles read (compute.instances); the AWS addresses are
   # filled in by Ansible from the live EC2 inventory.

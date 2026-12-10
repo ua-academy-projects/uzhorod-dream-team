@@ -102,3 +102,28 @@ output "k3s_node_access" {
   description = "Permission words and service secrets of the shared K3s node identity."
   value       = local.k3s_node_access
 }
+
+output "azure_instances" {
+  description = "Azure VMs keyed by resource key, with words translated."
+  value       = local.azure_instances
+}
+
+output "azure_bastion" {
+  description = "The Azure bastion, or null when no VM runs in Azure."
+  value       = local.azure_bastion
+}
+
+output "azure_flow_rules" {
+  description = "network_flows that apply to Azure, with port numbers."
+  value       = local.azure_flow_rules
+}
+
+output "azure_fixed_ips" {
+  description = "Fixed private addresses in the Azure VM subnet."
+  value       = local.azure_fixed_ips
+}
+
+output "azure_roles" {
+  description = "Roles of the Azure VMs, bastion included: one application security group each."
+  value       = local.azure_roles
+}

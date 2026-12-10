@@ -39,7 +39,7 @@ def validate_cidrs(value: object, path: str = "config") -> None:
 
 
 # Addresses a cloud keeps for itself in every subnet (network, gateway, DNS, broadcast).
-RESERVED_HOSTS = {"gcp": (2, 2), "aws": (4, 1)}  # (first usable index, hosts kept at the end)
+RESERVED_HOSTS = {"gcp": (2, 2), "aws": (4, 1), "azure": (4, 1)}  # (first usable index, hosts kept at the end)
 
 
 def resolve_instances(config: dict) -> dict:
@@ -111,6 +111,13 @@ def coherence_errors(config: dict) -> list[str]:
     aws = clouds.get("aws", {})
     aws_subnets = {**aws.get("network", {}).get("public_subnets", {}), **aws.get("network", {}).get("private_subnets", {})}
     place("gcp", gcp_cidr, clouds.get("gcp", {}).get("compute", {}).get("bastion", {}).get("ip_index"), "clouds.gcp.compute.bastion")
+    azure_vm_subnet = clouds.get("azure", {}).get("network", {}).get("vm_subnet")
+    azure = clouds.get("azure", {})
+    database_cidr = azure.get("database", {}).get("cidr")
+    if database_cidr and azure.get("network", {}).get("cidr"):
+        if ipaddress.ip_network(database_cidr, strict=False).overlaps(ipaddress.ip_network(azure["network"]["cidr"], strict=False)):
+            errors.append(f"clouds.azure.database.cidr {database_cidr} overlaps clouds.azure.network.cidr (the two networks are peered)")
+    place("azure", azure_vm_subnet, clouds.get("azure", {}).get("compute", {}).get("bastion", {}).get("ip_index"), "clouds.azure.compute.bastion")
     for name, balancer in clouds.get("gcp", {}).get("internal_load_balancers", {}).items():
         place("gcp", gcp_cidr, balancer.get("ip_index"), f"clouds.gcp.internal_load_balancers.{name}")
     for key, vm in instances.items():
@@ -120,6 +127,8 @@ def coherence_errors(config: dict) -> list[str]:
         elif cloud == "aws":
             subnet = vm.get("subnet", aws.get("compute", {}).get("defaults", {}).get("subnet"))
             place("aws", aws_subnets.get(subnet, {}).get("cidr"), vm.get("ip_index"), f"instances.{key}")
+        elif cloud == "azure":
+            place("azure", azure_vm_subnet, vm.get("ip_index"), f"instances.{key}")
 
     # 4. K3s: an etcd quorum needs an odd number of servers, and the cluster lives in GCP.
     node_groups = set(clouds.get("gcp", {}).get("kubernetes", {}).get("node_groups", []))

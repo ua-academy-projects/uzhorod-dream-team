@@ -66,3 +66,16 @@ output "gcp_bastion_name" {
   description = "Name of the GCP bastion VM (an implicit dependency on the VM for IAP access), or null."
   value       = try(module.gcp[0].bastion_name, null)
 }
+
+output "azure_principal_ids" {
+  description = "Managed identity per Azure VM."
+  value       = try(module.azure[0].principal_ids, {})
+}
+output "azure_private_ips" {
+  description = "Private address per Azure VM."
+  value       = try(module.azure[0].private_ips, {})
+}
+output "azure_public_ips" {
+  description = "Public address per Azure VM that has one (the bastion)."
+  value       = try(module.azure[0].public_ips, {})
+}

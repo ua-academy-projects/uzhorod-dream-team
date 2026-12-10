@@ -26,3 +26,17 @@ module "aws" {
   bastion_sg_id      = var.aws_bastion_security_group_id
   network_cidrs      = [for subnet in values(var.aws_config.network.private_subnets) : subnet.cidr]
 }
+
+module "azure" {
+  source                         = "./azure"
+  count                          = var.azure == null ? 0 : 1
+  location                       = var.azure.location
+  resource_group_name            = var.azure.resource_group_name
+  subnet_id                      = var.azure.subnet_id
+  application_security_group_ids = var.azure.application_security_group_ids
+  instances                      = var.azure.instances
+  bastion                        = var.azure.bastion
+  images                         = var.azure.images
+  admin_user                     = var.azure.admin_user
+  ssh_public_key                 = var.azure.ssh_public_key
+}

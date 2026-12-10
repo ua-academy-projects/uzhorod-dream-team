@@ -14,3 +14,14 @@ variable "aws" {
   })
   default = null
 }
+
+variable "azure" {
+  description = "Azure placement and naming, or null."
+  type = object({
+    name                = string
+    suffix              = string
+    location            = string
+    resource_group_name = string
+  })
+  default = null
+}

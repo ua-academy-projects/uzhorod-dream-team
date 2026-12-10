@@ -11,3 +11,16 @@ provider "aws" {
   allowed_account_ids = local.aws_account_guard == null ? null : [local.aws_account_guard]
   default_tags { tags = local.infrastructure.clouds.aws.tags }
 }
+
+provider "azurerm" {
+  subscription_id = try(local.infrastructure.clouds.azure.subscription_id, null)
+  # Providers this deployment needs are registered once (see README); do not
+  # register every provider namespace on the subscription.
+  resource_provider_registrations = "none"
+  features {
+    key_vault {
+      # A destroyed vault is purged, so the same name can be created again.
+      purge_soft_delete_on_destroy = true
+    }
+  }
+}
