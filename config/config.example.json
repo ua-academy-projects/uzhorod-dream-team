@@ -151,27 +151,10 @@
       "cloud_sql": {
         "instance_name": "datamonitor-small",
         "database_version": "POSTGRES_18",
-        "region": "europe-west4",
-        "zone": "europe-west4-a",
         "tier": "db-f1-micro",
-        "public_ip": false,
         "deletion_protection": true,
-        "edition": "ENTERPRISE",
         "managed": true,
         "disk_size_gb": 10,
-        "disk_type": "PD_HDD",
-        "disk_autoresize": false,
-        "availability_type": "ZONAL",
-        "data_cache_enabled": false,
-        "enable_dataplex_integration": false,
-        "database_flags": {"cloudsql.iam_authentication": "on"},
-        "backup": {
-          "enabled": false,
-          "point_in_time_recovery_enabled": false,
-          "start_time": "10:00",
-          "transaction_log_retention_days": 7,
-          "retained_backups": 15
-        },
         "private_service_access": {
           "ranges": {
             "google-managed-services-analyzer": {"address": "10.207.0.0", "prefix_length": 16},

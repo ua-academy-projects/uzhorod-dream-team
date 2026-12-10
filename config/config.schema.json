@@ -180,7 +180,7 @@
     } },
     "cloudSql": {
       "type": "object", "additionalProperties": false,
-      "required": ["instance_name", "database_version", "region", "zone", "tier", "public_ip", "deletion_protection", "edition", "managed", "disk_size_gb", "disk_type", "disk_autoresize", "availability_type", "data_cache_enabled", "enable_dataplex_integration", "database_flags", "backup", "private_service_access"],
+      "required": ["instance_name", "database_version", "tier", "deletion_protection", "managed", "disk_size_gb", "private_service_access"],
       "properties": {
         "instance_name": { "type": "string" }, "database_version": { "type": "string" }, "region": { "type": "string" }, "zone": { "type": "string" }, "tier": { "type": "string" },
         "public_ip": { "const": false }, "deletion_protection": { "type": "boolean" }, "edition": { "type": "string" }, "managed": { "type": "boolean" },

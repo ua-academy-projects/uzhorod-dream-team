@@ -25,7 +25,9 @@ network: "{{ clouds.gcp.network if deployment_cloud == 'gcp' else clouds.aws.net
 # Edge rules from config plus the rules generated from network_flows (by Terraform).
 datamonitor_gcp_firewall: "{{ {'rules': datamonitor_resolved.gcp_firewall_rules} }}"
 firewall: "{{ datamonitor_gcp_firewall if deployment_cloud == 'gcp' else {} }}"
-cloud_sql: "{{ clouds.gcp.cloud_sql | default({}) if deployment_cloud == 'gcp' else {} }}"
+# Cloud SQL region and zone default to the GCP region and zone (as in Terraform).
+datamonitor_gcp_cloud_sql: "{{ ({'region': clouds.gcp.region, 'zone': clouds.gcp.zone} | combine(clouds.gcp.cloud_sql)) if clouds.gcp.cloud_sql is defined else {} }}"
+cloud_sql: "{{ datamonitor_gcp_cloud_sql if deployment_cloud == 'gcp' else {} }}"
 database: "{{ clouds.gcp.database if deployment_cloud == 'gcp' else clouds.aws.database }}"
 registry: "{{ clouds.gcp.registry if deployment_cloud == 'gcp' else {'repository_id': clouds.aws.name} }}"
 build_registry: "{{ (region ~ '-docker.pkg.dev/' ~ project_id ~ '/' ~ registry.repository_id) if deployment_cloud == 'gcp' else (project_id ~ '.dkr.ecr.' ~ region ~ '.amazonaws.com/' ~ registry.repository_id) }}"
@@ -86,7 +88,7 @@ datamonitor_gcp_config:
   firewall: "{{ datamonitor_gcp_firewall }}"
   secret_manager: "{{ datamonitor_gcp_secret_manager }}"
   compute: "{{ datamonitor_gcp_compute_view }}"
-  cloud_sql: "{{ clouds.gcp.cloud_sql }}"
+  cloud_sql: "{{ datamonitor_gcp_cloud_sql }}"
   database: "{{ clouds.gcp.database }}"
   registry: "{{ clouds.gcp.registry }}"
   ansible_ssh_private_key_file: "{{ ansible_ssh_private_key_file }}"

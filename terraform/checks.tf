@@ -100,7 +100,7 @@ resource "terraform_data" "configuration" {
       error_message = "Managed Cloud SQL uses retained application accounts; keep GCP application_resources=true."
     }
     precondition {
-      condition     = !try(local.infrastructure.clouds.gcp.cloud_sql.managed, false) || !local.infrastructure.clouds.gcp.cloud_sql.public_ip
+      condition     = !try(local.infrastructure.clouds.gcp.cloud_sql.managed, false) || !try(local.infrastructure.clouds.gcp.cloud_sql.public_ip, false)
       error_message = "Managed Cloud SQL must remain private; public IP is not supported by this deployment."
     }
     precondition {
