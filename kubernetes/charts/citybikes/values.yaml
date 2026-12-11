@@ -1,5 +1,7 @@
 prefix: citybikes
+cloud: gcp
 project: ""
+tenant: ""
 registry_host: ""
 registry: ""
 images: {}

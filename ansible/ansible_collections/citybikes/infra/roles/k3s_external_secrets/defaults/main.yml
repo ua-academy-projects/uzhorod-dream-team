@@ -1,0 +1,9 @@
+---
+
+k3s_external_secrets_provider:
+  gcp:
+    gcpsm: {}
+  azure:
+    azurekv:
+      authType: ManagedIdentity
+      vaultUrl: "https://{{ config_json.prefix }}-kv.vault.azure.net"

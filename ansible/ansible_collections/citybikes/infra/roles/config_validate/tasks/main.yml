@@ -7,10 +7,10 @@
     engine: ansible.utils.jsonschema
   run_once: true
 
-- name: Every VM of the configuration exists in GCP
+- name: Every VM of the configuration exists in its cloud
   ansible.builtin.assert:
     that: config_validate_missing | length == 0
-    fail_msg: "Not in GCP: {{ config_validate_missing | join(', ') }}. Run terraform apply."
+    fail_msg: "Not built yet: {{ config_validate_missing | join(', ') }}. Run terraform apply."
     quiet: true
   run_once: true
 

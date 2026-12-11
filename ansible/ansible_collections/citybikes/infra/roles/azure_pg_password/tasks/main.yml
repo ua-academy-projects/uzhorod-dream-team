@@ -1,0 +1,6 @@
+---
+
+- name: The password of the app's database user, from the secret db-password
+  citybikes.infra.azure_pg_password:
+    prefix: "{{ config_json.prefix }}"
+    password_secret: "{{ config_json.prefix }}-db-password"

@@ -4,6 +4,7 @@
   citybikes.infra.gcp_sql_instance:
     name: "{{ config_json.prefix }}-pg"
   register: k3s_citybikes_deploy_db
+  when: k3s_citybikes_deploy_cloud == 'gcp'
 
 - name: CityBikes
   kubernetes.core.helm:

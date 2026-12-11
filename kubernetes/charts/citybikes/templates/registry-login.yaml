@@ -1,19 +1,27 @@
+{{- $generator := ternary "ACRAccessToken" "GCRAccessToken" (eq .Values.cloud "azure") }}
 apiVersion: generators.external-secrets.io/v1alpha1
-kind: GCRAccessToken
+kind: {{ $generator }}
 metadata:
-  name: artifact-registry
+  name: registry
 spec:
+{{- if eq .Values.cloud "azure" }}
+  tenantId: {{ .Values.tenant }}
+  registry: {{ .Values.registry_host }}
+  auth:
+    managedIdentity: {}
+{{- else }}
   projectID: {{ .Values.project }}
   auth: {}
+{{- end }}
 ---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
-  name: artifact-registry
+  name: registry
 spec:
   refreshInterval: 30m
   target:
-    name: artifact-registry
+    name: registry
     template:
       type: kubernetes.io/dockerconfigjson
       data:
@@ -22,5 +30,5 @@ spec:
     - sourceRef:
         generatorRef:
           apiVersion: generators.external-secrets.io/v1alpha1
-          kind: GCRAccessToken
-          name: artifact-registry
+          kind: {{ $generator }}
+          name: registry

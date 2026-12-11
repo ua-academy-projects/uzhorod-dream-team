@@ -9,6 +9,8 @@ import os
 from ansible.errors import AnsibleActionFail
 from ansible.plugins.action import ActionBase
 
+from ansible_collections.citybikes.infra.plugins.module_utils import azure
+
 GCP_LIST = "https://secretmanager.googleapis.com/v1/projects/{project}/secrets"
 
 
@@ -37,6 +39,20 @@ def aws_names(client, prefix):
         for secret in page["SecretList"]:
             if {"Key": "app", "Value": prefix} in secret.get("Tags", []):
                 names.append(secret["Name"])
+    return sorted(names)
+
+
+def azure_names(prefix):
+    """Azure: the Key Vault <prefix>-kv, the secrets with the tag app=<prefix>, every page."""
+    session = azure.session(azure.VAULT)
+    names, url = [], azure.vault(prefix) + "/secrets?api-version=7.4"
+    while url:
+        response = session.get(url, timeout=30)
+        if not response.ok:
+            raise AnsibleActionFail("Azure Key Vault: %s" % azure.error_of(response))
+        body = response.json()
+        names += [secret["id"].rsplit("/", 1)[1] for secret in body["value"] if (secret.get("tags") or {}).get("app") == prefix]
+        url = body.get("nextLink")
     return sorted(names)
 
 
@@ -75,13 +91,15 @@ class ActionModule(ActionBase):
     def run(self, tmp=None, task_vars=None):
         result = super().run(tmp, task_vars)
         _, args = self.validate_argument_spec(argument_spec=dict(
-            cloud=dict(type="str", required=True, choices=["gcp", "aws"]),
+            cloud=dict(type="str", required=True, choices=["gcp", "aws", "azure"]),
             prefix=dict(type="str", required=True),
             region=dict(type="str", required=False),
         ))
         if args["cloud"] == "gcp":
             session, project = gcp_session()
             names = gcp_names(session, project, args["prefix"])
+        elif args["cloud"] == "azure":
+            names = azure_names(args["prefix"])
         else:
             if not args.get("region"):
                 raise AnsibleActionFail("region is required for aws")

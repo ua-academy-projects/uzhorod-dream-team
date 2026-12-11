@@ -1,17 +1,30 @@
 ---
 
 k3s_citybikes_deploy_chart: "{{ citybikes_config_file | dirname | dirname }}/kubernetes/charts/citybikes"
+k3s_citybikes_deploy_cloud: "{{ hostvars[groups['control_plane'][0]].citybikes_vm.cloud }}"
 k3s_citybikes_deploy_project: "{{ (lookup('ansible.builtin.file', lookup('ansible.builtin.env', 'GOOGLE_APPLICATION_CREDENTIALS')) | from_json).project_id }}"
-k3s_citybikes_deploy_registry_host: "{{ config_json.clouds.gcp.location.regions[config_json.region] }}-docker.pkg.dev"
+
+k3s_citybikes_deploy_by_cloud:
+  gcp:
+    registry_host: "{{ config_json.clouds.gcp.location.regions[config_json.region] }}-docker.pkg.dev"
+    registry_path: "{{ k3s_citybikes_deploy_project }}/{{ config_json.prefix }}"
+    db_host: "{{ k3s_citybikes_deploy_db.private_ip | default('') }}"
+  azure:
+    registry_host: "{{ config_json.prefix | replace('-', '') }}.azurecr.io"
+    registry_path: "{{ config_json.prefix }}"
+    db_host: "{{ config_json.prefix }}-pg.postgres.database.azure.com"
+k3s_citybikes_deploy_here: "{{ k3s_citybikes_deploy_by_cloud[k3s_citybikes_deploy_cloud] }}"
 
 k3s_citybikes_deploy_values:
   prefix: "{{ config_json.prefix }}"
+  cloud: "{{ k3s_citybikes_deploy_cloud }}"
   project: "{{ k3s_citybikes_deploy_project }}"
-  registry_host: "{{ k3s_citybikes_deploy_registry_host }}"
-  registry: "{{ k3s_citybikes_deploy_registry_host }}/{{ k3s_citybikes_deploy_project }}/{{ config_json.prefix }}"
+  tenant: "{{ lookup('ansible.builtin.env', 'ARM_TENANT_ID') }}"
+  registry_host: "{{ k3s_citybikes_deploy_here.registry_host }}"
+  registry: "{{ k3s_citybikes_deploy_here.registry_host }}/{{ k3s_citybikes_deploy_here.registry_path }}"
   images: "{{ config_json.images }}"
   domain: "{{ config_json.tls.domain }}"
   issuer: "{{ 'letsencrypt-staging' if config_json.tls.staging else 'letsencrypt' }}"
   app: "{{ config_json.app }}"
   db:
-    host: "{{ k3s_citybikes_deploy_db.private_ip }}"
+    host: "{{ k3s_citybikes_deploy_here.db_host }}"

@@ -10,16 +10,15 @@
     create_namespace: true
     wait: true
 
-- name: The ClusterSecretStore - Secret Manager, as the node
+- name: The ClusterSecretStore - the cloud's secrets, as the node
   kubernetes.core.k8s:
     definition:
       apiVersion: external-secrets.io/v1
       kind: ClusterSecretStore
       metadata:
-        name: gcp-secret-manager
+        name: cloud-secrets
       spec:
-        provider:
-          gcpsm: {}
+        provider: "{{ k3s_external_secrets_provider[hostvars[groups['control_plane'][0]].citybikes_vm.cloud] }}"
   register: k3s_external_secrets_store
   until: k3s_external_secrets_store is succeeded
   retries: 6
