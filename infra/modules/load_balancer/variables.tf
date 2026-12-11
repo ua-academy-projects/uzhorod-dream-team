@@ -16,11 +16,6 @@ variable "config" {
       api_nlb_ip_index = number
     }))
   })
-
-  validation {
-    condition     = alltrue([for vm in values(var.config.vms.instances) : vm.k3s == null ? true : coalesce(vm.cloud, var.config.default_cloud) == "gcp"])
-    error_message = "config.json: the k3s cluster is built in GCP only (for now): the VMs with \"k3s\" must be in gcp."
-  }
 }
 
 variable "networks" {

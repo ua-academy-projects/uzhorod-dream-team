@@ -18,3 +18,16 @@ module "gcp" {
   api_nlb_ip_index = var.config.k3s.api_nlb_ip_index
   control_plane    = { for name in local.control_plane : name => var.instances[name].id }
 }
+
+module "azure" {
+  source = "./azure"
+  count  = local.cloud == "azure" ? 1 : 0
+
+  config           = var.config
+  resource_group   = var.networks.azure.resource_group
+  location         = var.networks.azure.location
+  subnet_cidr      = local.clouds.azure.network.subnet_cidr
+  subnet_id        = var.networks.azure.subnet_id
+  api_nlb_ip_index = var.config.k3s.api_nlb_ip_index
+  control_plane    = { for name in local.control_plane : name => var.instances[name].id }
+}
