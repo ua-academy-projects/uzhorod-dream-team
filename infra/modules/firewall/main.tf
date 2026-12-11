@@ -32,3 +32,18 @@ module "aws" {
   internal_ports    = local.internal_ports
   ssh_allowed_cidrs = var.ssh_allowed_cidrs
 }
+
+module "azure" {
+  source = "./azure"
+  count  = contains(local.clouds, "azure") ? 1 : 0
+
+  config            = var.config
+  network           = var.config.clouds.azure.network
+  subnets           = { public = var.networks.azure.public_subnet_id, private = var.networks.azure.subnet_id }
+  resource_group    = var.networks.azure.resource_group
+  location          = var.networks.azure.location
+  peer_cidrs        = local.peers.azure
+  internal_ports    = local.internal_ports
+  ssh_allowed_cidrs = var.ssh_allowed_cidrs
+  k3s               = contains(local.k3s_clouds, "azure")
+}

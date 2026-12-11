@@ -18,5 +18,5 @@ Host {{ host.inventory_hostname }}
 {% endfor %}
 Host {{ ssh_config_prefix }}-*
   User {{ config_json.ssh.user }}
-  IdentityFile {{ config_json.ssh.access_public_key_file }}
+  IdentityFile {{ config_json.ssh.key_file }}
   IdentitiesOnly yes

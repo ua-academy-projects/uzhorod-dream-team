@@ -4,6 +4,8 @@ locals {
 
   postgres_vm = var.config.database.type == "vm" ? var.config.database.vm : ""
 
+  ssh_key = trimspace(file(pathexpand("${var.config.ssh.key_file}.pub")))
+
   bastion_clouds  = keys(var.networks)
   bastion_secrets = ["ssh-host-key", "tailscale-auth-key"]
 
@@ -76,6 +78,7 @@ module "gcp" {
   firewall   = concat(var.firewall.gcp[each.value.bastion ? "bastion" : "vm"], each.value.k3s != null ? var.firewall.gcp.k3s : [])
   secret_ids = { for secret in each.value.secrets : secret => var.secrets.gcp[secret] }
   peer_cidrs = local.peers.gcp
+  ssh_key    = local.ssh_key
 }
 
 module "aws" {
@@ -92,4 +95,23 @@ module "aws" {
   firewall               = concat(var.firewall.aws[each.value.bastion ? "bastion" : "vm"], each.value.k3s != null ? var.firewall.aws.k3s : [])
   secret_ids             = { for secret in each.value.secrets : secret => var.secrets.aws[secret] }
   peer_cidrs             = local.peers.aws
+  ssh_key                = local.ssh_key
+}
+
+module "azure" {
+  source   = "./azure"
+  for_each = { for key, vm in local.vms : vm.name => vm if vm.cloud == "azure" }
+
+  config         = var.config
+  name           = each.key
+  vm             = each.value
+  zone           = local.clouds.azure.location.zones[var.config.zone]
+  network        = local.clouds.azure.network
+  subnets        = { private = var.networks.azure.subnet_id, public = var.networks.azure.public_subnet_id }
+  route_table    = var.networks.azure.route_table
+  resource_group = var.networks.azure.resource_group
+  location       = var.networks.azure.location
+  secret_ids     = { for secret in each.value.secrets : secret => var.secrets.azure[secret] }
+  peer_cidrs     = local.peers.azure
+  ssh_key        = local.ssh_key
 }

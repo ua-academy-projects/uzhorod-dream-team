@@ -9,6 +9,7 @@ variable "config" {
     ssh = object({
       user         = string
       bastion_port = number
+      key_file     = string
     })
     vms = object({
       defaults = object({

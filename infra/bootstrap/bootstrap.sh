@@ -27,6 +27,11 @@ ROLES=(
 
 KEY_POLICIES=(iam.disableServiceAccountKeyCreation iam.managed.disableServiceAccountKeyCreation)
 
+AZURE_PROVIDERS=(
+  Microsoft.Network Microsoft.Compute Microsoft.KeyVault Microsoft.ManagedIdentity
+  Microsoft.DBforPostgreSQL Microsoft.ContainerRegistry
+)
+
 step() { echo; echo "==> $*"; }
 
 retry() {
@@ -43,15 +48,21 @@ load_config() {
   done
 
   command -v jq >/dev/null || { echo "jq is missing: sudo apt install jq" >&2; exit 1; }
+  PREFIX=$(jq -er .prefix ../config.json)
   REGION=$(jq -er '.clouds.gcp.location.regions[.region]' ../config.json)
   ZONE=$(jq -er '.clouds.gcp.location.zones[.zone]' ../config.json)
 
   if [ -n "${AWS_ADMIN_PROFILE:-}" ]; then
     command -v aws >/dev/null || { echo "the AWS CLI is missing: https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html" >&2; exit 1; }
-    PREFIX=$(jq -er .prefix ../config.json)
     REGION_AWS=$(jq -er '.clouds.aws.location.regions[.region]' ../config.json)
     AWS_USER="${PREFIX}-terraform"      
     A=(--profile "$AWS_ADMIN_PROFILE")
+  fi
+
+  if [ -n "${AZURE_SUBSCRIPTION_ID:-}" ]; then
+    command -v az >/dev/null || { echo "the Azure CLI is missing: https://learn.microsoft.com/cli/azure/install-azure-cli" >&2; exit 1; }
+    AZURE_SP="${PREFIX}-terraform"
+    SUBSCRIPTION="/subscriptions/${AZURE_SUBSCRIPTION_ID}"
   fi
 
   ME=$(gcloud config get-value account 2>/dev/null)
@@ -193,8 +204,30 @@ aws_setup() {
 }
 
 
+azure_setup() {
+  if [ -z "${AZURE_SUBSCRIPTION_ID:-}" ]; then
+    step "8-9. Azure: skipped (AZURE_SUBSCRIPTION_ID in bootstrap.env is empty)"; return
+  fi
+
+  step "8. Azure subscription ${AZURE_SUBSCRIPTION_ID} (as $(az account show --query user.name -o tsv))"
+  az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+  for provider in "${AZURE_PROVIDERS[@]}"; do
+    echo "    ${provider}"
+    az provider register --namespace "$provider" --wait
+  done
+
+  step "9. Azure service principal ${AZURE_SP} (Contributor, RBAC Administrator), a new secret"
+  local sp
+  sp=$(az ad sp create-for-rbac --name "$AZURE_SP" --role Contributor --scopes "$SUBSCRIPTION" -o json)
+  AZURE_TENANT=$(jq -r .tenant <<<"$sp")
+  AZURE_APP=$(jq -r .appId <<<"$sp")
+  AZURE_SECRET=$(jq -r .password <<<"$sp")
+  retry az role assignment create --assignee "$AZURE_APP" --role "Role Based Access Control Administrator" --scope "$SUBSCRIPTION" >/dev/null
+}
+
+
 write_terraform_env() {
-  step "8. infra/bootstrap/terraform.env"
+  step "10. infra/bootstrap/terraform.env"
   install -m 600 /dev/null terraform.env
   cat > terraform.env <<EOF
 #   source infra/bootstrap/terraform.env
@@ -208,34 +241,19 @@ export TF_VAR_my_ip="${MY_IP}"
 EOF
   [ -n "${AWS_ADMIN_PROFILE:-}" ] || return 0
   cat >> terraform.env <<EOF
-# AWS: Terraform acts AS IAM user ${AWS_USER} (its key: profile ${AWS_USER} in ~/.aws/credentials), and only in this account
+# AWS
 export AWS_PROFILE="${AWS_USER}"
 export AWS_REGION="${REGION_AWS}"
 export TF_VAR_aws_account_id="${AWS_ACCOUNT}"
 EOF
-}
-
-
-write_ansible_inventory() {
-  step "9. infra/bootstrap/inventory.gcp.yml"
-  cat > inventory.gcp.yml <<EOF
-plugin: google.cloud.gcp_compute
-projects: [${PROJECT_ID}]
-zones: [${ZONE}]
-auth_kind: serviceaccount
-service_account_file: ${KEY_FILE}
-filters:
-  - labels.vm:*
-hostnames:
-  - name
-keyed_groups:
-  - key: labels.vm
-    prefix: vm
-compose:
-  vm: labels.vm
-  private_ip: networkInterfaces[0].networkIP
-  # the bastion by its public IP, every other VM by its private IP (reached through the bastion)
-  ansible_host: (networkInterfaces[0].accessConfigs | default([{}]))[0].natIP | default(networkInterfaces[0].networkIP)
+  [ -n "${AZURE_SUBSCRIPTION_ID:-}" ] || return 0
+  cat >> terraform.env <<EOF
+# Azure
+export ARM_TENANT_ID="${AZURE_TENANT}"
+export ARM_CLIENT_ID="${AZURE_APP}"
+export ARM_CLIENT_SECRET="${AZURE_SECRET}"
+export ARM_SUBSCRIPTION_ID="${AZURE_SUBSCRIPTION_ID}"
+export TF_VAR_azure_subscription_id="${AZURE_SUBSCRIPTION_ID}"
 EOF
 }
 
@@ -250,8 +268,8 @@ main() {
   allow_keys_in_project
   create_key
   aws_setup
+  azure_setup
   write_terraform_env
-  write_ansible_inventory
 
   echo
   echo "Done. Next:  source infra/bootstrap/terraform.env && cd infra/envs/dev && terraform init -backend-config=\"bucket=\$TF_STATE_BUCKET\""

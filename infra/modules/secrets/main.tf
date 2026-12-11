@@ -36,3 +36,13 @@ module "aws" {
   config  = var.config
   secrets = local.by_cloud.aws
 }
+
+module "azure" {
+  source = "./azure"
+  count  = length(lookup(local.by_cloud, "azure", [])) > 0 ? 1 : 0
+
+  config         = var.config
+  secrets        = local.by_cloud.azure
+  resource_group = var.networks.azure.resource_group
+  location       = var.networks.azure.location
+}

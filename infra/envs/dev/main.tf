@@ -1,7 +1,8 @@
 module "network" {
-  source         = "../../modules/network"
-  config         = jsondecode(file("${path.module}/../../config.json"))
-  aws_account_id = var.aws_account_id
+  source                = "../../modules/network"
+  config                = jsondecode(file("${path.module}/../../config.json"))
+  aws_account_id        = var.aws_account_id
+  azure_subscription_id = var.azure_subscription_id
 }
 
 module "firewall" {
@@ -12,8 +13,9 @@ module "firewall" {
 }
 
 module "secrets" {
-  source = "../../modules/secrets"
-  config = jsondecode(file("${path.module}/../../config.json"))
+  source   = "../../modules/secrets"
+  config   = jsondecode(file("${path.module}/../../config.json"))
+  networks = module.network.by_cloud
 }
 
 module "vm" {

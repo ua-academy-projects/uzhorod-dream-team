@@ -13,7 +13,11 @@ locals {
     private_subnet   = var.network.subnet_cidr
     tailscale_secret = "${var.config.prefix}-tailscale-auth-key"
     hostname         = "${var.config.prefix}-bastion-aws"
+    user             = var.config.ssh.user
+    ssh_key          = var.ssh_key
   })
+
+  user_data = "#cloud-config\n${yamlencode({ users = [{ name = var.config.ssh.user, shell = "/bin/bash", sudo = "ALL=(ALL) NOPASSWD:ALL", ssh_authorized_keys = [var.ssh_key] }] })}"
 }
 
 data "aws_ami" "os" {
@@ -71,7 +75,7 @@ resource "aws_instance" "vm" {
 
   source_dest_check = !var.vm.bastion
 
-  user_data                   = var.vm.bastion ? local.bastion_user_data : null
+  user_data                   = var.vm.bastion ? local.bastion_user_data : local.user_data
   user_data_replace_on_change = true
 
   root_block_device {

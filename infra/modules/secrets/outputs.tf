@@ -3,6 +3,7 @@ output "by_cloud" {
   value = merge(
     { for secrets in module.gcp : "gcp" => secrets.ids },
     { for secrets in module.aws : "aws" => secrets.ids },
+    { for secrets in module.azure : "azure" => secrets.ids },
   )
 }
 

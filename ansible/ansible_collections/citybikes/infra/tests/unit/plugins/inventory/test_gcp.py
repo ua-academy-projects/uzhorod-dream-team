@@ -17,7 +17,7 @@ spec.loader.exec_module(gcp)
 CONFIG = {
     "prefix": "citybikes",
     "default_cloud": "gcp",
-    "ssh": {"user": "citybikes", "bastion_port": 505, "access_public_key_file": "~/.ssh/access.pub", "key_ttl_minutes": 15},
+    "ssh": {"user": "citybikes", "bastion_port": 505, "key_file": "~/.ssh/citybikes"},
     "tls": {"vm": "ui", "domain": "example.org"},
     "app": {"queue_backend": "rabbitmq", "cache_backend": "redis"},
     "database": {"type": "managed", "vm": "db"},
@@ -173,7 +173,7 @@ class SwitchTests(unittest.TestCase):
         self.assertEqual(gcp.expected_vms(config), [])
 
 class ConnectionTests(unittest.TestCase):
-    KEY = "-o IdentityFile=" + os.path.expanduser("~/.ssh/access.pub")
+    KEY = "-o IdentityFile=" + os.path.expanduser("~/.ssh/citybikes")
     KNOWN = "/repo/.ssh_known_hosts"
 
     def connect(self, bastion, ip):

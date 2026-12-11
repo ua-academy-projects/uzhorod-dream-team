@@ -24,3 +24,8 @@ variable "aws_account_id" {
   description = "The AWS account bootstrap.sh set up (TF_VAR_aws_account_id); empty = AWS not set up"
   type        = string
 }
+
+variable "azure_subscription_id" {
+  description = "The Azure subscription bootstrap.sh set up (TF_VAR_azure_subscription_id); empty = Azure not set up"
+  type        = string
+}

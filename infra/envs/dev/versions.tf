@@ -11,6 +11,11 @@ terraform {
       source  = "hashicorp/aws"
       version = ">= 6.0, < 7.0"
     }
+
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = ">= 4.0, < 5.0"
+    }
   }
 
   #   terraform init -backend-config="bucket=$TF_STATE_BUCKET"
@@ -32,4 +37,19 @@ provider "aws" {
   skip_credentials_validation = var.aws_account_id == ""
   skip_requesting_account_id  = var.aws_account_id == ""
   skip_metadata_api_check     = var.aws_account_id == ""
+}
+
+provider "azurerm" {
+  features {
+    key_vault {
+      purge_soft_delete_on_destroy = true
+    }
+  }
+
+  subscription_id                 = var.azure_subscription_id != "" ? var.azure_subscription_id : "00000000-0000-0000-0000-000000000000"
+  resource_provider_registrations = "none"
+
+  tenant_id     = var.azure_subscription_id != "" ? null : "00000000-0000-0000-0000-000000000000"
+  client_id     = var.azure_subscription_id != "" ? null : "00000000-0000-0000-0000-000000000000"
+  client_secret = var.azure_subscription_id != "" ? null : "azure-not-set-up"
 }

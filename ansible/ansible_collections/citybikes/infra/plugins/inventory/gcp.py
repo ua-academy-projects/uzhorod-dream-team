@@ -168,12 +168,11 @@ def groups_of(config, name, vm):
 
 
 def connection(ssh, vm, private_ip, bastion_ip, known_hosts, bastion_alias):
-    """How Ansible reaches the VM over SSH, with the key of this run (role ssh_access): its private half is only
-    in YOUR ssh-agent, its public half in ssh.access_public_key_file (IdentitiesOnly: the agent's matching key is
-    the only one tried). The bastion directly, on ssh.bastion_port. The others through it: "ssh -W" is what
+    """How Ansible reaches the VM over SSH, with ssh.key_file (IdentitiesOnly: the only key tried).
+    The bastion directly, on ssh.bastion_port. The others through it: "ssh -W" is what
     ProxyJump runs, written out so the jump gets its own options; the bastion only passes the bytes on.
     The bastion's host key is checked strictly under bastion_alias in known_hosts; the VMs' are not checked."""
-    key = os.path.expanduser(ssh["access_public_key_file"])
+    key = os.path.expanduser(ssh["key_file"])
     bastion_check = "-o StrictHostKeyChecking=yes -o UserKnownHostsFile={} -o HostKeyAlias={}".format(known_hosts, bastion_alias)
     vm_check = "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
     args = [bastion_check if vm["bastion"] else vm_check, "-o IdentitiesOnly=yes", "-o IdentityFile={}".format(key)]

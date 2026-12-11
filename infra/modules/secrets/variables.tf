@@ -15,3 +15,8 @@ variable "config" {
     })
   })
 }
+
+variable "networks" {
+  description = "cloud => its network (modules/network by_cloud): Azure keeps its secrets in the network's resource group"
+  type        = any
+}

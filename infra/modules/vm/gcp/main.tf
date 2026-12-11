@@ -11,6 +11,7 @@ locals {
     tailscale_secret = "${var.config.prefix}-tailscale-auth-key"
     subnet           = var.subnet_cidr
     hostname         = "${var.config.prefix}-bastion-gcp"
+    project          = data.google_client_config.current.project
   })
 }
 
@@ -76,6 +77,7 @@ resource "google_compute_instance" "vm" {
     {
       block-project-ssh-keys = "true"
       enable-oslogin         = "FALSE"
+      ssh-keys               = "${var.config.ssh.user}:${var.ssh_key}"
     },
     var.vm.bastion ? { user-data = local.bastion_user_data } : {},
   )
@@ -96,7 +98,6 @@ resource "google_compute_instance" "vm" {
   depends_on = [google_secret_manager_secret_iam_member.reader]
 
   lifecycle {
-    ignore_changes       = [metadata["ssh-keys"]]
     replace_triggered_by = [terraform_data.bastion_user_data]
   }
 }

@@ -4,7 +4,7 @@ output "bastion_ips" {
 }
 
 output "ssh" {
-  description = "Log in to a VM through the bastion (the bastion itself has no shell). First: ansible-playbook citybikes.infra.access"
+  description = "Log in to a VM through the bastion (the bastion itself has no shell), with ssh.key_file"
   value       = module.vm.ssh
 }
 

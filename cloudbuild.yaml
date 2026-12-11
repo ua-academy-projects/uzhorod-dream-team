@@ -9,7 +9,9 @@ steps:
 
         if [ -z "${_TAG}" ] || [ -z "${_REGION}" ]; then
           echo "Give the tag and the region (from infra/config.json):"
-          echo "  --substitutions=_TAG=\$$(git rev-parse --short HEAD),_REGION=\$$(jq -r '.clouds.gcp.location.regions[.region]' infra/config.json)"
+          echo "  --substitutions=" \
+          "_TAG=\$$(git rev-parse --short HEAD)," \
+          "_REGION=\$$(jq -r '.clouds.gcp.location.regions[.region]' infra/config.json)"
           exit 1
         fi
 

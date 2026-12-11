@@ -2,6 +2,7 @@ locals {
   built = merge(
     { for name, vm in module.gcp : "gcp/${name}" => vm },
     { for name, vm in module.aws : "aws/${name}" => vm },
+    { for name, vm in module.azure : "azure/${name}" => vm },
   )
 
   bastion_ips = { for key, vm in local.built : local.vms[key].cloud => vm.external_ip if local.vms[key].bastion }

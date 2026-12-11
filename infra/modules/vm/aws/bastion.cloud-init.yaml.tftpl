@@ -1,63 +1,42 @@
 #cloud-config
 
-package_update: true
-packages: [iptables, jq]
+packages: [jq, iptables]
 
-ssh_deletekeys: true
-ssh_genkeytypes: []
+users:
+  - name: ${user}
+    ssh_authorized_keys:
+      - ${ssh_key}
 
 write_files:
-  - path: /etc/ssh/sshd_config.d/10-port.conf
+  - path: /etc/ssh/sshd_config.d/10-${prefix}-bastion.conf
     content: |
       Port ${ssh_port}
-
-  - path: /etc/ssh/sshd_config.d/20-jump-only.conf
-    content: |
       HostKey /etc/ssh/ssh_host_ed25519_key
-      ForceCommand echo "${prefix} bastion: jump host only"
+      ForceCommand /usr/sbin/nologin
       PermitTTY no
       AllowTcpForwarding local
       PermitOpen *:22
       AllowAgentForwarding no
-      AllowStreamLocalForwarding no
       X11Forwarding no
-      PermitTunnel no
-      GatewayPorts no
-      PermitUserRC no
 
-  - path: /etc/apt/apt.conf.d/52${prefix}-reboot
+  - path: /etc/sysctl.d/90-${prefix}-forward.conf
     content: |
-      Unattended-Upgrade::Automatic-Reboot "true";
-      Unattended-Upgrade::Automatic-Reboot-Time "03:00";
-
-  - path: /usr/local/sbin/${prefix}-nat
-    permissions: "0755"
-    content: |
-      #!/bin/sh
-
-      set -eu
-      iface=$(ip -o route show default | awk '{print $5; exit}')
-
-      sysctl -q -w net.ipv4.ip_forward=1
-      iptables -P FORWARD DROP
-      iptables -C FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null \
-        || iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-      iptables -C FORWARD -s ${private_subnet} -o "$iface" -j ACCEPT 2>/dev/null \
-        || iptables -A FORWARD -s ${private_subnet} -o "$iface" -j ACCEPT
-      iptables -t nat -C POSTROUTING -s ${private_subnet} -o "$iface" -j MASQUERADE 2>/dev/null \
-        || iptables -t nat -A POSTROUTING -s ${private_subnet} -o "$iface" -j MASQUERADE
+      net.ipv4.ip_forward = 1
 
   - path: /etc/systemd/system/${prefix}-nat.service
     content: |
       [Unit]
-      Description=${prefix}: the bastion as the NAT of the private subnet
+      Description=NAT for ${private_subnet}
       Wants=network-online.target
       After=network-online.target
 
       [Service]
       Type=oneshot
       RemainAfterExit=yes
-      ExecStart=/usr/local/sbin/${prefix}-nat
+      ExecStart=iptables -P FORWARD DROP
+      ExecStart=iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+      ExecStart=iptables -A FORWARD -s ${private_subnet} -j ACCEPT
+      ExecStart=iptables -t nat -A POSTROUTING -s ${private_subnet} ! -o tailscale0 -j MASQUERADE
 
       [Install]
       WantedBy=multi-user.target
@@ -66,79 +45,26 @@ write_files:
     permissions: "0755"
     content: |
       #!/bin/sh
-
-      set -u
-      name="$1"
       imds=http://169.254.169.254/latest
-      api=https://secretsmanager.${region}.amazonaws.com/
-
-      tries=0
-      while :; do
-        token=$(curl -fsS -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 300" "$imds/api/token")
-        role=$(curl -fsS -H "X-aws-ec2-metadata-token: $token" "$imds/meta-data/iam/security-credentials/")
-        keys=$(curl -fsS -H "X-aws-ec2-metadata-token: $token" "$imds/meta-data/iam/security-credentials/$role")
-
-        if answer=$(printf '%s' "$keys" \
-            | jq -r '"user = \"" + .AccessKeyId + ":" + .SecretAccessKey + "\"\nheader = \"x-amz-security-token: " + .Token + "\""' \
-            | curl -sS --fail-with-body -K - --aws-sigv4 "aws:amz:${region}:secretsmanager" \
-                -H "X-Amz-Target: secretsmanager.GetSecretValue" -H "Content-Type: application/x-amz-json-1.1" \
-                -d "{\"SecretId\": \"$name\"}" "$api"); then
-          printf '%s' "$answer" | jq -j .SecretString
-          exit 0
-        fi
-
-        case "$answer" in
-          ""|*ResourceNotFoundException*) ;;
-          *) echo "$name: $answer" >&2; exit 1 ;;
-        esac
-        tries=$((tries + 1))
-        if [ "$tries" -ge 60 ]; then echo "$name: still no value after 30 minutes" >&2; exit 1; fi
-        echo "$name: no value yet, waiting" >&2
+      for try in $(seq 60); do
+        token=$(curl -fsS -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 300" $imds/api/token)
+        role=$(curl -fsS -H "X-aws-ec2-metadata-token: $token" $imds/meta-data/iam/security-credentials/)
+        curl -fsS -H "X-aws-ec2-metadata-token: $token" $imds/meta-data/iam/security-credentials/$role \
+          | jq -r '"user = \"\(.AccessKeyId):\(.SecretAccessKey)\"\nheader = \"x-amz-security-token: \(.Token)\""' \
+          | curl -fsS -K - --aws-sigv4 "aws:amz:${region}:secretsmanager" \
+              -H "X-Amz-Target: secretsmanager.GetSecretValue" -H "Content-Type: application/x-amz-json-1.1" \
+              -d "{\"SecretId\": \"$1\"}" https://secretsmanager.${region}.amazonaws.com/ \
+          | jq -je .SecretString && exit 0
         sleep 30
       done
-
-  - path: /usr/local/sbin/${prefix}-bastion-setup
-    permissions: "0755"
-    content: |
-      #!/bin/sh
-
-      set -eu
-      export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-
-      umask 077
-      ${prefix}-secret ${host_key_secret} > /etc/ssh/ssh_host_ed25519_key
-      ssh-keygen -y -f /etc/ssh/ssh_host_ed25519_key > /etc/ssh/ssh_host_ed25519_key.pub
-      umask 022
-
-      install -d -m 0755 /run/sshd 
-      sshd -t
-      systemctl daemon-reload
-      systemctl restart ssh.socket
-
-  - path: /etc/sysctl.d/90-${prefix}-forward.conf
-    content: |
-      net.ipv4.ip_forward = 1
-      net.ipv6.conf.all.forwarding = 1
-
-  - path: /usr/local/sbin/${prefix}-tailscale
-    permissions: "0755"
-    content: |
-      #!/bin/sh
-
-      set -eu
-      export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-
-      sysctl -q --system
-      curl -fsSL https://tailscale.com/install.sh | sh
-
-      umask 077
-      trap 'rm -f /run/${prefix}-tailscale-key' EXIT
-      ${prefix}-secret ${tailscale_secret} > /run/${prefix}-tailscale-key
-      tailscale up --auth-key="file:/run/${prefix}-tailscale-key" --hostname="${hostname}" \
-        --advertise-tags="tag:${prefix}-router" --advertise-routes="${private_subnet}" --accept-routes
+      exit 1
 
 runcmd:
+  - sysctl --system
   - systemctl daemon-reload
-  - systemctl enable --now ${prefix}-nat.service
-  - /usr/local/sbin/${prefix}-bastion-setup
-  - /usr/local/sbin/${prefix}-tailscale
+  - systemctl enable --now ${prefix}-nat
+  - (umask 077; /usr/local/sbin/${prefix}-secret ${host_key_secret} > /etc/ssh/ssh_host_ed25519_key)
+  - ssh-keygen -y -f /etc/ssh/ssh_host_ed25519_key > /etc/ssh/ssh_host_ed25519_key.pub
+  - systemctl restart ssh.socket
+  - curl -fsSL https://tailscale.com/install.sh | sh
+  - /usr/local/sbin/${prefix}-secret ${tailscale_secret} | tailscale up --auth-key=file:/dev/stdin --hostname=${hostname} --advertise-tags=tag:${prefix}-router --advertise-routes=${private_subnet} --accept-routes
