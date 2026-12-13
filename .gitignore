@@ -76,20 +76,20 @@ terraform.rc
 
 .terraform.tfstate.lock.info
 # Exported service account keys and generated bootstrap files
-/terraform/bootstrap/.credentials/
-/terraform/bootstrap/.bootstrap.lock
-/terraform/bootstrap/terraform.env.sh
-/terraform/bootstrap/backend.hcl
+/infra/bootstrap/.credentials/
+/infra/bootstrap/.bootstrap.lock
+/infra/bootstrap/terraform.env.sh
+/infra/bootstrap/backend.hcl
 
 # Local bootstrap dependencies
-/terraform/bootstrap/.tools/
+/infra/bootstrap/.tools/
 
 # Local deployment environment and release manifests
 /.deploy/
 
 # The real configuration names your GCP project and AWS account: keep it local.
-# Start from the committed config/config.example.json (cp it to config/config.json).
-/config/config.json
+# Start from the committed config.example.json (cp it to config.json).
+/config.json
 
 # Temporary native Terraform mock scenarios (fixtures live in /tmp).
-/terraform/.checks/
+/infra/.checks/
