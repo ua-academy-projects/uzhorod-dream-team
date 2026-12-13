@@ -2,7 +2,7 @@
 
 Linux VMs with a static private address, the role's application security group and a system-assigned identity. The bastion also gets a static public IP; cloud-init moves its SSH (`ssh.socket`) to `ssh_port`.
 
-Called through the `compute` dispatcher (`azure = {...}` or null); see `terraform/main.tf`.
+Called through the `compute` dispatcher (`azure = {...}` or null); see `infra/main.tf`.
 
 ## Inputs
 

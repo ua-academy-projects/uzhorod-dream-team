@@ -2,7 +2,7 @@
 
 Key Vault in RBAC mode. The operator running Terraform gets Key Vault Secrets Officer; secret values are written by the operator or Ansible, not kept in Terraform (except the generated database password).
 
-Called through the `secrets` dispatcher (`azure = {...}` or null); see `terraform/main.tf`.
+Called through the `secrets` dispatcher (`azure = {...}` or null); see `infra/main.tf`.
 
 ## Inputs
 

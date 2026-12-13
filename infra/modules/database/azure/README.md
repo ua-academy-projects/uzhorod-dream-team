@@ -2,7 +2,7 @@
 
 PostgreSQL Flexible Server with private access only, in its own small network in `region` (which may differ from the VMs: a trial subscription gets PostgreSQL only in some regions). That network is peered with the VM network both ways and both are linked to the private DNS zone. Creates the application database and stores the generated admin password in Key Vault. `size` maps micro/small/medium to B_Standard_B1ms / B_Standard_B2s / GP_Standard_D2ds_v5.
 
-Called through the `database` dispatcher (`azure = {...}` or null); see `terraform/main.tf`.
+Called through the `database` dispatcher (`azure = {...}` or null); see `infra/main.tf`.
 
 ## Inputs
 

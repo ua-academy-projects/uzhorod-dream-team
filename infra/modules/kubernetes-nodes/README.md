@@ -1,15 +1,15 @@
-# `modules/kubernetes-nodes/gcp`
+# `modules/kubernetes-nodes`
 
 One narrow service account for every K3s node. K3s has no Workload Identity, so pods use this node identity for Cloud SQL, Artifact Registry and their Secret Manager environments.
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `infra/main.tf`:
 
 ```hcl
 module "gcp_kubernetes_nodes" {
   count  = local.k3s_node_identity ? 1 : 0
-  source = "./modules/kubernetes-nodes/gcp"
+  source = "./modules/kubernetes-nodes"
 
   project_id      = local.infrastructure.clouds.gcp.project_id
   account_id      = local.gcp_kubernetes.node_account_id
@@ -38,4 +38,4 @@ module "gcp_kubernetes_nodes" {
 |---|---|
 | `email` | Email of the service account attached to K3s nodes. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

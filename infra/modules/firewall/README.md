@@ -6,7 +6,7 @@ Cloud implementations: [`aws`](aws/), [`gcp`](gcp/).
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `infra/main.tf`:
 
 ```hcl
 module "firewall" {
@@ -48,4 +48,4 @@ module "firewall" {
 | `aws_security_group_ids` | AWS security group IDs keyed by network group. |
 | `aws_bastion_security_group_id` | Security group of the AWS bastion, or null. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

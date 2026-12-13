@@ -4,7 +4,7 @@ Optional RDS PostgreSQL instance in private subnets with an RDS-managed master s
 
 ## Usage
 
-As called from `terraform/modules/database/main.tf` (the root calls `module "database"`):
+As called from `infra/modules/database/main.tf` (the root calls `module "database"`):
 
 ```hcl
 module "aws" {
@@ -40,4 +40,4 @@ module "aws" {
 | `address` | RDS endpoint hostname. |
 | `master_secret_arn` | ARN of the RDS-managed Secrets Manager secret with the master password. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

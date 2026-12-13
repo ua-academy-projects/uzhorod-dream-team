@@ -4,14 +4,13 @@ Secrets Manager secret per service holding its environment.
 
 ## Usage
 
-As called from `terraform/modules/secrets/main.tf` (the root calls `module "secrets"`):
+As called from `infra/modules/secrets/main.tf` (the root calls `module "secrets"`):
 
 ```hcl
 module "aws" {
   source   = "./aws"
   count    = var.aws == null ? 0 : 1
-  name     = var.aws.name
-  services = var.aws.services
+  secret_names = var.aws.secret_names
 }
 ```
 
@@ -19,8 +18,7 @@ module "aws" {
 
 | Name | Type | Required | Description |
 |---|---|---|---|
-| `name` | `string` | yes | Name prefix for the secrets. |
-| `services` | `set(string)` | yes | Services that get their own environment secret. |
+| `secret_names` | `map(string)` | yes | Environment secret name per service, from `modules/vm-config` (`<clouds.aws.name>/<service>/env`). |
 
 ## Outputs
 
@@ -28,4 +26,4 @@ module "aws" {
 |---|---|
 | `arns` | Secrets Manager secret ARNs keyed by service. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

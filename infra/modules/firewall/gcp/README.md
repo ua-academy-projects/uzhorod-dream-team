@@ -4,7 +4,7 @@ GCP firewall rules: edge rules from `clouds.gcp.firewall.rules` plus the rules `
 
 ## Usage
 
-As called from `terraform/modules/firewall/main.tf`:
+As called from `infra/modules/firewall/main.tf`:
 
 ```hcl
 module "gcp" {
@@ -26,4 +26,4 @@ module "gcp" {
 | `peer_cidrs` | `list(string)` | no | AWS subnet CIDRs allowed in for intercloud traffic. |
 | `peer_ports` | `set(number)` | no | Application ports allowed from AWS. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

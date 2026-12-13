@@ -4,7 +4,7 @@ GCE VMs from the resolved config, persistent data disks, static public IPs and t
 
 ## Usage
 
-As called from `terraform/modules/compute/main.tf`:
+As called from `infra/modules/compute/main.tf`:
 
 ```hcl
 module "gcp" {
@@ -43,4 +43,4 @@ module "gcp" {
 | `bastion_private_ip` | Private IPv4 address of the GCP bastion/router, or null when it is not created. |
 | `instance_links` | Self link, zone and private IP of each VM, keyed by VM resource key; used to build load balancer backends. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

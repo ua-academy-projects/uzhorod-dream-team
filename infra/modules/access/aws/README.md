@@ -4,7 +4,7 @@ Per-service IAM roles and instance profiles for EC2: each service may read only 
 
 ## Usage
 
-As called from `terraform/modules/access/main.tf` (the root calls `module "access"`):
+As called from `infra/modules/access/main.tf` (the root calls `module "access"`):
 
 ```hcl
 module "aws" {
@@ -32,4 +32,4 @@ module "aws" {
 |---|---|
 | `profiles` | IAM instance profile names keyed by service. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

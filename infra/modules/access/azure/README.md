@@ -2,7 +2,7 @@
 
 Role assignments for the VM identities: Key Vault Secrets User for every VM, AcrPull for VMs whose service has `read_images`.
 
-Called through the `access` dispatcher (`azure = {...}` or null); see `terraform/main.tf`.
+Called through the `access` dispatcher (`azure = {...}` or null); see `infra/main.tf`.
 
 ## Inputs
 

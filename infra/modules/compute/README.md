@@ -6,7 +6,7 @@ Cloud implementations: [`aws`](aws/), [`gcp`](gcp/).
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `infra/main.tf`:
 
 ```hcl
 module "compute" {
@@ -66,4 +66,4 @@ module "compute" {
 | `aws_bastion_network_interface_id` | ENI of the AWS bastion used as the intercloud route target, or null. |
 | `gcp_instance_links` | Self link, zone and private IP of each GCP VM, keyed by VM resource key. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

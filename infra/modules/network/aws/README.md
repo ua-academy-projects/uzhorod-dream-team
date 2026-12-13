@@ -4,7 +4,7 @@ VPC, public and private subnets, internet gateway, NAT gateway and route tables.
 
 ## Usage
 
-As called from `terraform/modules/network/main.tf`:
+As called from `infra/modules/network/main.tf`:
 
 ```hcl
 module "aws" {
@@ -37,4 +37,4 @@ module "aws" {
 | `private_subnet_ids` | Private subnet IDs keyed by subnet name. |
 | `route_table_ids` | Route table IDs keyed by "public"/"private". |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

@@ -1,15 +1,15 @@
-# `modules/load-balancer/gcp`
+# `modules/load-balancer`
 
 Internal passthrough TCP load balancers with a fixed private address, e.g. one stable K3s API endpoint in front of the three servers. Backends are the VMs of an Ansible group; Google health-check ranges are allowed on the backend tag.
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `infra/main.tf`:
 
 ```hcl
 module "gcp_load_balancers" {
   count  = length(local.gcp_load_balancers) > 0 ? 1 : 0
-  source = "./modules/load-balancer/gcp"
+  source = "./modules/load-balancer"
 
   project_id     = local.infrastructure.clouds.gcp.project_id
   region         = local.infrastructure.clouds.gcp.region
@@ -42,4 +42,4 @@ module "gcp_load_balancers" {
 | `addresses` | Private frontend IPv4 address of each internal load balancer, keyed by name. |
 | `backend_instances` | Backend VM resource keys of each internal load balancer, keyed by name. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

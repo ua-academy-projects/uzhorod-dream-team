@@ -2,7 +2,7 @@
 
 One application security group per role and a network security group on the VM subnet: `network_flows` become allow rules between groups, the operator CIDRs may SSH to the bastion, all other VNet traffic is denied.
 
-Called through the `firewall` dispatcher (`azure = {...}` or null); see `terraform/main.tf`.
+Called through the `firewall` dispatcher (`azure = {...}` or null); see `infra/main.tf`.
 
 ## Inputs
 

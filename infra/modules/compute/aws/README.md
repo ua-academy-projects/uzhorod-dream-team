@@ -4,7 +4,7 @@ EC2 VMs from the resolved config, AMIs looked up by owner and name pattern, EBS 
 
 ## Usage
 
-As called from `terraform/modules/compute/main.tf`:
+As called from `infra/modules/compute/main.tf`:
 
 ```hcl
 module "aws" {
@@ -56,4 +56,4 @@ module "aws" {
 | `bastion_private_ip` | Private IPv4 address of the AWS bastion/router, or null when it is not created. |
 | `bastion_network_interface_id` | Primary ENI of the AWS bastion, used as the next hop for intercloud routes. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

@@ -4,7 +4,7 @@ Cloud Monitoring from `monitoring.json`: Ops Agent IAM, utilization alerts, UI u
 
 ## Usage
 
-As called from `terraform/modules/monitoring/main.tf` (the root calls `module "monitoring"`):
+As called from `infra/modules/monitoring/main.tf` (the root calls `module "monitoring"`):
 
 ```hcl
 module "gcp" {
@@ -38,4 +38,4 @@ module "gcp" {
 | `notification_channel` | Name of the email notification channel, or null. |
 | `uptime_check_id` | ID of the UI uptime check, or null. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

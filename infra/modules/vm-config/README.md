@@ -1,7 +1,7 @@
 # `modules/vm-config`
 
 Pure configuration module and the **only place VMs are resolved**. It needs no
-provider and creates no resources. From `config/config.json` it computes:
+provider and creates no resources. From `config.json` it computes:
 
 - profile expansion (`profiles` + per-instance overrides);
 - cloud, resource key, image, machine type, region/zone and disk defaults;
@@ -12,8 +12,8 @@ Two roots call it:
 
 | Caller | Purpose |
 |---|---|
-| `terraform/main.tf` | builds the infrastructure |
-| `terraform/resolve` | offline; writes the `ansible` output to `.deploy/resolved.json` (`make resolve`) |
+| `infra/main.tf` | builds the infrastructure |
+| `infra/resolve` | offline; writes the `ansible` output to `.deploy/resolved.json` (`make resolve`) |
 
 So Terraform and Ansible always agree on VM names, tags, zones, disks and service accounts.
 
@@ -30,17 +30,18 @@ module "vm_config" {
 
 | Name | Type | Required | Description |
 |---|---|---|---|
-| `configuration` | `any` | yes | Decoded `config/config.json`. |
+| `configuration` | `any` | yes | Decoded `config.json`. |
 
 ## Outputs
 
 | Name | Description |
 |---|---|
 | `declared_instances` | Instances with profiles expanded. |
-| `placements` | Cloud and resource key per instance. |
 | `instances` | Instances normalized with cloud defaults. |
 | `active_vm_clouds` | Clouds holding at least one application VM. |
 | `intercloud_enabled` | Intercloud routing enabled and more than one cloud used. |
 | `k3s_node_keys` / `k3s_node_identity` | K3s nodes and whether they get the node service account. |
 | `gcp_instances` / `gcp_bastion` / `aws_instances` | Inputs for the compute modules. |
+| `service_names` | Per-service secret and GCP service account names (`gcp`, `aws`), shared with Ansible. |
+| `fixed_ips` | Fixed private addresses per cloud (used by the tests). |
 | `ansible` | The view consumed by the Ansible `config` role. |

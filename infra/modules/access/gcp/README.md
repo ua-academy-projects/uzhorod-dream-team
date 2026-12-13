@@ -4,7 +4,7 @@ IAP TCP-forwarding access for the explicitly listed operators, so SSH reaches th
 
 ## Usage
 
-As called from `terraform/modules/access/main.tf` (the root calls `module "access"`):
+As called from `infra/modules/access/main.tf` (the root calls `module "access"`):
 
 ```hcl
 module "gcp" {
@@ -28,4 +28,4 @@ module "gcp" {
 | `ssh_port` | `number` | yes | SSH port of the bastion; the IAP binding allows only this destination port. |
 | `members` | `set(string)` | yes | IAM principals (user:, group:, serviceAccount:) allowed to open IAP tunnels to the bastion. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

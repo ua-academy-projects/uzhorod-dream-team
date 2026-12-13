@@ -4,7 +4,7 @@ ECR repositories per service.
 
 ## Usage
 
-As called from `terraform/modules/registry/main.tf` (the root calls `module "registry"`):
+As called from `infra/modules/registry/main.tf` (the root calls `module "registry"`):
 
 ```hcl
 module "aws" {
@@ -29,4 +29,4 @@ module "aws" {
 | `arns` | ECR repository ARNs keyed by service. |
 | `urls` | ECR repository URLs keyed by service. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

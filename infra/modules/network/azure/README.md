@@ -2,7 +2,7 @@
 
 Resource group, virtual network and the VM subnet (default outbound access, no NAT gateway).
 
-Called through the `network` dispatcher (`azure = {...}` or null); see `terraform/main.tf`.
+Called through the `network` dispatcher (`azure = {...}` or null); see `infra/main.tf`.
 
 ## Inputs
 

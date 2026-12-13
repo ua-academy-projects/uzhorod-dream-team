@@ -4,7 +4,7 @@ Routes the GCP and AWS subnets to each other through the bastion routers, so VMs
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `infra/main.tf`:
 
 ```hcl
 module "intercloud_routes" {
@@ -34,4 +34,4 @@ module "intercloud_routes" {
 | `aws_router_eni` | `string` | yes | ENI of the AWS router, the next hop for the GCP CIDR. |
 | `aws_private_cidrs` | `list(string)` | yes | AWS private subnet CIDRs routed from GCP. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

@@ -6,7 +6,7 @@ Cloud implementations: [`aws`](aws/), [`gcp`](gcp/).
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `infra/main.tf`:
 
 ```hcl
 module "dns" {
@@ -31,4 +31,4 @@ module "dns" {
 | `aws_private_ips` | `map(string)` | yes | Private IPs of AWS VMs keyed by VM resource key. |
 | `aws_public_ips` | `map(string)` | yes | Public IPs of AWS VMs keyed by VM resource key. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

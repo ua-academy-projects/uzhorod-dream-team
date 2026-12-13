@@ -4,7 +4,7 @@ Artifact Registry Docker repository with immutable tags, reader access for servi
 
 ## Usage
 
-As called from `terraform/modules/registry/main.tf` (the root calls `module "registry"`):
+As called from `infra/modules/registry/main.tf` (the root calls `module "registry"`):
 
 ```hcl
 module "gcp" {
@@ -32,4 +32,4 @@ module "gcp" {
 | `url` | Docker registry path of the Artifact Registry repository. |
 | `repository` | Location and name of the application Docker repository. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

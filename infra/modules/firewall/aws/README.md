@@ -4,7 +4,7 @@ Security groups per network group, service-to-service rules, public web ingress 
 
 ## Usage
 
-As called from `terraform/modules/firewall/main.tf`:
+As called from `infra/modules/firewall/main.tf`:
 
 ```hcl
 module "aws" {
@@ -58,4 +58,4 @@ module "aws" {
 |---|---|
 | `ids` | Security group IDs keyed by network group. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

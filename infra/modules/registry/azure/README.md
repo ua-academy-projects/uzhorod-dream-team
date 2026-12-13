@@ -2,7 +2,7 @@
 
 Basic container registry without the admin user; pulls use the VMs' identities (AcrPull from `modules/access/azure`).
 
-Called through the `registry` dispatcher (`azure = {...}` or null); see `terraform/main.tf`.
+Called through the `registry` dispatcher (`azure = {...}` or null); see `infra/main.tf`.
 
 ## Inputs
 

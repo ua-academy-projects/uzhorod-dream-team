@@ -105,42 +105,38 @@ APP_BACKEND=postgres python -m pytest -q
 ```
 
 
-## Поточний режим: HTTPS на статичній IP без домену
+## Current mode: HTTPS on a static IP without a domain
 
-У `config/config.json` у секції `instances.ui` встановлено
-`instances.ui.startup.ip_https: true`.
-Cloudflare Tunnel у цьому режимі не запускається, токен не потрібний.
-Terraform резервує статичну публічну IP та дозволяє TCP 80/443 лише для
-VM із тегом `ui-service`. UI:8000 залишається прив'язаним до localhost.
+`config.json` sets `instances.ui.startup.ip_https: true`. Cloudflare Tunnel does
+not run in this mode and needs no token. Terraform reserves a static public IP
+and allows TCP 80/443 only to VMs tagged `ui-service`; UI:8000 stays bound to
+localhost.
 
-Ansible роль UI на VM:
+The Ansible UI role on the VM:
 
-1. Запускає UI і Nginx з HTTP endpoint для ACME-перевірки.
-2. Встановлює Certbot >= 5.4 у Python venv.
-3. Отримує довірений IP-сертифікат Let's Encrypt через HTTP-01
-   (`--ip-address`, профіль `shortlived`).
-4. Вмикає Nginx HTTPS на 443 і редирект HTTP → HTTPS на фактичну IP VM.
-   ACME challenge та локальна healthcheck-адреса залишаються доступними по HTTP.
-5. Встановлює systemd timer `datamonitor-ip-https.timer`: перевірка сертифіката
-   кожні шість годин, повторна спроба також у разі невдалої першої видачі.
-   Після перевірки/поновлення Nginx перечитує сертифікат.
+1. Starts the UI and Nginx with an HTTP endpoint for the ACME challenge.
+2. Installs Certbot >= 5.4 in a Python venv.
+3. Obtains a trusted Let's Encrypt IP certificate through HTTP-01
+   (`--ip-address`, profile `shortlived`).
+4. Enables Nginx HTTPS on 443 and redirects HTTP to HTTPS on the VM's IP; the
+   ACME challenge and the local health check stay on HTTP.
+5. Installs the systemd timer `datamonitor-ip-https.timer`: it checks the
+   certificate every six hours and retries a failed first issue; Nginx reloads
+   the certificate afterwards.
 
-Сертифікати та ключі лежать у `/etc/letsencrypt` на boot-диску UI VM.
-Вони переживають перезапуск VM; при видаленні boot-диска буде потрібна нова
-видача. Для перевірки Let's Encrypt має досягати публічного порту 80;
-поки VM зупинена, поновлення не працює. IP-сертифікат діє близько шести днів.
-Certbot реєструє ACME-акаунт без email; значення email у конфігу не потрібне.
+Certificates and keys are in `/etc/letsencrypt` on the UI boot disk: they survive
+a VM restart, a new boot disk needs a new certificate. Let's Encrypt must reach
+public port 80, so renewal does not work while the VM is stopped. An IP
+certificate is valid for about six days. Certbot registers its ACME account
+without an e-mail.
 
-Перевірка після розгортання:
+After a deployment:
 
 ```bash
-terraform -chdir=terraform output public_ips
+terraform -chdir=infra output public_ips     # use the value of `ui`
 ```
 
-Після перенесення state до спільного root команда показує словник IP;
-для поточного GCP UI використай значення `ui`. Сам refactor state не переносив.
-
-На UI VM:
+On the UI VM:
 
 ```bash
 systemctl status datamonitor-ip-https.timer
@@ -149,9 +145,8 @@ docker logs datamonitor-nginx --tail 50
 /opt/datamonitor-certbot/bin/certbot certificates
 ```
 
-Відкрийте `http://UI_IP/`: очікується перенаправлення на `https://UI_IP/`.
-Початкова видача сертифіката виконується роллю Ansible;
-`terraform apply` сам по собі не підтверджує, що вона вже завершилась.
+`http://UI_IP/` should redirect to `https://UI_IP/`. The first certificate is
+issued by the Ansible role; `terraform apply` alone does not mean it is done.
 
 ## Cloud SQL over private IP
 
@@ -159,12 +154,12 @@ History and Fetcher use the Cloud SQL Go Connector when
 `INSTANCE_CONNECTION_NAME=PROJECT:REGION:INSTANCE` is set. Leave it empty for
 local/Vagrant PostgreSQL. Compose passes this variable to both applications.
 The combined Terraform root reads `clouds.gcp.database.provider` and
-`application.app_backend` from `config/config.json`. The GCP-only Ansible
+`application.app_backend` from `config.json`. The GCP-only Ansible
 workflow derives GCP settings from the same file and renders application
 settings with the service environment secret. Application startup scripts are
 disabled.
-See [infrastructure configuration](../terraform/README.md) and
-[bootstrap configuration](../terraform/bootstrap/README.md).
+See [infrastructure configuration](../infra/README.md) and
+[bootstrap configuration](../infra/bootstrap/README.md).
 
 The connector always uses private IP and supplies authenticated TLS. The VM must
 have a network route to Cloud SQL and a service account with `roles/cloudsql.client`;
@@ -194,7 +189,7 @@ not being migrated. Its VM still runs RabbitMQ and Redis.
 GCP deployment is managed by project Ansible playbooks using reusable roles
 from the `datamonitor.platform` collection.
 Application VM startup scripts are disabled; only initial bastion access uses
-bootstrap. Build and deployment settings come from `config/config.json`.
+bootstrap. Build and deployment settings come from `config.json`.
 
 From the repository root, run `make deploy` for the full deployment or
 `make deploy-ui` for UI only. Images are built on the controller, published to

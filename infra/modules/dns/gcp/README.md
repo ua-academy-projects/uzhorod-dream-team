@@ -4,7 +4,7 @@ Cloud DNS records for VM private/public addresses.
 
 ## Usage
 
-As called from `terraform/modules/dns/main.tf`:
+As called from `infra/modules/dns/main.tf`:
 
 ```hcl
 module "gcp" {
@@ -24,4 +24,4 @@ module "gcp" {
 | `private_ips` | `map(string)` | yes | Private IPs keyed by VM resource key, for private records. |
 | `public_ips` | `map(string)` | yes | Public IPs keyed by VM resource key, for public records. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

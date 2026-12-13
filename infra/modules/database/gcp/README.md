@@ -4,7 +4,7 @@ Cloud SQL PostgreSQL with private IP through private services access, plus `clou
 
 ## Usage
 
-As called from `terraform/modules/database/main.tf` (the root calls `module "database"`):
+As called from `infra/modules/database/main.tf` (the root calls `module "database"`):
 
 ```hcl
 module "gcp" {
@@ -32,4 +32,4 @@ module "gcp" {
 | `connection_name` | Cloud SQL connection name (project:region:instance) for the connector, or null. |
 | `private_ip` | Cloud SQL private IP address, or null. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

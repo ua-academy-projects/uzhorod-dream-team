@@ -6,7 +6,7 @@ Cloud implementations: [`aws`](aws/), [`gcp`](gcp/).
 
 ## Usage
 
-As called from `terraform/main.tf`:
+As called from `infra/main.tf`:
 
 ```hcl
 module "network" {
@@ -34,4 +34,4 @@ module "network" {
 | `aws_subnet_zones` | Availability zone of each AWS subnet, keyed by subnet name. |
 | `aws_route_table_ids` | AWS route table IDs keyed by "public"/"private". |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

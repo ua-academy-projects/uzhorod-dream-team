@@ -4,7 +4,7 @@ CloudWatch CPU alarms for EC2 VMs with an SNS email subscription.
 
 ## Usage
 
-As called from `terraform/modules/monitoring/main.tf` (the root calls `module "monitoring"`):
+As called from `infra/modules/monitoring/main.tf` (the root calls `module "monitoring"`):
 
 ```hcl
 module "aws" {
@@ -32,4 +32,4 @@ module "aws" {
 |---|---|
 | `topic_arn` | SNS topic ARN that receives CloudWatch alarm notifications. |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.

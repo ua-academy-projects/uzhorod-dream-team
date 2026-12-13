@@ -4,7 +4,7 @@ VPC network, subnet and Cloud NAT for VMs without public IPs.
 
 ## Usage
 
-As called from `terraform/modules/network/main.tf`:
+As called from `infra/modules/network/main.tf`:
 
 ```hcl
 module "gcp" {
@@ -27,4 +27,4 @@ module "gcp" {
 | `network_id` | VPC ID |
 | `subnet_id` | Subnetwork ID |
 
-Used from the root module in `terraform/main.tf`; all settings come from `config/config.json`.
+Used from the root module in `infra/main.tf`; all settings come from `config.json`.
