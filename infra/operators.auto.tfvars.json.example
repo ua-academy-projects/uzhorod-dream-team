@@ -1,4 +1,11 @@
 {
-  "iap_members": ["user:you@example.com"],
-  "image_publishers": ["user:you@example.com"]
+  "iap_members": [
+    "user:you@example.com"
+  ],
+  "image_publishers": [
+    "user:you@example.com"
+  ],
+  "azure_admin_cidrs": [
+    "203.0.113.7/32"
+  ]
 }

@@ -25,7 +25,3 @@ resource "google_dns_record_set" "role" {
     }
   }
 }
-
-output "record_names" {
-  value = { for key, record in google_dns_record_set.role : key => record.name }
-}

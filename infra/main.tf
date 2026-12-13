@@ -97,7 +97,7 @@ module "dns" {
 module "secrets" {
   source = "./modules/secrets"
   gcp    = local.gcp_application_resources ? { config = local.gcp_config } : null
-  aws    = length(local.aws_services) > 0 ? { name = local.aws_config.name, services = local.aws_services } : null
+  aws    = length(local.aws_services) > 0 ? { secret_names = { for service in local.aws_services : service => module.vm_config.service_names.aws[service].secret_id } } : null
   azure  = local.azure_placement
 }
 
@@ -189,7 +189,7 @@ module "monitoring" {
 
 module "gcp_load_balancers" {
   count  = length(local.gcp_load_balancers) > 0 ? 1 : 0
-  source = "./modules/load-balancer/gcp"
+  source = "./modules/load-balancer"
 
   project_id     = local.infrastructure.clouds.gcp.project_id
   region         = local.infrastructure.clouds.gcp.region
@@ -205,7 +205,7 @@ module "gcp_load_balancers" {
 
 module "gcp_kubernetes_nodes" {
   count  = local.k3s_node_identity ? 1 : 0
-  source = "./modules/kubernetes-nodes/gcp"
+  source = "./modules/kubernetes-nodes"
 
   project_id      = local.infrastructure.clouds.gcp.project_id
   account_id      = local.gcp_kubernetes.node_account_id

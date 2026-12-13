@@ -9,9 +9,9 @@ terraform {
 }
 
 variable "config_file" {
-  description = "Path to config.json, absolute or relative to terraform/resolve."
+  description = "Path to config.json, absolute or relative to infra/resolve."
   type        = string
-  default     = "../../config/config.json"
+  default     = "../../config.json"
 }
 
 module "vm_config" {

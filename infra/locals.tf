@@ -11,16 +11,8 @@ locals {
   image_services           = toset([for name, service in local.services : name if service.image])
   image_reader_services    = toset([for name, service in local.services : name if contains(try(service.permissions, []), "read_images")])
   database_client_services = toset([for name, service in local.services : name if contains(try(service.permissions, []), "connect_database")])
-  # Per-service secret and VM account names; override with clouds.gcp.secret_manager.service_naming.
-  gcp_service_naming = merge(
-    { secret_id = "datamonitor-%s-env", account_id = "datamonitor-%s", display_name = "Data Monitor %s VM" },
-    try(local.infrastructure.clouds.gcp.secret_manager.service_naming, {})
-  )
-  gcp_secret_services = { for name in keys(local.services) : name => {
-    secret_id    = format(local.gcp_service_naming.secret_id, name)
-    account_id   = format(local.gcp_service_naming.account_id, name)
-    display_name = format(local.gcp_service_naming.display_name, name)
-  } }
+  # Per-service secret and VM account names (modules/vm-config, shared with Ansible).
+  gcp_secret_services = module.vm_config.service_names.gcp
 
   monitoring = jsondecode(file(startswith(var.monitoring_file, "/") ? var.monitoring_file : "${path.root}/${var.monitoring_file}")).monitoring
 
@@ -35,7 +27,6 @@ locals {
   gcp_cidr_end    = local.gcp_cidr_start + pow(2, 32 - tonumber(split("/", local.gcp_subnet_cidr)[1])) - 1
   aws_cidr_end    = local.aws_cidr_start + pow(2, 32 - tonumber(split("/", local.aws_vpc_cidr)[1])) - 1
 
-  placements            = module.vm_config.placements
   instances             = module.vm_config.instances
   gcp_kubernetes        = try(local.infrastructure.clouds.gcp.kubernetes, null)
   k3s_node_keys         = module.vm_config.k3s_node_keys
@@ -70,11 +61,6 @@ locals {
     resource_group_name = module.network.azure.resource_group_name
   } : null
 
-  # K3s coherence: servers and workers are the VMs in clouds.gcp.kubernetes.node_groups.
-  k3s_nodes         = [for vm in values(local.instances) : vm if length(setintersection(toset(try(vm.groups, [])), toset(try(local.gcp_kubernetes.node_groups, [])))) > 0]
-  k3s_server_count  = length([for vm in local.k3s_nodes : vm if contains(try(vm.groups, []), "k3s_servers")])
-  k3s_server_clouds = distinct([for vm in local.k3s_nodes : vm.cloud])
-
   gcp_application_resources = try(local.infrastructure.clouds.gcp.application_resources, false)
   aws_application_resources = try(local.infrastructure.clouds.aws.application_resources, false)
   gcp_network_enabled       = length(local.gcp_instances) > 0 || local.gcp_application_resources || try(local.infrastructure.clouds.gcp.cloud_sql.managed, false)
@@ -83,10 +69,8 @@ locals {
   gcp_config = merge(local.application, local.infrastructure.clouds.gcp, {
     secret_manager = merge({ for key, value in try(local.infrastructure.clouds.gcp.secret_manager, {}) : key => value if key != "service_naming" }, { services = local.gcp_secret_services })
     compute = {
-      filter_unused_postgres = false
-      bastion                = try(local.gcp_bastion.bastion, null)
-      defaults               = module.vm_config.gcp_compute_defaults
-      instances              = local.gcp_compute_instances
+      bastion   = try(local.gcp_bastion.bastion, null)
+      instances = local.gcp_compute_instances
     }
     firewall = { rules = module.vm_config.gcp_firewall_rules }
   })
@@ -99,4 +83,12 @@ locals {
 
   # The only AWS account Terraform may use: -var expected_account_id, else clouds.aws.account_id.
   aws_account_guard = try(coalesce(var.expected_account_id, try(local.infrastructure.clouds.aws.account_id, null)), null)
+
+  # Compute outputs per cloud; root outputs look a VM up by its cloud and resource key.
+  vm_outputs = {
+    instance_ids      = { gcp = module.compute.gcp_instance_ids, aws = module.compute.aws_instance_ids, azure = module.compute.azure_instance_ids }
+    public_ips        = { gcp = module.compute.gcp_public_ips, aws = module.compute.aws_public_ips, azure = module.compute.azure_public_ips }
+    private_ips       = { gcp = module.compute.gcp_private_ips, aws = module.compute.aws_private_ips, azure = module.compute.azure_private_ips }
+    private_dns_names = { gcp = module.compute.gcp_private_dns_names, aws = module.compute.aws_private_dns_names, azure = {} }
+  }
 }

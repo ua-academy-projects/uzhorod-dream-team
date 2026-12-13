@@ -1,12 +1,3 @@
-# nginx 5xx responses: the Ops Agent ships the UI VM's nginx access log
-# (receiver monitoring.agent.config.logging.receivers.nginx_access) to Cloud
-# Logging; this log-based metric counts error responses and the policy alerts
-# when they exceed the configured count within the window.
-locals {
-  # A map, so a disabled or absent setting never evaluates null attributes.
-  http_errors = local.enabled && try(local.config.http_errors.enabled, false) ? { nginx = local.config.http_errors } : {}
-}
-
 resource "google_logging_metric" "nginx_5xx" {
   for_each = local.http_errors
   project  = var.config.project_id

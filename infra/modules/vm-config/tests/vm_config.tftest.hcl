@@ -1,5 +1,5 @@
 # Offline tests of the resolver: no providers, no credentials.
-# Run: terraform -chdir=terraform/modules/vm-config init && terraform -chdir=terraform/modules/vm-config test
+# Run: terraform -chdir=infra/modules/vm-config init && terraform -chdir=infra/modules/vm-config test
 
 variables {
   configuration = jsondecode(file("tests/words.json"))

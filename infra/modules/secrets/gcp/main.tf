@@ -1,7 +1,3 @@
-locals {
-  config = var.config.secret_manager
-}
-
 resource "google_secret_manager_secret" "datamonitor_env" {
   secret_id = local.config.secret_id
 

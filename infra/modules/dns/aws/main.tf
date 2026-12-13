@@ -25,7 +25,3 @@ resource "aws_route53_record" "role" {
     }
   }
 }
-
-output "record_names" {
-  value = { for key, record in aws_route53_record.role : key => record.fqdn }
-}

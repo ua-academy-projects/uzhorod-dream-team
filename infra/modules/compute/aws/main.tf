@@ -141,15 +141,6 @@ resource "aws_instance" "bastion" {
   depends_on = [aws_iam_role_policy_attachment.bastion_ssm, aws_iam_role_policy.bastion_router_secret]
 }
 
-locals {
-  data_disks = merge({}, [for vm_key, vm in var.instances : {
-    for disk_key, disk in vm.data_disks : "${vm_key}/${disk_key}" => merge(disk, {
-      vm_key   = vm_key
-      disk_key = disk_key
-    })
-  }]...)
-}
-
 resource "aws_ebs_volume" "data" {
   for_each          = local.data_disks
   availability_zone = aws_instance.service[each.value.vm_key].availability_zone

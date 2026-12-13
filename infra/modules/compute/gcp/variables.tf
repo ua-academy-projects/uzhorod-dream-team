@@ -2,40 +2,21 @@ variable "config" {
   description = "Shared configuration; this module selects its own settings."
   type = object({
     project_id = string
-    zone       = string
-    region     = string
     network    = object({ name = string, subnet = object({ cidr = string }) })
-    database   = object({ provider = string, name = string })
-    application = object({
-      repo_url    = string
-      repo_branch = string
-      app_backend = string
-    })
+    # VMs come fully resolved from modules/vm-config: no defaults are applied here.
     compute = object({
-      filter_unused_postgres = optional(bool, true)
-
-      defaults = object({
-        machine_type = string
-        boot_disk = object({
-          image   = string
-          size_gb = number
-          type    = string
-        })
-        public_ip              = optional(bool, false)
-        attach_service_account = optional(bool, true)
-      })
       instances = map(object({
         name                   = string
-        zone                   = optional(string)
-        region                 = optional(string)
-        machine_type           = optional(string)
+        zone                   = string
+        region                 = string
+        machine_type           = string
         network_ip             = optional(string)
         tags                   = optional(list(string), [])
         groups                 = optional(set(string), [])
         network_groups         = optional(set(string), [])
-        public_ip              = optional(bool)
+        public_ip              = bool
         static_public_ip       = optional(bool, false)
-        attach_service_account = optional(bool)
+        attach_service_account = bool
         data_disks = optional(map(object({
           type          = optional(string, "pd-standard")
           size_gb       = optional(number, 20)
@@ -43,11 +24,11 @@ variable "config" {
           filesystem    = optional(string, "ext4")
           mount_options = optional(string, "defaults,nofail")
         })), {})
-        boot_disk = optional(object({
-          image   = optional(string)
-          size_gb = optional(number)
-          type    = optional(string)
-        }), {})
+        boot_disk = object({
+          image   = string
+          size_gb = number
+          type    = string
+        })
         startup = optional(object({
           type     = string
           ssh_port = optional(number, 22)
@@ -57,29 +38,6 @@ variable "config" {
       bastion = optional(any)
     })
   })
-  validation {
-    condition     = contains(["hybrid", "postgres"], var.config.application.app_backend)
-    error_message = "application.app_backend must be hybrid or postgres."
-  }
-  validation {
-    condition     = alltrue([for vm in values(var.config.compute.instances) : contains(["none", "bastion"], vm.startup.type)])
-    error_message = "Only initial bastion SSH bootstrap is supported; applications are managed by Ansible."
-  }
-  validation {
-    condition     = contains(["cloud_sql", "container"], var.config.database.provider)
-    error_message = "database.provider must be cloud_sql or container."
-  }
-  validation {
-    condition     = startswith(var.config.zone, "${var.config.region}-")
-    error_message = "The Compute zone must belong to the configured region."
-  }
-  validation {
-    condition = alltrue([for vm in values(var.config.compute.instances) :
-      coalesce(vm.region, var.config.region) == var.config.region &&
-      startswith(coalesce(vm.zone, var.config.zone), "${coalesce(vm.region, var.config.region)}-")
-    ])
-    error_message = "Each VM zone must belong to its region; this module uses one regional subnet, so VM regions must match config.region."
-  }
   validation {
     condition = alltrue(flatten([for vm in values(var.config.compute.instances) : [
       for key, disk in vm.data_disks : disk.size_gb >= 10 && floor(disk.size_gb) == disk.size_gb &&
@@ -93,31 +51,16 @@ variable "config" {
     error_message = "Compute instance names must be unique."
   }
   validation {
-    condition     = length(distinct(compact([for vm in values(var.config.compute.instances) : vm.network_ip]))) == length(compact([for vm in values(var.config.compute.instances) : vm.network_ip]))
-    error_message = "Explicit Compute private IP addresses must be unique."
-  }
-  validation {
-    condition = alltrue([for vm in values(var.config.compute.instances) : vm.network_ip == null ? true : try(
-      cidrhost("${vm.network_ip}/${split("/", var.config.network.subnet.cidr)[1]}", 0) == cidrhost(var.config.network.subnet.cidr, 0), false
-    )])
-    error_message = "Every explicit Compute private IP must belong to network.subnet.cidr."
-  }
-  validation {
     condition = alltrue([for vm in values(var.config.compute.instances) :
-      !vm.static_public_ip || coalesce(vm.public_ip, var.config.compute.defaults.public_ip)
+      !vm.static_public_ip || vm.public_ip
     ])
-    error_message = "A static public IP requires public_ip=true on the VM or in compute.defaults."
+    error_message = "A static public IP requires public_ip=true."
   }
   validation {
     condition = alltrue([for vm in values(var.config.compute.instances) :
-      coalesce(vm.boot_disk.size_gb, var.config.compute.defaults.boot_disk.size_gb) >= 10 &&
-      floor(coalesce(vm.boot_disk.size_gb, var.config.compute.defaults.boot_disk.size_gb)) == coalesce(vm.boot_disk.size_gb, var.config.compute.defaults.boot_disk.size_gb)
+      vm.boot_disk.size_gb >= 10 && floor(vm.boot_disk.size_gb) == vm.boot_disk.size_gb
     ])
     error_message = "Boot disk sizes must be integers of at least 10 GB."
-  }
-  validation {
-    condition     = alltrue([for vm in values(var.config.compute.instances) : vm.startup.ssh_port >= 1 && vm.startup.ssh_port <= 65535 && floor(vm.startup.ssh_port) == vm.startup.ssh_port])
-    error_message = "Bootstrap SSH ports must be integers between 1 and 65535."
   }
 }
 variable "subnet_id" {

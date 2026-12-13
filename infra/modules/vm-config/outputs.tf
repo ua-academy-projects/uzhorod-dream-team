@@ -3,11 +3,6 @@ output "declared_instances" {
   value       = local.declared_instances
 }
 
-output "placements" {
-  description = "VM placement identities with provider and resource key defaults resolved."
-  value       = local.placements
-}
-
 output "instances" {
   description = "VM declarations normalized with provider defaults and general fallbacks."
   value       = local.instances
@@ -58,11 +53,6 @@ output "aws_rules" {
   value       = local.aws_flow_rules
 }
 
-output "gcp_compute_defaults" {
-  description = "GCP compute defaults with size, os and disk words translated (machine_type, boot_disk.image/type)."
-  value       = local.gcp_compute_defaults
-}
-
 output "aws_bastion" {
   description = "The AWS bastion settings Terraform builds it from, with size, os and disk words translated."
   value       = local.aws_bastion_resolved
@@ -74,18 +64,17 @@ output "gcp_load_balancer_addresses" {
 }
 
 output "fixed_ips" {
-  description = "Every fixed private address per cloud (VMs, bastion, load balancers), for the uniqueness check."
-  value       = { gcp = local.gcp_fixed_ips, aws = local.aws_fixed_ips }
+  description = "Every fixed private address per cloud (VMs, bastions, load balancers)."
+  value       = { gcp = local.gcp_fixed_ips, aws = local.aws_fixed_ips, azure = local.azure_fixed_ips }
 }
 
 output "ansible" {
   description = "Resolved VMs for Ansible (written to .deploy/resolved.json by terraform/resolve)."
   value = {
     instances                   = local.instances
-    active_vm_clouds            = local.active_vm_clouds
     intercloud_enabled          = local.intercloud_enabled
     gcp_firewall_rules          = local.gcp_firewall_rules
-    gcp_compute_defaults        = local.gcp_compute_defaults
+    service_names               = local.service_names
     gcp_load_balancer_addresses = local.gcp_load_balancer_addresses
     gcp = { for key, vm in merge(local.gcp_instances, local.gcp_bastion) : key => merge(
       { for field in local.ansible_gcp_fields : field => try(vm[field], null) },
@@ -118,12 +107,12 @@ output "azure_flow_rules" {
   value       = local.azure_flow_rules
 }
 
-output "azure_fixed_ips" {
-  description = "Fixed private addresses in the Azure VM subnet."
-  value       = local.azure_fixed_ips
-}
-
 output "azure_roles" {
   description = "Roles of the Azure VMs, bastion included: one application security group each."
   value       = local.azure_roles
+}
+
+output "service_names" {
+  description = "Per-service secret (and GCP service account) names, keyed by cloud and service."
+  value       = local.service_names
 }

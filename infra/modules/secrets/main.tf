@@ -6,10 +6,9 @@ module "gcp" {
 }
 
 module "aws" {
-  source   = "./aws"
-  count    = var.aws == null ? 0 : 1
-  name     = var.aws.name
-  services = var.aws.services
+  source       = "./aws"
+  count        = var.aws == null ? 0 : 1
+  secret_names = var.aws.secret_names
 }
 
 module "azure" {

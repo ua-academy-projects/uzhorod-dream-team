@@ -13,34 +13,23 @@ output "placements" {
 }
 
 output "instance_ids" {
-  value = { for key, vm in local.instances : key => (
-    vm.cloud == "gcp" ? try(module.compute.gcp_instance_ids[vm.resource_key], null) : try(module.compute.aws_instance_ids[vm.resource_key], null)
-  ) }
+  description = "Cloud instance ID keyed by the config.json instance key."
+  value       = { for key, vm in local.instances : key => try(local.vm_outputs.instance_ids[vm.cloud][vm.resource_key], null) }
 }
 
 output "public_ips" {
-  value = { for key, vm in local.instances : key => (
-    vm.cloud == "gcp" ? try(module.compute.gcp_public_ips[vm.resource_key], null) : try(module.compute.aws_public_ips[vm.resource_key], null)
-  ) }
+  description = "Public IPv4 address keyed by the config.json instance key, or null."
+  value       = { for key, vm in local.instances : key => try(local.vm_outputs.public_ips[vm.cloud][vm.resource_key], null) }
 }
 
 output "private_ips" {
-  description = "Private IPv4 addresses keyed by logical VM role."
-  value = { for key, vm in local.instances : key => (
-    vm.cloud == "gcp" ? try(module.compute.gcp_private_ips[vm.resource_key], null) : try(module.compute.aws_private_ips[vm.resource_key], null)
-  ) }
+  description = "Private IPv4 address keyed by the config.json instance key."
+  value       = { for key, vm in local.instances : key => try(local.vm_outputs.private_ips[vm.cloud][vm.resource_key], null) }
 }
 
 output "private_dns_names" {
-  description = "Provider internal DNS names keyed by logical VM role."
-  value = { for key, vm in local.instances : key => (
-    vm.cloud == "gcp" ? try(module.compute.gcp_private_dns_names[vm.resource_key], null) : try(module.compute.aws_private_dns_names[vm.resource_key], null)
-  ) }
-}
-
-output "host_groups" {
-  description = "Logical Ansible groups mapped to configured VM names."
-  value       = { for key, vm in local.instances : key => [key] }
+  description = "Provider internal DNS name keyed by the config.json instance key (none in Azure)."
+  value       = { for key, vm in local.instances : key => try(local.vm_outputs.private_dns_names[vm.cloud][vm.resource_key], null) }
 }
 
 output "dns_record_names" {
@@ -51,24 +40,9 @@ output "dns_record_names" {
   }
 }
 
-output "cloud_sql_connection_name" { value = module.database.gcp_connection_name }
-
-# Preserve outputs from the former GCP root for existing scripts and operators.
-output "artifact_registry" {
-  description = "GCP application image repository, retained for compatibility."
-  value       = module.registry.gcp_url
-}
-
-output "ui_public_ip" {
-  description = "Public IP of the configured UI VM, retained for compatibility."
-  value = try(local.gcp_instances["ui"], null) != null ? try(module.compute.gcp_public_ips["ui"], null) : try(
-    module.compute.aws_public_ips["ui"], null
-  )
-}
-
-output "bastion_public_ip" {
-  description = "Public IP of the GCP Bastion VM, retained for compatibility."
-  value       = try(module.compute.gcp_public_ips["bastion"], null)
+output "cloud_sql_connection_name" {
+  description = "Cloud SQL connection name (project:region:instance), or null."
+  value       = module.database.gcp_connection_name
 }
 
 output "internal_load_balancer_ips" {

@@ -1,12 +1,3 @@
-locals {
-  # Keep output keys configuration-derived even when instance IDs are unknown.
-  # Monitoring uses those keys for for_each during the initial plan.
-  gcp_instance_keys = var.gcp_config == null ? [] : [for key in keys(var.gcp_config.compute.instances) : key if
-    key != "bastion" && (!try(var.gcp_config.compute.filter_unused_postgres, true) || key != "postgres" ||
-    var.gcp_config.database.provider != "cloud_sql" || var.gcp_config.application.app_backend != "postgres")
-  ]
-}
-
 output "gcp_instance_ids" {
   description = "Terraform IDs of GCP VMs keyed by VM resource key."
   value       = { for key in local.gcp_instance_keys : key => module.gcp[0].instance_ids[key] }
@@ -17,9 +8,7 @@ output "gcp_numeric_instance_ids" {
 }
 output "gcp_public_ips" {
   description = "Public IPs of GCP VMs that have one, keyed by VM resource key."
-  value = { for key in local.gcp_instance_keys : key => module.gcp[0].public_ips[key] if
-    coalesce(try(var.gcp_config.compute.instances[key].public_ip, null), try(var.gcp_config.compute.defaults.public_ip, false))
-  }
+  value       = { for key in local.gcp_instance_keys : key => module.gcp[0].public_ips[key] if var.gcp_config.compute.instances[key].public_ip }
 }
 output "aws_instance_ids" {
   description = "EC2 instance IDs keyed by VM resource key."
@@ -78,4 +67,8 @@ output "azure_private_ips" {
 output "azure_public_ips" {
   description = "Public address per Azure VM that has one (the bastion)."
   value       = try(module.azure[0].public_ips, {})
+}
+output "azure_instance_ids" {
+  description = "VM resource ID per Azure VM."
+  value       = try(module.azure[0].vm_ids, {})
 }

@@ -1,7 +1,7 @@
 variable "config_file" {
   description = "Combined application and infrastructure JSON, absolute or relative to this root module."
   type        = string
-  default     = "../config/config.json"
+  default     = "../config.json"
   nullable    = false
 }
 

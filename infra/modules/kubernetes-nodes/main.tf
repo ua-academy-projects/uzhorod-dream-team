@@ -6,16 +6,6 @@ resource "google_service_account" "node" {
   display_name = "Data Monitor K3s node"
 }
 
-locals {
-  # Cloud-neutral permission words (config.json) to project roles; read_images is
-  # granted on the repository below.
-  project_roles = {
-    connect_database = "roles/cloudsql.client"
-    write_logs       = "roles/logging.logWriter"
-    write_metrics    = "roles/monitoring.metricWriter"
-  }
-}
-
 resource "google_project_iam_member" "node" {
   for_each = toset([for word in var.permissions : local.project_roles[word] if contains(keys(local.project_roles), word)])
   project  = var.project_id

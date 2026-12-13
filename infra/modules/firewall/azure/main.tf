@@ -7,10 +7,6 @@ resource "azurerm_application_security_group" "role" {
   resource_group_name = var.resource_group_name
 }
 
-locals {
-  flow_rules = { for index, flow in var.flows : flow.name => merge(flow, { priority = 200 + index * 10 }) }
-}
-
 resource "azurerm_network_security_group" "vms" {
   name                = "${var.name}-vms"
   location            = var.location

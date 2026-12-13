@@ -9,8 +9,7 @@ variable "gcp" {
 variable "aws" {
   description = "AWS Secrets Manager settings, or null when AWS holds no application secrets."
   type = object({
-    name     = string
-    services = set(string)
+    secret_names = map(string) # service => secret name, from modules/vm-config
   })
   default = null
 }

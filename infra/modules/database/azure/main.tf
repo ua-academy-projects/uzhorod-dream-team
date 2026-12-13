@@ -1,7 +1,3 @@
-locals {
-  sku = { micro = "B_Standard_B1ms", small = "B_Standard_B2s", medium = "GP_Standard_D2ds_v5" }
-}
-
 # The server has its own small network in the database region (a trial
 # subscription may get PostgreSQL only in some regions), peered with the VM
 # network: access stays private across regions.

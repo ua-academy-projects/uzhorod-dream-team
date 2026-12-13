@@ -1,7 +1,3 @@
-locals {
-  vms = merge(var.instances, var.bastion == null ? {} : { bastion = merge(var.bastion, { public_ip = true, data_disks = {}, groups = [] }) })
-}
-
 resource "azurerm_public_ip" "vm" {
   for_each            = { for key, vm in local.vms : key => vm if vm.public_ip }
   name                = "${each.value.name}-ip"
@@ -42,7 +38,7 @@ resource "azurerm_linux_virtual_machine" "vm" {
   admin_username        = var.admin_user
   network_interface_ids = [azurerm_network_interface.vm[each.key].id]
   # The bastion moves SSH to its own port before anyone can reach it.
-  custom_data = each.key == "bastion" ? base64encode(templatefile("${path.module}/bastion.cloud-init.yaml", { ssh_port = var.bastion.ssh_port })) : null
+  custom_data = each.key == "bastion" ? base64encode(templatefile("${path.module}/scripts/bastion.cloud-init.yaml.tftpl", { ssh_port = var.bastion.ssh_port })) : null
 
   admin_ssh_key {
     username   = var.admin_user

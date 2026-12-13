@@ -1,28 +1,3 @@
-locals {
-  config = var.config.compute
-  instances = {
-    for key, vm in local.config.instances : key => merge(vm, {
-      machine_type           = coalesce(vm.machine_type, local.config.defaults.machine_type)
-      public_ip              = coalesce(vm.public_ip, local.config.defaults.public_ip)
-      attach_service_account = coalesce(vm.attach_service_account, local.config.defaults.attach_service_account)
-      zone                   = coalesce(vm.zone, var.config.zone)
-      region                 = coalesce(vm.region, var.config.region)
-      boot_disk = {
-        image   = coalesce(vm.boot_disk.image, local.config.defaults.boot_disk.image)
-        size_gb = coalesce(vm.boot_disk.size_gb, local.config.defaults.boot_disk.size_gb)
-        type    = coalesce(vm.boot_disk.type, local.config.defaults.boot_disk.type)
-      }
-    }) if key != "bastion" && (!local.config.filter_unused_postgres || key != "postgres" || var.config.database.provider != "cloud_sql" || var.config.application.app_backend != "postgres")
-  }
-  data_disks = merge({}, [for vm_key, vm in local.instances : {
-    for disk_key, disk in vm.data_disks : "${vm_key}/${disk_key}" => merge(disk, {
-      vm_key = vm_key
-      name   = "${vm.name}-${disk_key}"
-      zone   = vm.zone
-    })
-  }]...)
-}
-
 resource "google_service_account" "bastion_router" {
   count        = var.router_enabled ? 1 : 0
   project      = var.config.project_id
@@ -131,7 +106,7 @@ resource "google_compute_instance" "bastion" {
 
   boot_disk {
     initialize_params {
-      image = var.config.compute.defaults.boot_disk.image
+      image = var.config.compute.bastion.boot_disk.image
       size  = var.config.compute.bastion.boot_disk.size_gb
       type  = var.config.compute.bastion.boot_disk.type
     }

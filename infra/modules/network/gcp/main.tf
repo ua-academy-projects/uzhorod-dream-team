@@ -1,7 +1,3 @@
-locals {
-  config = var.config.network
-}
-
 resource "google_compute_network" "analyzer" {
   name                    = local.config.name
   auto_create_subnetworks = false

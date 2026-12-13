@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-CONFIG_FILE="${SCRIPT_DIR}/../../config/config.json"
+CONFIG_FILE="${SCRIPT_DIR}/../../config.json"
 CONFIG_JSON="$(jq '. + .clouds.gcp' "$CONFIG_FILE")"
 
 PROJECT_ID="$(jq -er '.project_id' <<< "$CONFIG_JSON")"
@@ -19,7 +19,9 @@ STATE_PREFIX="$(jq -er '.bootstrap.state_prefix' <<< "$CONFIG_JSON")"
 
 SERVICE_ACCOUNT_EMAIL="${SERVICE_ACCOUNT_ID}@${PROJECT_ID}.iam.gserviceaccount.com"
 BUCKET_URL="gs://${BUCKET_NAME}"
-KEY_DIRECTORY="${SCRIPT_DIR}/.credentials"
+REPOSITORY_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
+# The key never lives in the repository: one wrong .gitignore line would stage it.
+KEY_DIRECTORY="${DATAMONITOR_KEY_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/datamonitor/keys}"
 KEY_FILE="${KEY_DIRECTORY}/${PROJECT_ID}-${SERVICE_ACCOUNT_ID}.json"
 
 fail() {
@@ -191,6 +193,12 @@ ensure_service_account_key() {
   local key_id key_details temporary_directory
 
   mkdir -p "$KEY_DIRECTORY"
+  KEY_DIRECTORY="$(cd -- "$KEY_DIRECTORY" && pwd -P)"
+  KEY_FILE="${KEY_DIRECTORY}/${PROJECT_ID}-${SERVICE_ACCOUNT_ID}.json"
+  case "${KEY_DIRECTORY}/" in
+    "$(cd -- "$REPOSITORY_ROOT" && pwd -P)/"*)
+      fail "Key directory ${KEY_DIRECTORY} is inside the repository; set DATAMONITOR_KEY_DIR outside it." ;;
+  esac
   chmod 700 "$KEY_DIRECTORY"
 
   # Reuse the local key instead of creating one on every run.
@@ -258,7 +266,7 @@ main() {
   ensure_service_account_key
   write_terraform_settings
 
-  echo 'Done. Run: source terraform/bootstrap/terraform.env.sh'
+  echo 'Done. Run: source infra/bootstrap/terraform.env.sh'
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
