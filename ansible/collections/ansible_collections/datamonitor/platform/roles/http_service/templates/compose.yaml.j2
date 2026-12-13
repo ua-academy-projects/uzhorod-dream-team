@@ -1,0 +1,22 @@
+name: datamonitor
+
+services:
+  {{ http_service_name }}:
+    image: {{ app_images[http_service_name] | to_json }}
+    logging: {{ compose_app_logging | to_json }}
+{% for key, value in compose_app_security.items() %}
+    {{ key }}: {{ value | to_json }}
+{% endfor %}
+    container_name: datamonitor-{{ http_service_name }}
+    env_file:
+      - ./{{ http_service_name }}/.env
+    environment:
+      APP_BACKEND: {{ application.app_backend | to_json }}
+      INSTANCE_CONNECTION_NAME: {{ ((project_id ~ ':' ~ cloud_sql.region ~ ':' ~ cloud_sql.instance_name) if database.provider == 'cloud_sql' else '') | to_json }}
+      {{ http_service_env_prefix }}POSTGRES_HOST: {{ compute.instances.postgres.network_ip | to_json }}
+      {{ http_service_env_prefix }}POSTGRES_PORT: {{ ports.postgres | string | to_json }}
+      {{ http_service_env_prefix }}POSTGRES_DB: {{ database.name | to_json }}
+      {{ http_service_env_prefix }}PORT: {{ http_service_port | string | to_json }}
+    ports:
+      - '{{ compute.instances[http_service_name].network_ip }}:{{ http_service_port }}:{{ http_service_port }}'
+    restart: unless-stopped

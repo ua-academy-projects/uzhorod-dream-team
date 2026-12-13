@@ -1,0 +1,9 @@
+---
+# One Go HTTP service (fetcher or history): only http_service_name is required.
+http_service_app_dir: "{{ deployment_app_dir }}"
+http_service_compose_dir: "{{ deployment_compose_dir }}"
+http_service_port: "{{ ports[http_service_name] }}"
+http_service_wait_timeout: 120
+# Fetcher reads FETCHER_POSTGRES_HOST etc.; History reads the plain names.
+http_service_env_prefix: ""
+http_service_template: "{{ deployment_roles_dir }}/http_service/templates/compose.yaml.j2"

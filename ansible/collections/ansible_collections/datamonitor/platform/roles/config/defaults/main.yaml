@@ -5,14 +5,12 @@ datamonitor_resolved_file: "{{ deployment_root }}/.deploy/resolved.json"
 datamonitor_resolved: "{{ lookup('ansible.builtin.file', datamonitor_resolved_file) | from_json }}"
 datamonitor_instances: "{{ datamonitor_resolved.instances }}"
 
-deployment_root: "{{ (lookup('env', 'DATAMONITOR_ROOT') | default(playbook_dir ~ '/../..', true)) | realpath }}"
+deployment_root: "{{ (lookup('env', 'DATAMONITOR_ROOT') | default(ansible_config_file | dirname ~ '/..', true)) | realpath }}"
 # Roles of the datamonitor.platform collection (Compose templates are rendered by other roles).
 deployment_roles_dir: "{{ deployment_root }}/ansible/collections/ansible_collections/datamonitor/platform/roles"
 deployment_inventory: "{{ deployment_root }}/.deploy/inventory.gcp.yaml"
-deployment_aws_inventory: "{{ deployment_root }}/.deploy/inventory.aws_ec2.yml"
 deployment_cloud: "{{ lookup('env', 'DATAMONITOR_CLOUD') | default('gcp', true) }}"
 
-datamonitor_active_clouds: "{{ datamonitor_resolved.active_vm_clouds }}"
 datamonitor_intercloud_enabled: "{{ datamonitor_resolved.intercloud_enabled }}"
 
 # Normalized cloud aliases preserve the service-role interface while allowing
@@ -20,11 +18,7 @@ datamonitor_intercloud_enabled: "{{ datamonitor_resolved.intercloud_enabled }}"
 project_id: "{{ clouds.gcp.project_id if deployment_cloud == 'gcp' else clouds.aws.account_id }}"
 region: "{{ clouds.gcp.region if deployment_cloud == 'gcp' else clouds.aws.region }}"
 zone: "{{ clouds.gcp.zone if deployment_cloud == 'gcp' else clouds.aws.region }}"
-bootstrap: "{{ clouds.gcp.bootstrap if deployment_cloud == 'gcp' else {} }}"
 network: "{{ clouds.gcp.network if deployment_cloud == 'gcp' else clouds.aws.network }}"
-# Edge rules from config plus the rules generated from network_flows (by Terraform).
-datamonitor_gcp_firewall: "{{ {'rules': datamonitor_resolved.gcp_firewall_rules} }}"
-firewall: "{{ datamonitor_gcp_firewall if deployment_cloud == 'gcp' else {} }}"
 # Cloud SQL region and zone default to the GCP region and zone (as in Terraform).
 datamonitor_gcp_cloud_sql: "{{ ({'region': clouds.gcp.region, 'zone': clouds.gcp.zone} | combine(clouds.gcp.cloud_sql)) if clouds.gcp.cloud_sql is defined else {} }}"
 cloud_sql: "{{ datamonitor_gcp_cloud_sql if deployment_cloud == 'gcp' else {} }}"
@@ -32,35 +26,10 @@ database: "{{ clouds.gcp.database if deployment_cloud == 'gcp' else clouds.aws.d
 registry: "{{ clouds.gcp.registry if deployment_cloud == 'gcp' else {'repository_id': clouds.aws.name} }}"
 build_registry: "{{ (region ~ '-docker.pkg.dev/' ~ project_id ~ '/' ~ registry.repository_id) if deployment_cloud == 'gcp' else (project_id ~ '.dkr.ecr.' ~ region ~ '.amazonaws.com/' ~ registry.repository_id) }}"
 
-datamonitor_aws_secret_services: >-
-  {%- set result = namespace(values={}) -%}
-  {%- for key, vm in datamonitor_instances.items() -%}
-  {%- if (vm.cloud | default(defaults.cloud, true)) == 'aws' -%}
-  {%- set resource_key = vm.resource_key | default(key, true) -%}
-  {%- set _ = result.values.update({resource_key: {'secret_id': clouds.aws.name ~ '/' ~ resource_key ~ '/env'}}) -%}
-  {%- endif -%}
-  {%- endfor -%}
-  {{ result.values }}
-# Service registry (config.json "services") and names derived from it.
+# Per-service secret names, resolved once by Terraform (modules/vm-config).
+secret_manager:
+  services: "{{ datamonitor_resolved.service_names[deployment_cloud] }}"
 datamonitor_image_services: "{{ services | dict2items | selectattr('value.image') | map(attribute='key') | list }}"
-datamonitor_gcp_secret_services: >-
-  {%- set naming = {'secret_id': 'datamonitor-%s-env', 'account_id': 'datamonitor-%s', 'display_name': 'Data Monitor %s VM'}
-       | combine((clouds.gcp.secret_manager | default({})).service_naming | default({})) -%}
-  {%- set result = namespace(values={}) -%}
-  {%- for name in services -%}
-  {%- set _ = result.values.update({name: {
-       'secret_id': naming.secret_id | format(name),
-       'account_id': naming.account_id | format(name),
-       'display_name': naming.display_name | format(name)}}) -%}
-  {%- endfor -%}
-  {{ result.values }}
-datamonitor_gcp_secret_manager: >-
-  {{ clouds.gcp.secret_manager | default({}) | dict2items | rejectattr('key', 'equalto', 'service_naming') | items2dict
-     | combine({'services': datamonitor_gcp_secret_services}) }}
-secret_manager: "{{ datamonitor_gcp_secret_manager if deployment_cloud == 'gcp' else {'services': datamonitor_aws_secret_services} }}"
-
-# GCP defaults with the size/os/disk words already translated by Terraform.
-datamonitor_gcp_compute_defaults: "{{ datamonitor_resolved.gcp_compute_defaults }}"
 
 datamonitor_gcp_instances: "{{ datamonitor_resolved.gcp }}"
 
@@ -76,28 +45,7 @@ datamonitor_aws_instances: >-
   {{ result.values }}
 
 compute:
-  filter_unused_postgres: false
-  defaults: "{{ datamonitor_gcp_compute_defaults if deployment_cloud == 'gcp' else clouds.aws.compute.defaults }}"
   instances: "{{ datamonitor_gcp_instances if deployment_cloud == 'gcp' else datamonitor_aws_instances }}"
-
-datamonitor_gcp_config:
-  project_id: "{{ clouds.gcp.project_id }}"
-  region: "{{ clouds.gcp.region }}"
-  zone: "{{ clouds.gcp.zone }}"
-  bootstrap: "{{ clouds.gcp.bootstrap }}"
-  network: "{{ clouds.gcp.network }}"
-  firewall: "{{ datamonitor_gcp_firewall }}"
-  secret_manager: "{{ datamonitor_gcp_secret_manager }}"
-  compute: "{{ datamonitor_gcp_compute_view }}"
-  cloud_sql: "{{ datamonitor_gcp_cloud_sql }}"
-  database: "{{ clouds.gcp.database }}"
-  registry: "{{ clouds.gcp.registry }}"
-  ansible_ssh_private_key_file: "{{ ansible_ssh_private_key_file }}"
-
-datamonitor_gcp_compute_view:
-  filter_unused_postgres: false
-  defaults: "{{ datamonitor_gcp_compute_defaults }}"
-  instances: "{{ datamonitor_gcp_instances }}"
 
 deployment_instances: >-
   {{ compute.instances | dict2items | rejectattr('key', 'equalto', 'postgres') | items2dict
@@ -105,5 +53,4 @@ deployment_instances: >-
      else compute.instances }}
 deployment_app_dir: "{{ deployment.app_dir }}"
 deployment_compose_dir: "{{ deployment_app_dir }}/DataFetcher"
-deployment_ports: "{{ ports }}"
 deployment_history_url: "http://{{ compute.instances.history.network_ip }}:{{ ports.history }}"

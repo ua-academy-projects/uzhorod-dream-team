@@ -1,0 +1,33 @@
+---
+- name: Require explicit AWS power inputs
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - power_region | default('') | length > 0
+      - power_instance_names | default([]) | length > 0
+
+- name: Find the configured AWS instances
+  amazon.aws.ec2_instance_info:
+    region: "{{ power_region }}"
+    filters:
+      tag:Name: "{{ power_instance_names }}"
+      instance-state-name: [running, stopped]
+  register: power_aws_instances
+
+- name: Require each configured VM to exist exactly once
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - power_aws_instances.instances | length == power_instance_names | length
+    fail_msg: An AWS VM from config.json is missing or duplicated. Run terraform apply first.
+
+- name: Start stopped instances and wait until they run
+  amazon.aws.ec2_instance:
+    region: "{{ power_region }}"
+    instance_ids: ["{{ item.instance_id }}"]
+    state: running
+    wait: true
+    wait_timeout: 600
+  loop: "{{ power_aws_instances.instances }}"
+  loop_control:
+    label: "{{ item.tags.Name | default(item.instance_id) }}"

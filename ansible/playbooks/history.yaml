@@ -12,4 +12,6 @@
 
   roles:
     - role: datamonitor.platform.connection
-    - role: datamonitor.platform.history
+    - role: datamonitor.platform.http_service
+      vars:
+        http_service_name: history

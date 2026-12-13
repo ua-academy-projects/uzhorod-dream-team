@@ -1,5 +1,0 @@
----
-fetcher_app_dir: "{{ deployment_app_dir }}"
-fetcher_compose_dir: "{{ deployment_compose_dir }}"
-fetcher_wait_timeout: 120
-fetcher_port: "{{ ports.fetcher }}"

@@ -1,0 +1,50 @@
+---
+# make runbook RUNBOOK=k3s-os-update [ARGS='--limit k3s-worker-1']
+# One node at a time: drain, upgrade, reboot when required, wait until Ready,
+# uncordon. Workers go first; servers keep etcd quorum because only one is down.
+- name: Upgrade the operating system of the K3s nodes
+  hosts: "k3s_workers:k3s_servers"
+  serial: 1
+  order: inventory
+  become: true
+  any_errors_fatal: true
+  vars:
+    # kubectl runs on another server, so the API answers while this node reboots.
+    k3s_os_update_api_host: >-
+      {{ (groups['k3s_servers'] | difference([inventory_hostname]) | first)
+         | default(inventory_hostname, true) }}
+    k3s_os_update_kubectl: [/usr/local/bin/k3s, kubectl]
+  tasks:
+    - name: Drain the node
+      ansible.builtin.command:
+        argv: "{{ k3s_os_update_kubectl + ['drain', ansible_facts['hostname'], '--ignore-daemonsets', '--delete-emptydir-data', '--timeout=300s'] }}"
+      delegate_to: "{{ k3s_os_update_api_host }}"
+      changed_when: true
+
+    - name: Upgrade every package
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        autoremove: true
+
+    - name: Check whether a reboot is required
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: k3s_os_update_reboot
+
+    - name: Reboot and wait for SSH
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+      when: k3s_os_update_reboot.stat.exists
+
+    - name: Wait until the node is Ready
+      ansible.builtin.command:
+        argv: "{{ k3s_os_update_kubectl + ['wait', '--for=condition=Ready', 'node/' ~ ansible_facts['hostname'], '--timeout=300s'] }}"
+      delegate_to: "{{ k3s_os_update_api_host }}"
+      changed_when: false
+
+    - name: Uncordon the node
+      ansible.builtin.command:
+        argv: "{{ k3s_os_update_kubectl + ['uncordon', ansible_facts['hostname']] }}"
+      delegate_to: "{{ k3s_os_update_api_host }}"
+      changed_when: true

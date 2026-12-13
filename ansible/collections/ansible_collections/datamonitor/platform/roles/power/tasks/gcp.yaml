@@ -1,0 +1,77 @@
+---
+- name: Require explicit GCP power inputs
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - power_project | default('') | length > 0
+      - power_zone | default('') | length > 0
+      - power_instance_names | default([]) | length > 0
+
+- name: Read the existing VM power states
+  google.cloud.gcp_compute_instance_info:
+    project: "{{ power_project }}"
+    zone: "{{ power_zone }}"
+    auth_kind: application
+  register: power_inventory
+  no_log: true
+
+- name: Select only the required deployment VMs
+  ansible.builtin.set_fact:
+    power_instances: "{{ power_inventory.resources | selectattr('name', 'in', power_instance_names) | list }}"
+  no_log: true
+
+- name: Require every configured VM to exist in the cloud
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - power_missing | length == 0
+    fail_msg: "In config.json but not in GCP: {{ power_missing | join(', ') }}. Run terraform apply first."
+  vars:
+    power_missing: "{{ power_instance_names | difference(power_instances | map(attribute='name') | list) }}"
+
+- name: Require the VMs in a stable power state
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - power_instances | map(attribute='status') | difference(['RUNNING', 'TERMINATED']) | length == 0
+    fail_msg: A VM is starting or stopping; wait and run again.
+
+- name: Start only existing stopped VMs using their power API
+  google.cloud.gcp_compute_instance:
+    name: "{{ item.name }}"
+    project: "{{ power_project }}"
+    zone: "{{ power_zone }}"
+    auth_kind: application
+    state: present
+    status: RUNNING
+    # The module reconciles mutable fields before changing power state.
+    # Preserve them from the API response rather than applying empty defaults.
+    deletion_protection: "{{ item.deletionProtection | default(false) }}"
+    machine_type: "{{ item.machineType }}"
+    labels: "{{ item.labels | default({}) }}"
+    tags:
+      tag_values: "{{ item.tags.get('items', []) }}"
+    shielded_instance_config:
+      enable_secure_boot: "{{ item.shieldedInstanceConfig.enableSecureBoot | default(false) }}"
+      enable_vtpm: "{{ item.shieldedInstanceConfig.enableVtpm | default(false) }}"
+      enable_integrity_monitoring: "{{ item.shieldedInstanceConfig.enableIntegrityMonitoring | default(false) }}"
+  loop: "{{ power_instances | selectattr('status', 'equalto', 'TERMINATED') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  async: 900
+  poll: 0
+  register: power_start_jobs
+  changed_when: true
+  no_log: true
+
+- name: Wait for all VM start operations
+  ansible.builtin.async_status:
+    jid: "{{ item.ansible_job_id }}"
+  register: power_start_result
+  until: power_start_result.finished
+  retries: 180
+  delay: 5
+  loop: "{{ power_start_jobs.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  no_log: true

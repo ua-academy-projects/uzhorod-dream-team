@@ -9,14 +9,9 @@
   when: not (hostvars['localhost'].datamonitor_config_validated | default(false))
   tags: [always]
   block:
-    - name: Validate the complete shared infrastructure configuration
-      ansible.utils.validate:
-        data: "{{ lookup('ansible.builtin.file', deployment_root ~ '/config/config.json') | from_json }}"
-        criteria: "{{ lookup('ansible.builtin.file', deployment_root ~ '/config/config.schema.json') | from_json }}"
-        engine: ansible.utils.jsonschema
-
-    # Everything else Ansible uses is resolved by Terraform (.deploy/resolved.json)
-    # from the config.json validated above, so only operator settings are left.
+    # config.json is checked before Ansible starts: make runs scripts/validate_config.py
+    # (JSON Schema and cross references) before it resolves the VMs into .deploy/resolved.json.
+    # Only what it does not see is checked here.
     - name: Validate the operator connection settings
       ansible.builtin.assert:
         quiet: true
@@ -38,27 +33,6 @@
           - monitoring_settings.dashboard.widgets | map(attribute='metric') | difference((monitoring_settings.metrics.keys() | list) + ['uptime']) | length == 0
       vars:
         monitoring_settings: "{{ (lookup('ansible.builtin.file', deployment_root ~ '/monitoring.json') | from_json).monitoring }}"
-
-    - name: Check address, zone and firewall consistency
-      ansible.builtin.assert:
-        quiet: true
-        that:
-          - database.provider in ['cloud_sql', 'container']
-          - application.app_backend in ['hybrid', 'postgres']
-          - zone.startswith(region ~ '-')
-          - network.subnet.region == region
-          - compute.instances.values() | map(attribute='network_ip') | list | unique | length == compute.instances | length
-          - compute.instances.values() | map(attribute='name') | list | unique | length == compute.instances | length
-          - firewall.rules | map(attribute='name') | list | unique | length == firewall.rules | length
-          - not compute.instances.bastion.public_ip
-          - not compute.instances.bastion.static_public_ip
-          - compute.instances.bastion.startup.type == 'bastion'
-          - compute.instances.fetcher.startup.type == 'none'
-          - compute.instances.history.startup.type == 'none'
-          - compute.instances.postgres.startup.type == 'none'
-          - compute.instances.ui.startup.type == 'none'
-        fail_msg: Use supported database/backend modes, unique VM names/IPs, unique firewall names, a zone in the configured region and a private IAP bastion.
-      when: deployment_cloud == 'gcp'
 
     - name: Check AWS service groups and private endpoint discovery
       ansible.builtin.assert:
@@ -89,55 +63,6 @@
         fail_msg: AWS deployment requires account_id, an SSM transfer bucket, and a supported database/backend.
       when: deployment_cloud == 'aws'
 
-    - name: Require firewall tags to match configured VM tags
-      ansible.builtin.assert:
-        quiet: true
-        that:
-          - (item.target_tags | default([]) + item.source_tags | default([])) | difference(compute.instances.values() | map(attribute='tags') | flatten | unique) | length == 0
-      loop: "{{ firewall.rules }}"
-      loop_control:
-        label: "{{ item.name }}"
-      when: deployment_cloud == 'gcp'
-
-    - name: Require valid effective ports in firewall rules
-      ansible.builtin.assert:
-        quiet: true
-        that:
-          - item.1.port_keys | default([]) | difference(deployment_ports.keys() | list) | length == 0
-          - effective_ports | length > 0
-          - effective_ports | map('int') | min > 0
-          - effective_ports | map('int') | max < 65536
-      loop: "{{ firewall.rules | subelements('allowed') }}"
-      loop_control:
-        label: "{{ item.0.name }}"
-      vars:
-        effective_ports: "{{ item.1.ports | default(item.1.port_keys | default([]) | map('extract', deployment_ports) | list) }}"
-      when: deployment_cloud == 'gcp'
-
-    - name: Require essential firewall routes to use their configured service ports
-      ansible.builtin.assert:
-        quiet: true
-        that:
-          - matching_rules | length == 1
-          - matching_rules[0].allowed | map(attribute='port_keys', default=[]) | flatten | sort == item.value | sort
-          - matching_rules[0].allowed | map(attribute='ports', default=[]) | flatten | length == 0
-        fail_msg: Keep the required firewall routes and reference the matching shared port keys.
-      loop: "{{ required_firewall_ports | dict2items }}"
-      loop_control:
-        label: "{{ item.key }}"
-      vars:
-        matching_rules: "{{ firewall.rules | selectattr('name', 'equalto', item.key) | list }}"
-        required_firewall_ports:
-          allow-iap-bastion: [bastion_ssh]
-          allow-bastion-ssh: [ssh]
-          allow-ui-web: [http, https]
-          allow-ui-history: [history]
-          allow-history-fetcher: [fetcher]
-          allow-app-postgres: [postgres]
-          allow-app-rabbitmq: [rabbitmq]
-          allow-ui-redis: [redis]
-      when: deployment_cloud == 'gcp'
-
     - name: Require application port overrides to agree with shared configuration
       ansible.builtin.assert:
         quiet: true
@@ -147,8 +72,6 @@
       loop: "{{ service_ports | dict2items }}"
       vars:
         service_ports:
-          fetcher_port: "{{ ports.fetcher }}"
-          history_port: "{{ ports.history }}"
           postgres_port: "{{ ports.postgres }}"
           rabbitmq_port: "{{ ports.rabbitmq }}"
           redis_port: "{{ ports.redis }}"

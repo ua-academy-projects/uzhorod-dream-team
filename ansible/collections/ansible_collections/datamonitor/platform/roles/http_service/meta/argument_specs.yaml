@@ -10,21 +10,25 @@ argument_specs:
         description: Service name (fetcher, history).
       http_service_template:
         type: path
-        required: true
-        description: Compose template on the controller.
+        required: false
+        description: Compose template on the controller; default templates/compose.yaml.j2.
+      http_service_env_prefix:
+        type: str
+        required: false
+        description: Prefix of the service's database and port variables (FETCHER_ for fetcher).
       http_service_app_dir:
         type: path
-        required: true
+        required: false
         description: Application checkout on the VM.
       http_service_compose_dir:
         type: path
-        required: true
+        required: false
         description: Compose project directory on the VM.
       http_service_port:
         type: raw
-        required: true
-        description: Port the health check calls.
+        required: false
+        description: Port the health check calls; default ports.<name> from config.json.
       http_service_wait_timeout:
         type: raw
-        required: true
+        required: false
         description: Seconds to wait for the service to become healthy.

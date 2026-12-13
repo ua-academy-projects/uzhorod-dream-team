@@ -49,7 +49,7 @@ groups:
 {% for os in ['ubuntu', 'debian'] %}
 {% set names = [] %}
 {% for role, vm in deployment_instances.items() %}
-{% set image = (vm.boot_disk | default({})).image | default(compute.defaults.boot_disk.image) %}
+{% set image = vm.boot_disk.image %}
 {% if os in image | lower %}
 {% set _ = names.append(vm.name) %}
 {% endif %}

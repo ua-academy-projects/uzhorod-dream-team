@@ -1,0 +1,24 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Start existing stopped VMs in GCP or AWS
+    options:
+      power_cloud:
+        type: str
+        default: gcp
+        choices: [gcp, aws]
+        description: Cloud whose VMs are started.
+      power_instance_names:
+        type: raw
+        required: true
+        description: VM names to start when stopped.
+      power_project:
+        type: str
+        description: GCP project (gcp only).
+      power_zone:
+        type: str
+        description: GCP zone (gcp only).
+      power_region:
+        type: str
+        description: AWS region (aws only).

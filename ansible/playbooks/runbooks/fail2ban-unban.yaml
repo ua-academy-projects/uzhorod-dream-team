@@ -1,0 +1,21 @@
+---
+# make runbook RUNBOOK=fail2ban-unban ARGS='-e ip=203.0.113.7'
+- name: Remove one address from the bastion fail2ban SSH jail
+  hosts: bastion
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Require one IP address
+      ansible.builtin.assert:
+        that:
+          - ip is defined
+          - ip is string
+          - ip is match('^[0-9A-Fa-f:.]+$')
+        fail_msg: Pass the address to unban, e.g. ARGS='-e ip=203.0.113.7'.
+
+    - name: Unban the address
+      ansible.builtin.command:
+        argv: [/usr/bin/fail2ban-client, set, sshd, unbanip, "{{ ip }}"]
+      register: fail2ban_unban
+      changed_when: fail2ban_unban.stdout | trim == '1'
+      failed_when: fail2ban_unban.rc != 0 and 'is not banned' not in fail2ban_unban.stderr

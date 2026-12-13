@@ -1,0 +1,25 @@
+---
+# make runbook RUNBOOK=os-update [ARGS='--limit ui']
+# Upgrades the packages of the non-K3s VMs one at a time and reboots a VM only
+# when the upgrade asks for it. K3s nodes use k3s-os-update.yaml (drain first).
+- name: Upgrade the operating system of the bastion and the Compose VMs
+  hosts: "bastion:internal:!k3s_servers:!k3s_workers"
+  serial: 1
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - name: Upgrade every package
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        autoremove: true
+
+    - name: Check whether a reboot is required
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: os_update_reboot
+
+    - name: Reboot and wait for SSH
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+      when: os_update_reboot.stat.exists
