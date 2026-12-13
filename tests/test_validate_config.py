@@ -1,4 +1,4 @@
-"""Tests for scripts/validate_config.py, run against the committed config/config.example.json."""
+"""Tests for scripts/validate_config.py, run against the committed config.example.json."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ SPEC.loader.exec_module(validate_config)
 
 @pytest.fixture
 def config() -> dict:
-    return json.loads((ROOT / "config/config.example.json").read_text(encoding="utf-8"))
+    return json.loads((ROOT / "config.example.json").read_text(encoding="utf-8"))
 
 
 def errors_of(config: dict) -> list[str]:
@@ -30,7 +30,7 @@ def test_example_config_is_valid(config):
 
 
 def test_example_matches_the_schema(config):
-    schema = json.loads((ROOT / "config/config.schema.json").read_text(encoding="utf-8"))
+    schema = json.loads((ROOT / "config.schema.json").read_text(encoding="utf-8"))
     validator = validate_config.Draft202012Validator(schema, format_checker=validate_config.FormatChecker())
     assert list(validator.iter_errors(config)) == []
 
@@ -140,3 +140,33 @@ def test_azure_database_network_must_not_overlap_the_vm_network(config):
     config["clouds"]["azure"]["database"]["cidr"] = "10.30.5.0/24"
     [message] = errors_of(config)
     assert "overlaps" in message
+
+
+def test_gcp_zone_must_be_in_the_region(config):
+    config["clouds"]["gcp"]["zone"] = "us-central1-a"
+    [message] = errors_of(config)
+    assert "clouds.gcp.zone" in message
+
+
+def test_gcp_subnet_must_be_in_the_region(config):
+    config["clouds"]["gcp"]["network"]["subnet"]["region"] = "us-central1"
+    [message] = errors_of(config)
+    assert "clouds.gcp.network.subnet.region" in message
+
+
+def test_gcp_database_cannot_be_rds(config):
+    config["clouds"]["gcp"]["database"]["provider"] = "rds"
+    [message] = errors_of(config)
+    assert "clouds.gcp.database.provider" in message
+
+
+def test_gcp_vm_zone_must_be_in_the_region(config):
+    config["instances"]["fetcher"]["zone"] = "us-central1-b"
+    [message] = errors_of(config)
+    assert "instances.fetcher.zone" in message
+
+
+def test_gcp_firewall_rule_port_keys_must_exist(config):
+    config["clouds"]["gcp"]["firewall"]["rules"][0]["allowed"][0]["port_keys"] = ["nope"]
+    with pytest.raises(SystemExit):
+        validate_config.validate_semantics(config)

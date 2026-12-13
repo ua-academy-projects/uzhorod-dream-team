@@ -50,7 +50,7 @@
     "profiles": { "type": "object", "description": "Reusable VM settings; an instance names one with \"profile\" and overrides any field.",
       "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
       "additionalProperties": { "allOf": [{ "$ref": "#/$defs/instance" }, { "not": { "required": ["profile"] } }] } },
-    "instances": { "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/instance" } },
+    "instances": { "type": "object", "minProperties": 1, "propertyNames": { "pattern": "^[a-z][a-z0-9_-]*$" }, "additionalProperties": { "$ref": "#/$defs/instance" } },
     "clouds": {
       "type": "object", "minProperties": 1, "additionalProperties": false,
       "properties": { "gcp": { "$ref": "#/$defs/gcp" }, "aws": { "$ref": "#/$defs/aws" }, "azure": { "$ref": "#/$defs/azure" } }

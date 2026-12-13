@@ -13,7 +13,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA_PATH = ROOT / "config/config.schema.json"
+SCHEMA_PATH = ROOT / "config.schema.json"
 
 
 def fail(message: str) -> None:
@@ -130,7 +130,21 @@ def coherence_errors(config: dict) -> list[str]:
         elif cloud == "azure":
             place("azure", azure_vm_subnet, vm.get("ip_index"), f"instances.{key}")
 
-    # 4. K3s: an etcd quorum needs an odd number of servers, and the cluster lives in GCP.
+    # 4. GCP: a GCP database provider, and the zone and the subnet in the configured region.
+    gcp = clouds.get("gcp")
+    if gcp:
+        if gcp["database"]["provider"] not in ("cloud_sql", "container"):
+            errors.append(f"clouds.gcp.database.provider {gcp['database']['provider']!r} must be cloud_sql or container")
+        if not gcp["zone"].startswith(gcp["region"] + "-"):
+            errors.append(f"clouds.gcp.zone {gcp['zone']!r} is not in clouds.gcp.region {gcp['region']!r}")
+        subnet_region = gcp["network"]["subnet"].get("region", gcp["region"])
+        if subnet_region != gcp["region"]:
+            errors.append(f"clouds.gcp.network.subnet.region {subnet_region!r} differs from clouds.gcp.region {gcp['region']!r}")
+        for key, vm in instances.items():
+            if vm.get("cloud", default_cloud) == "gcp" and "zone" in vm and not vm["zone"].startswith(gcp["region"] + "-"):
+                errors.append(f"instances.{key}.zone {vm['zone']!r} is not in clouds.gcp.region {gcp['region']!r}")
+
+    # 5. K3s: an etcd quorum needs an odd number of servers, and the cluster lives in GCP.
     node_groups = set(clouds.get("gcp", {}).get("kubernetes", {}).get("node_groups", []))
     k3s_nodes = {key: vm for key, vm in instances.items() if node_groups & set(vm.get("groups", []))}
     servers = [key for key, vm in k3s_nodes.items() if "k3s_servers" in vm.get("groups", [])]
@@ -184,6 +198,11 @@ def validate_semantics(config: dict) -> None:
         for service in instance.get("secrets", []):
             if service not in config["services"]:
                 fail(f"instances.{key}.secrets names {service!r} that is not in services")
+    for rule in clouds.get("gcp", {}).get("firewall", {}).get("rules", []):
+        for allowed in rule.get("allowed", []):
+            for port_key in allowed.get("port_keys", []):
+                if port_key not in ports:
+                    fail(f"clouds.gcp.firewall.rules ({rule['name']}) uses port key {port_key!r} that is not in ports")
     names = [flow["name"] for flow in config.get("network_flows", [])]
     if len(names) != len(set(names)):
         fail("network_flows names must be unique")
@@ -230,7 +249,7 @@ def validate_semantics(config: dict) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=ROOT / "config/config.json")
+    parser.add_argument("--config", type=Path, default=ROOT / "config.json")
     args = parser.parse_args()
     config_path = args.config if args.config.is_absolute() else ROOT / args.config
     try:
