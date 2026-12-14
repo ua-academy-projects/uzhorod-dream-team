@@ -1,0 +1,14 @@
+---
+
+- name: GCP - the app's user in Cloud SQL, with the password of the secret db-password
+  citybikes.infra.gcp_sql_user:
+    instance: "{{ config_json.prefix }}-pg"
+    name: "{{ config_json.app.db_user }}"
+    password_secret: "{{ config_json.prefix }}-db-password"
+  when: config_json.default_cloud == 'gcp'
+
+- name: Azure - the password of the app's user (the server's admin), from the secret db-password
+  citybikes.infra.azure_pg_password:
+    prefix: "{{ config_json.prefix }}"
+    password_secret: "{{ config_json.prefix }}-db-password"
+  when: config_json.default_cloud == 'azure'

@@ -3,14 +3,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APIS=(
+GCP_APIS=(
   cloudresourcemanager.googleapis.com serviceusage.googleapis.com orgpolicy.googleapis.com
   iam.googleapis.com compute.googleapis.com storage.googleapis.com secretmanager.googleapis.com
   logging.googleapis.com monitoring.googleapis.com sqladmin.googleapis.com
   servicenetworking.googleapis.com artifactregistry.googleapis.com
 )
 
-ROLES=(
+GCP_ROLES=(
   roles/compute.admin roles/iam.serviceAccountAdmin roles/iam.serviceAccountUser
   roles/secretmanager.admin roles/storage.admin roles/resourcemanager.projectIamAdmin
   roles/serviceusage.serviceUsageConsumer roles/cloudsql.admin roles/servicenetworking.networksAdmin
@@ -49,7 +49,7 @@ gcp_setup() {
   step "GCP project ${PROJECT_ID}"
   gcloud projects describe "$PROJECT_ID" >/dev/null 2>&1 || gcloud projects create "$PROJECT_ID" --name="$PROJECT_NAME"
   gcloud billing projects link "$PROJECT_ID" --billing-account="$BILLING_ACCOUNT" >/dev/null
-  gcloud services enable "${APIS[@]}" "${P[@]}"
+  gcloud services enable "${GCP_APIS[@]}" "${P[@]}"
 
   step "GCP state bucket gs://${PROJECT_ID}-tfstate"
   gcloud storage buckets describe "gs://${PROJECT_ID}-tfstate" "${P[@]}" >/dev/null 2>&1 \
@@ -62,7 +62,7 @@ gcp_setup() {
   step "GCP service account ${SA}"
   gcloud iam service-accounts describe "$SA" "${P[@]}" >/dev/null 2>&1 \
     || gcloud iam service-accounts create terraform "${P[@]}" --display-name=Terraform
-  for role in "${ROLES[@]}"; do
+  for role in "${GCP_ROLES[@]}"; do
     retry gcloud projects add-iam-policy-binding "$PROJECT_ID" --quiet --condition=None \
       --member="serviceAccount:$SA" --role="$role" >/dev/null
   done
