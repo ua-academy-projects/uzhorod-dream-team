@@ -1,9 +1,9 @@
 output "connection" {
   value = {
-    host     = aws_db_instance.this.address
-    port     = aws_db_instance.this.port
-    database = aws_db_instance.this.db_name
-    user     = aws_db_instance.this.username
+    host     = aws_db_instance.db.address
+    port     = aws_db_instance.db.port
+    database = aws_db_instance.db.db_name
+    user     = aws_db_instance.db.username
   }
 }
 
@@ -18,5 +18,5 @@ output "database_url" {
 }
 
 output "instance_name" {
-  value = aws_db_instance.this.identifier
+  value = aws_db_instance.db.identifier
 }

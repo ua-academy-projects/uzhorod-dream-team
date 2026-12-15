@@ -1,5 +1,5 @@
 variable "cloud" {
-  description = "Cloud of the cluster"
+  description = "Cloud of the database (managed_db.cloud)"
   type        = string
 }
 
@@ -21,7 +21,7 @@ variable "networks" {
 }
 
 variable "client_security_group" {
-  description = "AWS: security group that may connect to the database (the nodes)"
+  description = "AWS: security group that may connect to the database (the nodes, or the bastion for a cluster in another cloud)"
   type        = string
   default     = null
 }
@@ -41,3 +41,9 @@ variable "settings" {
   })
 }
 
+
+variable "private_ip" {
+  description = "Azure: static address of the private endpoint, in the private subnet"
+  type        = string
+  default     = null
+}

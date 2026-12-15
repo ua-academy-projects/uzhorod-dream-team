@@ -2,7 +2,7 @@
 # settings.peering_cidr is GCP only.
 
 locals {
-  database_url = "postgres://${aws_db_instance.this.username}:${random_password.user.result}@${aws_db_instance.this.address}:${aws_db_instance.this.port}/${aws_db_instance.this.db_name}?sslmode=require"
+  database_url = "postgres://${aws_db_instance.db.username}:${random_password.user.result}@${aws_db_instance.db.address}:${aws_db_instance.db.port}/${aws_db_instance.db.db_name}?sslmode=require"
 }
 
 # The identifier of a deleted instance stays taken while its final snapshot is made, hence the suffix
@@ -15,7 +15,7 @@ resource "random_password" "user" {
   special = false
 }
 
-resource "aws_db_subnet_group" "this" {
+resource "aws_db_subnet_group" "db" {
   name       = "${var.name}-db"
   subnet_ids = var.subnet_ids
 }
@@ -34,7 +34,7 @@ resource "aws_vpc_security_group_ingress_rule" "db" {
   referenced_security_group_id = var.client_security_group
 }
 
-resource "aws_db_instance" "this" {
+resource "aws_db_instance" "db" {
   identifier     = "${var.name}-db-${random_id.suffix.hex}"
   engine         = "postgres"
   engine_version = tostring(var.settings.version) # the major version: RDS picks its default minor
@@ -49,7 +49,7 @@ resource "aws_db_instance" "this" {
   username = var.settings.user
   password = random_password.user.result
 
-  db_subnet_group_name   = aws_db_subnet_group.this.name
+  db_subnet_group_name   = aws_db_subnet_group.db.name
   vpc_security_group_ids = [aws_security_group.db.id]
   publicly_accessible    = false
 

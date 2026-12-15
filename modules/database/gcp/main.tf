@@ -5,7 +5,7 @@ locals {
 }
 
 locals {
-  database_url = "postgres://${google_sql_user.this.name}:${random_password.user.result}@${google_sql_database_instance.this.private_ip_address}:5432/${google_sql_database.this.name}?sslmode=require"
+  database_url = "postgres://${google_sql_user.app.name}:${random_password.user.result}@${google_sql_database_instance.db.private_ip_address}:5432/${google_sql_database.app.name}?sslmode=require"
 }
 
 # The range is set explicitly so GCP does not pick one that overlaps the k3s pod/service CIDRs
@@ -18,7 +18,7 @@ resource "google_compute_global_address" "services" {
   network       = var.network_id
 }
 
-resource "google_service_networking_connection" "this" {
+resource "google_service_networking_connection" "services" {
   network                 = var.network_id
   service                 = "servicenetworking.googleapis.com"
   reserved_peering_ranges = [google_compute_global_address.services.name]
@@ -37,7 +37,7 @@ resource "random_password" "user" {
   special = false
 }
 
-resource "google_sql_database_instance" "this" {
+resource "google_sql_database_instance" "db" {
   name                = "${var.name}-db-${random_id.suffix.hex}"
   database_version    = "POSTGRES_${var.settings.version}"
   region              = var.region
@@ -67,16 +67,16 @@ resource "google_sql_database_instance" "this" {
     }
   }
 
-  depends_on = [google_service_networking_connection.this]
+  depends_on = [google_service_networking_connection.services]
 }
 
-resource "google_sql_database" "this" {
+resource "google_sql_database" "app" {
   name     = var.settings.database
-  instance = google_sql_database_instance.this.name
+  instance = google_sql_database_instance.db.name
 }
 
-resource "google_sql_user" "this" {
+resource "google_sql_user" "app" {
   name     = var.settings.user
-  instance = google_sql_database_instance.this.name
+  instance = google_sql_database_instance.db.name
   password = random_password.user.result
 }
