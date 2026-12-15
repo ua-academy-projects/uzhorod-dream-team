@@ -9,4 +9,6 @@ module "instance" {
   networks        = var.networks
   security_groups = var.security_groups
   access          = var.access
+
+  application_security_groups = var.application_security_groups
 }

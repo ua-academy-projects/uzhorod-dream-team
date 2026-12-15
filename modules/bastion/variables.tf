@@ -28,6 +28,12 @@ variable "security_groups" {
   default = {}
 }
 
+variable "application_security_groups" {
+  description = "Azure: network tag => application security group id"
+  type        = map(string)
+  default     = {}
+}
+
 variable "access" {
   type = map(object({ user = string, public_key = string, key_name = optional(string) }))
 }
