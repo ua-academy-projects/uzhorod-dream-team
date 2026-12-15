@@ -11,7 +11,7 @@ resource "aws_eip" "nat" {
   tags = { Name = "${var.name}-nat" }
 }
 
-resource "aws_nat_gateway" "this" {
+resource "aws_nat_gateway" "nat" {
   allocation_id = aws_eip.nat.id
   subnet_id     = var.public_subnet_ids[local.nat_zone]
 
@@ -34,7 +34,7 @@ resource "aws_route_table" "private" {
 
   route {
     cidr_block     = "0.0.0.0/0"
-    nat_gateway_id = aws_nat_gateway.this.id
+    nat_gateway_id = aws_nat_gateway.nat.id
   }
 
   tags = { Name = "${var.name}-private" }
@@ -52,4 +52,13 @@ resource "aws_route_table_association" "private" {
 
   subnet_id      = each.value
   route_table_id = aws_route_table.private.id
+}
+
+# A database in another cloud: the private subnets send it to the bastion (Tailscale subnet router, source_dest_check off)
+resource "aws_route" "forward" {
+  for_each = toset(var.forward_cidrs)
+
+  route_table_id         = aws_route_table.private.id
+  destination_cidr_block = each.key
+  network_interface_id   = var.forward_nic_id
 }
