@@ -11,8 +11,8 @@ variable "gcp_region" {
 }
 
 variable "servers" {
-  description = "VM name => { zone, role, self_link }; each load balancer picks its backends by role. Names and zones come from config.json, so they are known at plan time"
-  type        = map(object({ zone = string, self_link = string, role = string }))
+  description = "VM name => { zone, role, self_link, nic_id (Azure) }; each load balancer picks its backends by role. Names and zones come from config.json, so they are known at plan time"
+  type        = map(object({ zone = string, self_link = string, role = string, nic_id = optional(string) }))
 }
 
 variable "networks" {
@@ -21,7 +21,7 @@ variable "networks" {
 }
 
 variable "internal" {
-  description = "Internal passthrough load balancer in front of the k8s API: backends by role, a static address (GCP only; AWS: the DNS name of the balancer), forwarding ports"
+  description = "Internal passthrough load balancer in front of the k8s API: backends by role, a static address (GCP and Azure; AWS: the DNS name of the balancer), forwarding ports"
   type = object({
     role              = string
     address           = string

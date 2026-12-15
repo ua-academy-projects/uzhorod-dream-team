@@ -22,3 +22,16 @@ module "aws" {
   internal   = var.internal
   external   = var.external
 }
+
+module "azure" {
+  source = "./azure"
+  count  = contains(var.clouds, "azure") ? 1 : 0
+
+  name                = var.name
+  region              = var.networks.azure != null ? var.networks.azure.region : null
+  resource_group_name = var.networks.azure != null ? var.networks.azure.resource_group_name : null
+  subnet_ids          = var.networks.azure != null ? var.networks.azure.subnet_ids : {}
+  servers             = var.servers
+  internal            = var.internal
+  external            = var.external
+}
