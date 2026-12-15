@@ -1,4 +1,4 @@
-data "cloudflare_zone" "this" {
+data "cloudflare_zone" "site" {
   filter = {
     name = var.zone
   }
@@ -13,7 +13,7 @@ locals {
 resource "cloudflare_dns_record" "a" {
   for_each = toset(var.domains)
 
-  zone_id = data.cloudflare_zone.this.zone_id
+  zone_id = data.cloudflare_zone.site.zone_id
   name    = each.key
   type    = local.type
   content = var.address
