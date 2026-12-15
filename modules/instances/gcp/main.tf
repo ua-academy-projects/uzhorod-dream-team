@@ -3,24 +3,26 @@ locals {
 }
 
 # image in config.json is "<project>/<family>"
-data "google_compute_image" "this" {
+data "google_compute_image" "image" {
   for_each = toset([for vm in local.instances : vm.image])
 
   project = split("/", each.value)[0]
   family  = split("/", each.value)[1]
 }
 
-resource "google_compute_instance" "this" {
+resource "google_compute_instance" "vm" {
   for_each = local.instances
 
   name         = each.key
   machine_type = each.value.machine_type
   zone         = each.value.zone
   tags         = each.value.tags
+  # the bastion is a Tailscale subnet router: it forwards packets that are not its own
+  can_ip_forward = each.value.role == "bastion"
 
   boot_disk {
     initialize_params {
-      image = data.google_compute_image.this[each.value.image].self_link
+      image = data.google_compute_image.image[each.value.image].self_link
       size  = each.value.disk_size_gb
       type  = each.value.disk_type
     }
@@ -67,7 +69,7 @@ resource "google_compute_instance" "this" {
   }
 
   # A new image in the family must not recreate the VMs.
-  # To update the image deliberately: tofu apply -replace=<instance address>
+  # To update the image deliberately: terraform apply -replace=<instance address>
   lifecycle {
     ignore_changes = [boot_disk[0].initialize_params[0].image]
   }

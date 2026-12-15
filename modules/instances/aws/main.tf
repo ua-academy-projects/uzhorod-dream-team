@@ -11,7 +11,7 @@ data "aws_ssm_parameter" "image" {
   name = each.key
 }
 
-resource "aws_instance" "this" {
+resource "aws_instance" "vm" {
   for_each = local.instances
 
   ami                         = data.aws_ssm_parameter.image[trimprefix(each.value.image, "ssm:")].insecure_value
@@ -21,6 +21,8 @@ resource "aws_instance" "this" {
   associate_public_ip_address = each.value.public_ip
   key_name                    = var.access["aws"].key_name
   iam_instance_profile        = lookup(var.instance_profiles, each.key, null)
+  # the bastion is a Tailscale subnet router: it forwards packets that are not its own
+  source_dest_check = each.value.role != "bastion"
 
   # the host name is the VM name, as in GCP: k3s names its node after it
   user_data = <<-EOT
@@ -48,7 +50,7 @@ resource "aws_instance" "this" {
     role    = each.value.role
   }
 
-  # A new AMI in SSM must not recreate the VMs. To update deliberately: tofu apply -replace=<instance address>
+  # A new AMI in SSM must not recreate the VMs. To update deliberately: terraform apply -replace=<instance address>
   lifecycle {
     ignore_changes = [ami]
   }

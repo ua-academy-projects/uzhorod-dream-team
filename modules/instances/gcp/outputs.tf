@@ -1,6 +1,6 @@
 output "instances" {
   value = {
-    for name, vm in google_compute_instance.this : name => {
+    for name, vm in google_compute_instance.vm : name => {
       role       = local.instances[name].role
       zone       = local.instances[name].zone
       self_link  = vm.self_link

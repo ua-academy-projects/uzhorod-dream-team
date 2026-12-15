@@ -22,3 +22,16 @@ module "aws" {
 
   instance_profiles = var.instance_profiles
 }
+
+module "azure" {
+  source = "./azure"
+  count  = contains(var.clouds, "azure") ? 1 : 0
+
+  name                        = var.name
+  region                      = var.networks.azure != null ? var.networks.azure.region : null
+  resource_group_name         = var.networks.azure != null ? var.networks.azure.resource_group_name : null
+  instances                   = var.instances
+  subnet_ids                  = var.networks.azure != null ? var.networks.azure.subnet_ids : {}
+  application_security_groups = var.application_security_groups
+  access                      = var.access
+}
