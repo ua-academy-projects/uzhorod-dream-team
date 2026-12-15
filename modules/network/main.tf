@@ -17,3 +17,13 @@ module "aws" {
   zones   = values(var.aws.zones)
   subnets = var.aws.subnets
 }
+
+module "azure" {
+  source = "./azure"
+  count  = contains(var.clouds, "azure") ? 1 : 0
+
+  name    = var.name
+  cidr    = var.azure.cidr
+  subnets = var.azure.subnets
+  region  = var.azure.region
+}

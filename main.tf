@@ -83,6 +83,12 @@ provider "google" {
   region  = local.gcp.region
 }
 
+provider "azurerm" {
+  features {
+
+  }
+}
+
 # Configured even when no VM is in AWS: then with placeholder credentials, so that no AWS login is needed
 provider "aws" {
   region = local.aws.region

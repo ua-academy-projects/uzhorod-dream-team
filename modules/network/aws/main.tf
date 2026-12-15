@@ -17,7 +17,7 @@ locals {
   ]...)
 }
 
-resource "aws_vpc" "this" {
+resource "aws_vpc" "main" {
   cidr_block           = var.cidr
   enable_dns_support   = true
   enable_dns_hostnames = true
@@ -25,16 +25,16 @@ resource "aws_vpc" "this" {
   tags = { Name = "${var.name}-vpc" }
 }
 
-resource "aws_internet_gateway" "this" {
-  vpc_id = aws_vpc.this.id
+resource "aws_internet_gateway" "public" {
+  vpc_id = aws_vpc.main.id
 
   tags = { Name = "${var.name}-igw" }
 }
 
-resource "aws_subnet" "this" {
+resource "aws_subnet" "subnet" {
   for_each = local.subnets
 
-  vpc_id            = aws_vpc.this.id
+  vpc_id            = aws_vpc.main.id
   cidr_block        = each.value.cidr
   availability_zone = each.value.zone
 

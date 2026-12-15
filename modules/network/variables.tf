@@ -15,3 +15,8 @@ variable "aws" {
   description = "config.json providers.aws"
   type        = any
 }
+
+variable "azure" {
+  description = "config.json providers.azure"
+  type        = any
+}
