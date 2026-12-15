@@ -1,7 +1,7 @@
 # Secret Manager: the secrets and, for those that have a value, its first version.
 # The replica is in the region of the project (user managed), not spread over the world.
 
-resource "google_secret_manager_secret" "this" {
+resource "google_secret_manager_secret" "secret" {
   for_each = toset(var.names)
 
   project   = var.project_id
@@ -18,10 +18,10 @@ resource "google_secret_manager_secret" "this" {
 }
 
 # A new value is a new version; the old one is destroyed
-resource "google_secret_manager_secret_version" "this" {
+resource "google_secret_manager_secret_version" "value" {
   for_each = nonsensitive(toset(keys(var.values)))
 
-  secret      = google_secret_manager_secret.this[each.key].id
+  secret      = google_secret_manager_secret.secret[each.key].id
   secret_data = var.values[each.key]
 
   lifecycle {
