@@ -12,9 +12,9 @@ locals {
 
   # "<rule>/<protocol>/<port>" => { group, protocol, port, cidr | group as the source }
   node_rules = merge(
-    { for p in var.bastion_ports : "bastion/tcp/${p}" => { protocol = "tcp", port = p, cidr = null, source = aws_security_group.this[var.bastion_tag].id } },
-    { for p in var.cluster_tcp_ports : "cluster/tcp/${p}" => { protocol = "tcp", port = p, cidr = null, source = aws_security_group.this[var.node_tag].id } },
-    { for p in var.cluster_udp_ports : "cluster/udp/${p}" => { protocol = "udp", port = p, cidr = null, source = aws_security_group.this[var.node_tag].id } },
+    { for p in var.bastion_ports : "bastion/tcp/${p}" => { protocol = "tcp", port = p, cidr = null, source = aws_security_group.role[var.bastion_tag].id } },
+    { for p in var.cluster_tcp_ports : "cluster/tcp/${p}" => { protocol = "tcp", port = p, cidr = null, source = aws_security_group.role[var.node_tag].id } },
+    { for p in var.cluster_udp_ports : "cluster/udp/${p}" => { protocol = "udp", port = p, cidr = null, source = aws_security_group.role[var.node_tag].id } },
     # the internal balancer does not keep the client address, health checks come from its nodes: both are in the VPC
     { for p in distinct(concat(var.lb_ports, var.health_check_ports)) : "vpc/tcp/${p}" => { protocol = "tcp", port = p, cidr = var.vpc_cidr, source = null } },
   )
@@ -24,7 +24,7 @@ locals {
   }
 }
 
-resource "aws_security_group" "this" {
+resource "aws_security_group" "role" {
   for_each = toset([var.bastion_tag, var.node_tag, var.ingress_tag])
 
   name        = each.key
@@ -36,7 +36,7 @@ resource "aws_security_group" "this" {
 
 # Everything may go out (NAT, the internet gateway of the bastion)
 resource "aws_vpc_security_group_egress_rule" "all" {
-  for_each = aws_security_group.this
+  for_each = aws_security_group.role
 
   security_group_id = each.value.id
   ip_protocol       = "-1"
@@ -46,7 +46,7 @@ resource "aws_vpc_security_group_egress_rule" "all" {
 resource "aws_vpc_security_group_ingress_rule" "bastion_ssh" {
   for_each = toset(var.bastion_cidrs)
 
-  security_group_id = aws_security_group.this[var.bastion_tag].id
+  security_group_id = aws_security_group.role[var.bastion_tag].id
   ip_protocol       = "tcp"
   from_port         = 22
   to_port           = 22
@@ -54,7 +54,7 @@ resource "aws_vpc_security_group_ingress_rule" "bastion_ssh" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "bastion_tailscale" {
-  security_group_id = aws_security_group.this[var.bastion_tag].id
+  security_group_id = aws_security_group.role[var.bastion_tag].id
   ip_protocol       = "udp"
   from_port         = var.tailscale_port
   to_port           = var.tailscale_port
@@ -64,7 +64,7 @@ resource "aws_vpc_security_group_ingress_rule" "bastion_tailscale" {
 resource "aws_vpc_security_group_ingress_rule" "node" {
   for_each = local.node_rules
 
-  security_group_id            = aws_security_group.this[var.node_tag].id
+  security_group_id            = aws_security_group.role[var.node_tag].id
   ip_protocol                  = each.value.protocol
   from_port                    = local.port_range[each.value.port].from
   to_port                      = local.port_range[each.value.port].to
@@ -73,20 +73,31 @@ resource "aws_vpc_security_group_ingress_rule" "node" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "node_icmp" {
-  security_group_id            = aws_security_group.this[var.node_tag].id
+  security_group_id            = aws_security_group.role[var.node_tag].id
   ip_protocol                  = "icmp"
   from_port                    = -1
   to_port                      = -1
-  referenced_security_group_id = aws_security_group.this[var.node_tag].id
+  referenced_security_group_id = aws_security_group.role[var.node_tag].id
 }
 
 # the external balancer keeps the client address: the clients themselves must be allowed
 resource "aws_vpc_security_group_ingress_rule" "ingress" {
   for_each = local.ingress_rules
 
-  security_group_id = aws_security_group.this[var.ingress_tag].id
+  security_group_id = aws_security_group.role[var.ingress_tag].id
   ip_protocol       = "tcp"
   from_port         = local.port_range[each.value.port].from
   to_port           = local.port_range[each.value.port].to
   cidr_ipv4         = each.value.cidr
+}
+
+# A database in another cloud: the nodes send it to the bastion (route of the routes module), which forwards it into the tailnet
+resource "aws_vpc_security_group_ingress_rule" "forward" {
+  count = length(var.forward_cidrs) > 0 ? 1 : 0
+
+  security_group_id            = aws_security_group.role[var.bastion_tag].id
+  ip_protocol                  = "tcp"
+  from_port                    = var.database_port
+  to_port                      = var.database_port
+  referenced_security_group_id = aws_security_group.role[var.node_tag].id
 }

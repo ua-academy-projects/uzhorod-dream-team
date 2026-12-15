@@ -4,6 +4,8 @@ module "gcp" {
 
   name                  = var.name
   network_name          = var.networks.gcp != null ? var.networks.gcp.name : null
+  forward_cidrs         = try(var.database.forward.cloud, "") == "gcp" ? var.database.forward.cidrs : []
+  database_port         = var.database.port
   bastion_cidrs         = var.bastion_cidrs
   bastion_ports         = var.bastion_ports
   tailscale_port        = var.tailscale_port
@@ -24,12 +26,39 @@ module "aws" {
   name                  = var.name
   vpc_id                = var.networks.aws != null ? var.networks.aws.id : null
   vpc_cidr              = var.networks.aws != null ? var.networks.aws.cidr : null
+  forward_cidrs         = try(var.database.forward.cloud, "") == "aws" ? var.database.forward.cidrs : []
+  database_port         = var.database.port
   bastion_cidrs         = var.bastion_cidrs
   bastion_ports         = var.bastion_ports
   tailscale_port        = var.tailscale_port
   cluster_tcp_ports     = var.cluster_tcp_ports
   cluster_udp_ports     = var.cluster_udp_ports
   lb_ports              = var.lb_ports
+  health_check_ports    = var.health_check_ports
+  ingress_tag           = var.ingress_tag
+  ingress_ports         = var.ingress_ports
+  ingress_source_ranges = var.ingress_source_ranges
+  node_tag              = var.node_tag
+  bastion_tag           = var.bastion_tag
+}
+
+module "azure" {
+  source = "./azure"
+  count  = contains(var.clouds, "azure") ? 1 : 0
+
+  name                  = var.name
+  region                = var.networks.azure != null ? var.networks.azure.region : null
+  resource_group_name   = var.networks.azure != null ? var.networks.azure.resource_group_name : null
+  subnet_ids            = var.networks.azure != null ? var.networks.azure.subnet_ids : {}
+  forward_cidrs         = try(var.database.forward.cloud, "") == "azure" ? var.database.forward.cidrs : []
+  database_port         = var.database.port
+  database_cidrs        = var.database.enabled && var.database.cloud == "azure" ? var.database.cidrs : []
+  database_client       = var.database.client
+  bastion_cidrs         = var.bastion_cidrs
+  bastion_ports         = var.bastion_ports
+  tailscale_port        = var.tailscale_port
+  cluster_tcp_ports     = var.cluster_tcp_ports
+  cluster_udp_ports     = var.cluster_udp_ports
   health_check_ports    = var.health_check_ports
   ingress_tag           = var.ingress_tag
   ingress_ports         = var.ingress_ports

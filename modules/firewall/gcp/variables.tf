@@ -55,3 +55,14 @@ variable "tailscale_port" {
   description = "UDP port of Tailscale on the bastion (direct connections instead of DERP relays)"
   type        = number
 }
+
+variable "forward_cidrs" {
+  description = "A database in another cloud: the nodes may send these (database_port) to the bastion; empty: none"
+  type        = list(string)
+  default     = []
+}
+
+variable "database_port" {
+  type    = number
+  default = 5432
+}

@@ -1,0 +1,88 @@
+variable "name" {
+  type = string
+}
+
+variable "region" {
+  type = string
+}
+
+variable "resource_group_name" {
+  type = string
+}
+
+variable "subnet_ids" {
+  description = "Subnets the network security group is attached to"
+  type        = map(string)
+}
+
+variable "bastion_cidrs" {
+  type = list(string)
+}
+
+variable "bastion_ports" {
+  type = list(string)
+}
+
+variable "tailscale_port" {
+  description = "UDP port of Tailscale on the bastion (direct connections instead of DERP relays)"
+  type        = number
+}
+
+variable "cluster_tcp_ports" {
+  type = list(string)
+}
+
+variable "cluster_udp_ports" {
+  type = list(string)
+}
+
+variable "health_check_ports" {
+  description = "Health check ports of the load balancers"
+  type        = list(string)
+}
+
+variable "ingress_tag" {
+  description = "Tag of the nodes behind the external load balancer"
+  type        = string
+}
+
+variable "ingress_ports" {
+  description = "Ports of the external load balancer"
+  type        = list(string)
+}
+
+variable "ingress_source_ranges" {
+  description = "Who may reach the external load balancer ports"
+  type        = list(string)
+}
+
+variable "node_tag" {
+  type = string
+}
+
+variable "bastion_tag" {
+  type = string
+}
+
+variable "forward_cidrs" {
+  description = "A database in another cloud: the nodes may send these (database_port) to the bastion; empty: none"
+  type        = list(string)
+  default     = []
+}
+
+variable "database_port" {
+  type    = number
+  default = 5432
+}
+
+variable "database_cidrs" {
+  description = "The private endpoint of the database in this VNet; empty: none"
+  type        = list(string)
+  default     = []
+}
+
+variable "database_client" {
+  description = "Tag whose application security group may reach database_cidrs (the nodes, or the bastion for a remote cluster)"
+  type        = string
+  default     = null
+}

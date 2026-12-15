@@ -96,3 +96,20 @@ resource "google_compute_firewall" "ingress" {
     ports    = var.ingress_ports
   }
 }
+
+# A database in another cloud: the nodes send it to the bastion (route of the routes module), which forwards it into the tailnet
+resource "google_compute_firewall" "forward" {
+  count = length(var.forward_cidrs) > 0 ? 1 : 0
+
+  name               = "${var.name}-allow-db-via-bastion"
+  network            = var.network_name
+  direction          = "INGRESS"
+  source_tags        = [var.node_tag]
+  target_tags        = [var.bastion_tag]
+  destination_ranges = var.forward_cidrs
+
+  allow {
+    protocol = "tcp"
+    ports    = [tostring(var.database_port)]
+  }
+}

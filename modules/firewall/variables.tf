@@ -67,3 +67,19 @@ variable "node_tag" {
 variable "bastion_tag" {
   type = string
 }
+
+variable "database" {
+  description = <<-EOT
+    The managed database: in its `cloud`, the tag `client` may reach `cidrs`:`port` (Azure; AWS: the security group of the
+    database module, GCP: Cloud SQL has no VPC firewall). `forward`: a database in another cloud, in `forward.cloud` (the
+    cluster) the nodes may send `forward.cidrs`:`port` to the bastion.
+  EOT
+  type = object({
+    enabled = bool
+    cloud   = string
+    cidrs   = list(string)
+    port    = number
+    client  = string
+    forward = optional(object({ cloud = string, cidrs = list(string) }))
+  })
+}
