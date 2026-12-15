@@ -1,0 +1,27 @@
+# Values Ansible sets (ian.main.k3s: k3s_osm_values) are empty here.
+
+image:
+  # <region>-docker.pkg.dev/<project>/osm (Artifact Registry, config.json providers.gcp)
+  registry: ""
+  # tag of the osm-fetcher, osm-frontend and osm-history images; empty: appVersion of Chart.yaml
+  tag: ""
+
+# The Secret gar-pull is kept by External Secrets (platform of the role: a token of the ServiceAccount osm/gar-puller)
+imagePullSecrets:
+  - name: gar-pull
+
+ingress:
+  # config.json dns.domains, the first one
+  host: ""
+  # ClusterIssuer of the certificate: letsencrypt-<staging|prod> (config.json tls.issuer). Switching it changes the issuer of
+  # the Certificate, and cert-manager issues a new one.
+  clusterIssuer: letsencrypt-staging
+  tlsSecretName: frontend-tls
+
+fetcher:
+  overpassUrls:
+    - https://overpass.private.coffee/api/interpreter
+    - https://ovp.dresel.systems/api/interpreter
+
+# ClusterSecretStore of the platform: GCP Secret Manager through Workload Identity Federation
+secretStore: cloud-secrets

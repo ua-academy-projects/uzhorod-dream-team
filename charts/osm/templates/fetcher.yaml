@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: osm-fetcher
+  labels:
+    app: osm-fetcher
+    {{- include "osm.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: osm-fetcher
+  template:
+    metadata:
+      labels:
+        app: osm-fetcher
+    spec:
+      {{- include "osm.workers" . | nindent 6 }}
+      {{- include "osm.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: osm-fetcher
+          image: {{ include "osm.image" (dict "root" . "name" "osm-fetcher") | quote }}
+          ports:
+            - containerPort: 8080
+          env:
+            - name: QUEUE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: osm-backend-01
+                  key: rabbitmq_url
+            - name: REDIS_URL
+              value: redis://osm-redis:6379
+            - name: OVERPASS_URLS
+              value: {{ join "," .Values.fetcher.overpassUrls | quote }}
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: osm-fetcher
+  labels:
+    {{- include "osm.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: osm-fetcher
+  ports:
+    - port: 8080
+      targetPort: 8080

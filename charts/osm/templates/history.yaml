@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: osm-history
+  labels:
+    app: osm-history
+    {{- include "osm.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: osm-history
+  template:
+    metadata:
+      labels:
+        app: osm-history
+    spec:
+      {{- include "osm.workers" . | nindent 6 }}
+      {{- include "osm.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: osm-history
+          image: {{ include "osm.image" (dict "root" . "name" "osm-history") | quote }}
+          ports:
+            - containerPort: 8081
+          readinessProbe:
+            tcpSocket:
+              port: 8081
+          env:
+            - name: RUST_LOG
+              value: "info,sqlx=error"
+            - name: QUEUE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: osm-backend-01
+                  key: rabbitmq_url
+            # db-url of Secret Manager (empty without managed_db: the pod waits in CreateContainerConfigError)
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: osm-history-db
+                  key: url
+          args:
+            - --database-url=$(DATABASE_URL)
+            - --listen=0.0.0.0:8081
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: osm-history
+  labels:
+    {{- include "osm.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: osm-history
+  ports:
+    - port: 8081
+      targetPort: 8081

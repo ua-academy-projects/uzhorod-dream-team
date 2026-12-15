@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: osm-redis
+  labels:
+    {{- include "osm.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: osm-redis
+  template:
+    metadata:
+      labels:
+        app: osm-redis
+    spec:
+      {{- include "osm.workers" . | nindent 6 }}
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          args:
+            - --save
+            - ""
+            - --appendonly
+            - "no"
+            - --maxmemory
+            - 128mb
+            - --maxmemory-policy
+            - allkeys-lru
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 160Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: osm-redis
+  labels:
+    {{- include "osm.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: osm-redis
+  ports:
+    - port: 6379
+      targetPort: 6379

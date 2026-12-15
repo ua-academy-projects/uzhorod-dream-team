@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: osm-frontend
+  labels:
+    app: osm-frontend
+    {{- include "osm.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: osm-frontend
+  template:
+    metadata:
+      labels:
+        app: osm-frontend
+    spec:
+      {{- include "osm.workers" . | nindent 6 }}
+      {{- include "osm.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: frontend
+          image: {{ include "osm.image" (dict "root" . "name" "osm-frontend") | quote }}
+          ports:
+            - containerPort: 80
+          env:
+            - name: FETCHER_UPSTREAM
+              value: osm-fetcher:8080
+          readinessProbe:
+            tcpSocket:
+              port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: osm-frontend
+  labels:
+    {{- include "osm.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: osm-frontend
+  ports:
+    - port: 80
+      targetPort: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: osm-frontend
+  labels:
+    {{- include "osm.labels" . | nindent 4 }}
+  annotations:
+    # cert-manager creates the Certificate (secret ingress.tlsSecretName) itself
+    cert-manager.io/cluster-issuer: {{ .Values.ingress.clusterIssuer | quote }}
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [{{ required "ingress.host is required" .Values.ingress.host | quote }}]
+      secretName: {{ .Values.ingress.tlsSecretName }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: osm-frontend
+                port:
+                  number: 80
