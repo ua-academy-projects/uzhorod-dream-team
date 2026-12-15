@@ -8,7 +8,7 @@ variable "tag" {
 }
 
 variable "routes" {
-  description = "CIDRs the bastions advertise (providers.<cloud>.cidr); approved automatically"
+  description = "CIDRs the bastions advertise (providers.<cloud>.cidr, the Cloud SQL range); approved automatically"
   type        = list(string)
 }
 
@@ -20,4 +20,14 @@ variable "manage_acl" {
 variable "expiry_days" {
   description = "Lifetime of the auth key"
   type        = number
+}
+
+variable "subnet_grants" {
+  description = "Grants between the routes of the bastions ({ src, dst, ip }), for traffic from one VPC to another through the tailnet"
+  type = list(object({
+    src = list(string)
+    dst = list(string)
+    ip  = list(string)
+  }))
+  default = []
 }
