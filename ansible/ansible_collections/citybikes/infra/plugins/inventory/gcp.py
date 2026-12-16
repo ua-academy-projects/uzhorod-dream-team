@@ -11,19 +11,16 @@ description:
   - Only the VMs that config.json puts in GCP (a VM's C(cloud), else C(default_cloud)), and the bastion of GCP.
     Terraform builds a bastion in every cloud in use from C(vms.bastion); in GCP it has the label C(vm=bastion).
   - Its settings with vms.defaults filled in go to C(citybikes_vm) (with its C(cloud)), and how to reach it to
-    the connection variables. The keys come from your ssh-agent (only the public key files are named), the
-    bastion directly on ssh.bastion_port (its public address is ephemeral, so it is read anew at every run), every other
-    VM through the bastion (ssh -W, the bastion holds no key).
+    the connection variables, with ssh.key_file; the bastion directly on ssh.bastion_port (its public address is
+    read anew at every run), every other VM through the bastion (ssh -W, the bastion holds no key).
   - Host keys. The bastion's is checked strictly, by its name C(<prefix>-bastion) in the .ssh_known_hosts of the
     repository (the role ssh_config writes it), whatever its address. The VMs' are not checked; they are reached
     only through the checked bastion, over the cloud's private network, and change with every new VM.
   - For every host and for localhost it sets C(citybikes_config_file), the path of config.json. The role
     config_validate loads it with include_vars. 
-  - The nodes of the k3s cluster (C(k3s.nodes), in C(k3s.cloud) or C(default_cloud)) are in the group C(k3s), and
-    by their role also in C(control_plane) or C(workers).
-  - C(citybikes_vm) has the switches applied (only the services that run, postgres on database.vm while
-    database.type is vm). And C(citybikes_vms_expected) lists the VMs that must exist in GCP (its bastion, and
-    every VM there that runs something).
+  - The VMs with C(k3s) are in the group C(k3s), and by their role also in C(control_plane) or C(workers).
+  - C(citybikes_vms_expected) lists the VMs that must exist in GCP (its bastion and every VM config.json puts
+    there), added to those of the other clouds' plugins.
   - The name of the inventory file must end with C(citybikes.yml).
 options:
   plugin:
@@ -83,88 +80,42 @@ def gcp_compute_settings(project, credentials_file):
 CLOUD = "gcp"  # the cloud whose VMs this plugin lists
 
 
-def k3s_nodes(config):
-    """The nodes of the k3s cluster (config.json k3s.nodes): name => node."""
-    return (config.get("k3s") or {}).get("nodes", {})
-
-
-def k3s_cloud(config):
-    """The cloud of the k3s nodes: k3s.cloud, else default_cloud."""
-    return (config.get("k3s") or {}).get("cloud") or config["default_cloud"]
-
-
 def clouds_in_use(config):
-    """The clouds where something is built: default_cloud, the cloud of every VM and the cloud of the k3s nodes.
+    """The clouds where something is built: default_cloud and the cloud of every VM.
     Terraform's rule: each gets a network, and so a bastion."""
     default = config["default_cloud"]
-    clouds = {default} | {vm.get("cloud", default) for vm in config["vms"]["instances"].values()}
-    if k3s_nodes(config):
-        clouds.add(k3s_cloud(config))
-    return sorted(clouds)
-
-
-def running_services(config, name, services):
-    """The services that run on this VM: the switches turn rabbitmq (app.queue_backend) and redis
-    (app.cache_backend) off, and put postgres on database.vm while database.type is vm."""
-    app, database = config["app"], config["database"]
-    running = {"rabbitmq": app["queue_backend"] == "rabbitmq", "redis": app["cache_backend"] == "redis"}
-    kept = [service for service in services if running.get(service, True)]
-    if database["type"] == "vm" and name == database["vm"]:
-        kept.append("postgres")
-    return kept
+    return sorted({default} | {vm.get("cloud", default) for vm in config["vms"]["instances"].values()})
 
 
 def vm_settings(config, name, cloud=CLOUD):
     """A VM of config.json with vms.defaults filled in (its own values replace the defaults, its permissions are
-    added) and the switches applied (only the services that run; the VM with postgres reads db-password).
-    "bastion" is the bastion of the given cloud, from vms.bastion (it is not one of vms.instances). A k3s node
-    (k3s.nodes) is a VM too: its role in k3s (control_plane or worker), its cloud the k3s cloud, no secrets (the
-    cluster's token comes from the first control plane node)."""
+    added). "bastion" is the bastion of the given cloud, from vms.bastion (it is not one of vms.instances)."""
     defaults = config["vms"]["defaults"]
     if name == "bastion":
         vm = dict(config["vms"]["bastion"], bastion=True, cloud=cloud)
-    elif name in k3s_nodes(config):
-        node = dict(k3s_nodes(config)[name])
-        vm = dict(node, k3s=node.pop("role"), cloud=k3s_cloud(config), secrets=[])
     else:
         vm = config["vms"]["instances"][name]
-    settings = {"bastion": False, "services": [], "secrets": [], "cloud": config["default_cloud"]}
+    settings = {"bastion": False, "secrets": [], "cloud": config["default_cloud"]}
     settings.update(defaults)
     settings.update(vm)
     settings["permissions"] = list(dict.fromkeys(defaults.get("permissions", []) + vm.get("permissions", [])))
-    settings["services"] = running_services(config, name, settings["services"])
-    if "postgres" in settings["services"]:
-        settings["secrets"] = list(dict.fromkeys(settings["secrets"] + ["db-password"]))
     return settings
 
 
 def expected_vms(config, cloud=CLOUD):
-    """The VMs that must exist in the cloud: its bastion (when the cloud is in use), and every VM there that runs
-    something."""
+    """The VMs that must exist in the cloud: its bastion (when the cloud is in use) and every VM config.json puts there."""
     expected = ["bastion"] if cloud in clouds_in_use(config) else []
-    for name in config["vms"]["instances"]:
-        vm = vm_settings(config, name, cloud)
-        if vm["cloud"] == cloud and vm["services"]:
-            expected.append(name)
-    if k3s_cloud(config) == cloud:
-        expected += list(k3s_nodes(config))
+    expected += [name for name in config["vms"]["instances"] if vm_settings(config, name, cloud)["cloud"] == cloud]
     return sorted(expected)
 
 
-def groups_of(config, name, vm):
-    """The groups of a VM: the role it plays, by what config.json says about it."""
-    groups = []
+def groups_of(vm):
+    """The groups of a VM: bastion, or k3s and its role in the cluster (control_plane or workers)."""
     if vm["bastion"]:
-        groups.append("bastion")
-    if vm["services"]:
-        groups.append("app") 
-    tls = config.get("tls", {})
-    if tls.get("domain") and name == tls.get("vm"):
-        groups.append("frontend") 
-    # the k3s cluster: every node, and its control plane apart from its workers
+        return ["bastion"]
     if vm.get("k3s"):
-        groups += ["k3s", {"control_plane": "control_plane", "worker": "workers"}[vm["k3s"]]]
-    return groups
+        return ["k3s", {"control_plane": "control_plane", "worker": "workers"}[vm["k3s"]]]
+    return []
 
 
 def connection(ssh, vm, private_ip, bastion_ip, known_hosts, bastion_alias):
@@ -217,7 +168,8 @@ class InventoryModule(BaseInventoryPlugin):
 
         self._list_vms(project, credentials_file)
         self.inventory.set_variable("all", "citybikes_config_file", config_file)
-        self.inventory.set_variable("all", "citybikes_vms_expected", expected_vms(config))
+        expected = self.inventory.groups["all"].get_vars().get("citybikes_vms_expected", [])
+        self.inventory.set_variable("all", "citybikes_vms_expected", sorted(set(expected) | set(expected_vms(config))))
 
 
         self._describe_vms(config, os.path.join(os.path.dirname(os.path.dirname(config_file)), ".ssh_known_hosts"))
@@ -235,8 +187,6 @@ class InventoryModule(BaseInventoryPlugin):
     def _describe_vms(self, config, known_hosts):
         """Groups, settings and connection of every VM that config.json puts in GCP and that exists there."""
         ours = [name for name in config["vms"]["instances"] if vm_settings(config, name)["cloud"] == CLOUD]
-        if k3s_cloud(config) == CLOUD:
-            ours += list(k3s_nodes(config))
         if CLOUD in clouds_in_use(config):
             ours.append("bastion")
 
@@ -252,7 +202,7 @@ class InventoryModule(BaseInventoryPlugin):
         bastion_ip = self.inventory.get_host(host_of["bastion"]).get_vars()["public_ip"] if "bastion" in host_of else None
 
         for name, host in host_of.items():
-            for group in groups_of(config, name, vms[name]):
+            for group in groups_of(vms[name]):
                 self.inventory.add_group(group)
                 self.inventory.add_child(group, host)
             self.inventory.set_variable(host, "citybikes_vm", vms[name])

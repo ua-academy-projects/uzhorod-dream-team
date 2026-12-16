@@ -59,3 +59,11 @@ resource "google_sql_database" "app" {
   instance        = google_sql_database_instance.pg.name
   deletion_policy = "ABANDON"
 }
+
+resource "google_sql_user" "app" {
+  name                = var.config.app.db_user
+  instance            = google_sql_database_instance.pg.name
+  password_wo         = var.password
+  password_wo_version = var.config.database.password_version
+  deletion_policy     = "ABANDON"
+}

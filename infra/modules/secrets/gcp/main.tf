@@ -11,3 +11,10 @@ resource "google_secret_manager_secret" "secret" {
     auto {}
   }
 }
+
+resource "google_secret_manager_secret_version" "db_password" {
+  count                  = contains(var.secrets, "db-password") ? 1 : 0
+  secret                 = google_secret_manager_secret.secret["db-password"].id
+  secret_data_wo         = var.db_password
+  secret_data_wo_version = var.db_password_version
+}

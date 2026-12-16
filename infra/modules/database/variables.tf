@@ -5,7 +5,7 @@ variable "config" {
     default_cloud = string
     region        = string
     zone          = string
-    clouds        = any
+    clouds        = any # each cloud's tables have their own shape
     vms = object({
       instances = map(object({
         ip_index = number
@@ -13,8 +13,9 @@ variable "config" {
       }))
     })
     database = object({
-      type = string
-      vm   = string
+      type             = string
+      vm               = string
+      password_version = optional(number, 1)
       managed = optional(object({
         version             = string
         size                = string
@@ -34,4 +35,10 @@ variable "networks" {
 variable "firewall" {
   description = "cloud => what a VM gets from the firewall (modules/firewall): RDS lets in the VMs' security group"
   type        = map(map(list(string)))
+}
+
+variable "password" {
+  description = "The app user's password (modules/secrets makes it and puts it in the secret db-password); never in the state"
+  type        = string
+  ephemeral   = true
 }

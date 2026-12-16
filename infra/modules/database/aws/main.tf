@@ -36,8 +36,9 @@ resource "aws_db_instance" "pg" {
   storage_encrypted = true
   db_name           = var.config.app.db_name
 
-  username                    = "postgres"
-  manage_master_user_password = true
+  username            = var.config.app.db_user
+  password_wo         = var.password
+  password_wo_version = var.config.database.password_version
 
   db_subnet_group_name   = aws_db_subnet_group.pg.name
   vpc_security_group_ids = [aws_security_group.pg.id]

@@ -1,9 +1,10 @@
 variable "config" {
-  description = "infra/config.json as a whole; this module uses prefix, database.managed (version), app.db_name and app.db_user (the server's admin login: the app connects as it; Ansible sets its password from .env)"
+  description = "infra/config.json as a whole; this module uses prefix, database (managed.version, password_version), app.db_name and app.db_user (the server's admin login: the app connects as it)"
   type = object({
     prefix = string
     database = object({
-      managed = object({ version = string })
+      password_version = number
+      managed          = object({ version = string })
     })
     app = object({ db_name = string, db_user = string })
   })
@@ -37,4 +38,10 @@ variable "subnet_id" {
 variable "size" {
   description = "The server's SKU, e.g. B_Standard_B1ms"
   type        = string
+}
+
+variable "password" {
+  description = "The app user's password, the same as in the secret db-password; never in the state"
+  type        = string
+  ephemeral   = true
 }

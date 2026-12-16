@@ -17,3 +17,9 @@ output "readers" {
     }
   }
 }
+
+output "db_password" {
+  description = "The database password (random, made on every run, used only when database.password_version changes): never in the state"
+  value       = ephemeral.random_password.db.result
+  ephemeral   = true
+}

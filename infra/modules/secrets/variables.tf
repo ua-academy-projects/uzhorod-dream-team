@@ -1,5 +1,5 @@
 variable "config" {
-  description = "infra/config.json as a whole; this module uses prefix, default_cloud, vms.instances (cloud, secrets) and database (type, vm)"
+  description = "infra/config.json as a whole; this module uses prefix, default_cloud, vms.instances (cloud, secrets) and database (type, vm, password_version)"
   type = object({
     prefix        = string
     default_cloud = string
@@ -10,8 +10,9 @@ variable "config" {
       }))
     })
     database = object({
-      type = string
-      vm   = string
+      type             = string
+      vm               = string
+      password_version = optional(number, 1)
     })
   })
 }

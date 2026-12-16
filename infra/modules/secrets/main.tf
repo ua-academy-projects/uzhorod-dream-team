@@ -21,28 +21,39 @@ locals {
   }
 }
 
+ephemeral "random_password" "db" {
+  length  = 32
+  special = false
+}
+
 module "gcp" {
   source = "./gcp"
   count  = length(lookup(local.by_cloud, "gcp", [])) > 0 ? 1 : 0
 
-  config  = var.config
-  secrets = local.by_cloud.gcp
+  config              = var.config
+  secrets             = local.by_cloud.gcp
+  db_password         = ephemeral.random_password.db.result
+  db_password_version = var.config.database.password_version
 }
 
 module "aws" {
   source = "./aws"
   count  = length(lookup(local.by_cloud, "aws", [])) > 0 ? 1 : 0
 
-  config  = var.config
-  secrets = local.by_cloud.aws
+  config              = var.config
+  secrets             = local.by_cloud.aws
+  db_password         = ephemeral.random_password.db.result
+  db_password_version = var.config.database.password_version
 }
 
 module "azure" {
   source = "./azure"
   count  = length(lookup(local.by_cloud, "azure", [])) > 0 ? 1 : 0
 
-  config         = var.config
-  secrets        = local.by_cloud.azure
-  resource_group = var.networks.azure.resource_group
-  location       = var.networks.azure.location
+  config              = var.config
+  secrets             = local.by_cloud.azure
+  db_password         = ephemeral.random_password.db.result
+  db_password_version = var.config.database.password_version
+  resource_group      = var.networks.azure.resource_group
+  location            = var.networks.azure.location
 }

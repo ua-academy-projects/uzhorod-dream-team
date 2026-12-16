@@ -6,11 +6,10 @@
   register: k3s_citybikes_deploy_db
   when: k3s_citybikes_deploy_cloud == 'gcp'
 
-- name: CityBikes
+- name: CityBikes chart deploy
   kubernetes.core.helm:
     name: citybikes
     chart_ref: "{{ k3s_citybikes_deploy_chart }}"
     release_namespace: citybikes
     create_namespace: true
-    kubeconfig: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/{{ config_json.prefix }}.yaml"
     values: "{{ k3s_citybikes_deploy_values }}"

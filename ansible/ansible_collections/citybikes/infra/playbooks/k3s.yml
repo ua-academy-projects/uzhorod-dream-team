@@ -38,7 +38,7 @@
     - citybikes.infra.config
     - citybikes.infra.k3s_kubeconfig
 
-- name: External Secrets and cert-manager, by Helm from localhost through Tailscale
+- name: External Secrets, cert-manager and CityBikes, by Helm from this computer (through Tailscale)
   hosts: localhost
   gather_facts: false
   environment:
@@ -46,10 +46,4 @@
   roles:
     - citybikes.infra.k3s_external_secrets
     - citybikes.infra.k3s_cert_manager
-
-- name: CityBikes in the k3s cluster, by Helm from this computer (through Tailscale)
-  hosts: localhost
-  gather_facts: false
-  roles:
-    - citybikes.infra.config
     - citybikes.infra.k3s_citybikes_deploy

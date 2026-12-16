@@ -33,6 +33,7 @@ module "database" {
   config   = jsondecode(file("${path.module}/../../config.json"))
   networks = module.network.by_cloud
   firewall = module.firewall.by_cloud
+  password = module.secrets.db_password
 }
 
 module "monitoring" {

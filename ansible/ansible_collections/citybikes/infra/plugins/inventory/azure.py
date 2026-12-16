@@ -90,7 +90,7 @@ class InventoryModule(BaseInventoryPlugin):
             self.inventory.set_variable(host, "private_ip", private_ip)
             self.inventory.set_variable(host, "public_ip", bastion_ip if vm["bastion"] else "")
             self.inventory.set_variable(host, "citybikes_vm", vm)
-            for group_name in groups_of(config, name, vm):
+            for group_name in groups_of(vm):
                 self.inventory.add_group(group_name)
                 self.inventory.add_child(group_name, host)
             if bastion_ip:

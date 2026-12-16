@@ -18,11 +18,6 @@ resource "azurerm_private_dns_zone_virtual_network_link" "pg" {
   tags                  = local.tags
 }
 
-ephemeral "random_password" "admin" {
-  length  = 32
-  special = false
-}
-
 resource "azurerm_postgresql_flexible_server" "pg" {
   name                              = local.name
   resource_group_name               = var.resource_group
@@ -37,8 +32,8 @@ resource "azurerm_postgresql_flexible_server" "pg" {
   private_dns_zone_id               = azurerm_private_dns_zone.pg.id
   public_network_access_enabled     = false
   administrator_login               = var.config.app.db_user
-  administrator_password_wo         = ephemeral.random_password.admin.result
-  administrator_password_wo_version = 1
+  administrator_password_wo         = var.password
+  administrator_password_wo_version = var.config.database.password_version
   tags                              = local.tags
 
   depends_on = [azurerm_private_dns_zone_virtual_network_link.pg]

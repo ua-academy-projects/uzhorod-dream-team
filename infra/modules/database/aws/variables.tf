@@ -1,15 +1,16 @@
 variable "config" {
-  description = "infra/config.json as a whole; this module uses prefix, database.managed and app.db_name"
+  description = "infra/config.json as a whole; this module uses prefix, database (managed, password_version), app.db_name and app.db_user"
   type = object({
     prefix = string
     database = object({
+      password_version = number
       managed = object({
         version             = string
         disk_gb             = number
         deletion_protection = bool
       })
     })
-    app = object({ db_name = string })
+    app = object({ db_name = string, db_user = string })
   })
 }
 
@@ -30,4 +31,10 @@ variable "zone" {
 variable "size" {
   description = "The RDS instance class, e.g. db.t4g.micro (modules/database turns config.json's word into it)"
   type        = string
+}
+
+variable "password" {
+  description = "The app user's password, the same as in the secret db-password; never in the state"
+  type        = string
+  ephemeral   = true
 }
