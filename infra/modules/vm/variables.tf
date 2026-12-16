@@ -1,5 +1,5 @@
 variable "config" {
-  description = "infra/config.json as a whole; this module uses prefix, default_cloud, region, zone, clouds.<cloud> (location, network, vms, iam), ssh, vms (defaults, bastion, instances), k3s and database (type, vm)"
+  description = "infra/config.json as a whole; this module uses prefix, default_cloud, region, zone, clouds.<cloud> (location, network, vms, iam), ssh, vms (defaults, bastion, instances), kubernetes and database (type, vm)"
   type = object({
     prefix        = string
     default_cloud = string
@@ -27,7 +27,7 @@ variable "config" {
         os        = optional(string)
       })
       instances = map(object({
-        ip_index    = number
+        ip_index    = optional(number)
         cloud       = optional(string)
         size        = optional(string)
         disk_type   = optional(string)
@@ -35,10 +35,11 @@ variable "config" {
         os          = optional(string)
         permissions = optional(list(string), [])
         secrets     = optional(list(string), [])
-        k3s         = optional(string)
+        kubernetes  = optional(string)
       }))
     })
-    k3s = optional(object({
+    kubernetes = optional(object({
+      managed          = bool
       api_nlb_ip_index = number
     }))
     database = object({
@@ -46,25 +47,6 @@ variable "config" {
       vm   = string
     })
   })
-
-  validation {
-    condition     = !contains(keys(var.config.vms.instances), "bastion")
-    error_message = "config.json: \"bastion\" is the name of the bastion (built in every cloud from vms.bastion): give the VM another name."
-  }
-
-  validation {
-    condition     = var.config.database.type != "vm" || var.config.database.vm == "" || contains(keys(var.config.vms.instances), var.config.database.vm)
-    error_message = "config.json: database.vm must be one of vms.instances (or \"\" while no VM runs PostgreSQL)."
-  }
-
-  validation {
-    condition = length(distinct(concat(
-      [for vm in values(var.config.vms.instances) : vm.ip_index],
-      [var.config.vms.bastion.ip_index],
-      var.config.k3s == null ? [] : [var.config.k3s.api_nlb_ip_index],
-    ))) == length(var.config.vms.instances) + 1 + (var.config.k3s == null ? 0 : 1)
-    error_message = "config.json: every ip_index must be its own (vms.instances, vms.bastion, k3s.api_nlb_ip_index)."
-  }
 }
 
 variable "secrets" {
@@ -80,4 +62,9 @@ variable "networks" {
 variable "firewall" {
   description = "cloud => what a VM gets so the firewall rules apply to it: { bastion, vm, k3s } (modules/firewall; GCP network tags, AWS security groups)"
   type        = map(map(list(string)))
+}
+
+variable "clusters" {
+  description = "cloud => the name of its managed Kubernetes cluster (modules/kubernetes): a worker there is a node pool of it, not a VM"
+  type        = map(string)
 }

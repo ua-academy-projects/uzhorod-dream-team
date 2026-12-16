@@ -3,6 +3,7 @@ locals {
   defaults = var.config.vms.defaults
 
   postgres_vm = var.config.database.type == "vm" ? var.config.database.vm : ""
+  managed     = try(var.config.kubernetes.managed, false)
 
   ssh_key = trimspace(file(pathexpand("${var.config.ssh.key_file}.pub")))
 
@@ -25,7 +26,7 @@ locals {
         disk_gb     = vm.disk_gb
         os          = vm.os
         permissions = vm.permissions
-        k3s         = vm.k3s
+        kubernetes  = vm.kubernetes
         secrets = distinct(concat(vm.secrets, name == local.postgres_vm ? ["db-password"] : []))
       }
     },
@@ -40,7 +41,7 @@ locals {
         disk_gb     = var.config.vms.bastion.disk_gb
         os          = var.config.vms.bastion.os
         permissions = tolist([])
-        k3s         = null
+        kubernetes  = null
         secrets     = local.bastion_secrets
       }
     },
@@ -48,17 +49,18 @@ locals {
 
   vms = {
     for key, vm in local.placed : key => {
-      name      = vm.name
-      cloud     = vm.cloud
-      ip_index  = vm.ip_index
-      bastion   = vm.bastion
-      size      = local.clouds[vm.cloud].vms.sizes[coalesce(vm.size, local.defaults.size)]
-      disk_type = local.clouds[vm.cloud].vms.disk_types[coalesce(vm.disk_type, local.defaults.disk_type)]
-      disk_gb   = coalesce(vm.disk_gb, local.defaults.disk_gb)
-      image     = local.clouds[vm.cloud].vms.os[coalesce(vm.os, local.defaults.os)]
-      roles     = distinct([for permission in concat(local.defaults.permissions, vm.permissions) : local.clouds[vm.cloud].iam.permissions[permission]])
-      secrets   = vm.secrets
-      k3s       = vm.k3s
+      name       = vm.name
+      cloud      = vm.cloud
+      ip_index   = vm.ip_index
+      bastion    = vm.bastion
+      size       = local.clouds[vm.cloud].vms.sizes[coalesce(vm.size, local.defaults.size)]
+      disk_type  = local.clouds[vm.cloud].vms.disk_types[coalesce(vm.disk_type, local.defaults.disk_type)]
+      disk_gb    = coalesce(vm.disk_gb, local.defaults.disk_gb)
+      image      = local.clouds[vm.cloud].vms.os[coalesce(vm.os, local.defaults.os)]
+      roles      = distinct([for permission in concat(local.defaults.permissions, vm.permissions) : local.clouds[vm.cloud].iam.permissions[permission]])
+      secrets    = vm.secrets
+      kubernetes = vm.kubernetes
+      node       = local.managed && vm.kubernetes == "worker"
     }
   }
 }
@@ -75,10 +77,11 @@ module "gcp" {
   subnet_cidr = local.clouds.gcp.network.subnet_cidr
   network_id  = var.networks.gcp.network_id
   subnet_id   = var.networks.gcp.subnet_id
-  firewall   = concat(var.firewall.gcp[each.value.bastion ? "bastion" : "vm"], each.value.k3s != null ? var.firewall.gcp.k3s : [])
+  firewall   = concat(var.firewall.gcp[each.value.bastion ? "bastion" : "vm"], each.value.kubernetes != null ? var.firewall.gcp.k3s : [])
   secret_ids = { for secret in each.value.secrets : secret => var.secrets.gcp[secret] }
   peer_cidrs = local.peers.gcp
   ssh_key    = local.ssh_key
+  cluster    = each.value.node ? lookup(var.clusters, "gcp", null) : null
 }
 
 module "aws" {
@@ -92,7 +95,7 @@ module "aws" {
   network                = local.clouds.aws.network
   subnets                = { private = var.networks.aws.subnet_id, public = var.networks.aws.public_subnet_id }
   private_route_table_id = var.networks.aws.private_route_table_id
-  firewall               = concat(var.firewall.aws[each.value.bastion ? "bastion" : "vm"], each.value.k3s != null ? var.firewall.aws.k3s : [])
+  firewall               = concat(var.firewall.aws[each.value.bastion ? "bastion" : "vm"], each.value.kubernetes != null ? var.firewall.aws.k3s : [])
   secret_ids             = { for secret in each.value.secrets : secret => var.secrets.aws[secret] }
   peer_cidrs             = local.peers.aws
   ssh_key                = local.ssh_key

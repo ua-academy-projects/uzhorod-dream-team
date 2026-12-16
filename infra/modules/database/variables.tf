@@ -8,7 +8,7 @@ variable "config" {
     clouds        = any # each cloud's tables have their own shape
     vms = object({
       instances = map(object({
-        ip_index = number
+        ip_index = optional(number)
         cloud    = optional(string)
       }))
     })

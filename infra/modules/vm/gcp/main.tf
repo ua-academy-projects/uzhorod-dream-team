@@ -2,7 +2,7 @@ locals {
   name   = "${var.config.prefix}-${var.name}"
   labels = { app = var.config.prefix, vm = var.name, managed-by = "terraform" }
 
-  internal_ip = cidrhost(var.subnet_cidr, var.vm.ip_index)
+  internal_ip = var.vm.ip_index == null ? null : cidrhost(var.subnet_cidr, var.vm.ip_index)
 
   bastion_user_data = templatefile("${path.module}/bastion.cloud-init.yaml.tftpl", {
     prefix           = var.config.prefix
@@ -36,7 +36,35 @@ resource "google_secret_manager_secret_iam_member" "reader" {
   member    = "serviceAccount:${google_service_account.vm.email}"
 }
 
+resource "google_project_iam_member" "gke_node" {
+  count   = var.cluster == null ? 0 : 1
+  project = data.google_client_config.current.project
+  role    = "roles/container.defaultNodeServiceAccount"
+  member  = "serviceAccount:${google_service_account.vm.email}"
+}
+
+resource "google_container_node_pool" "node" {
+  count      = var.cluster == null ? 0 : 1
+  name       = local.name
+  cluster    = var.cluster
+  location   = var.zone
+  node_count = 1
+
+  node_config {
+    machine_type    = var.vm.size
+    disk_type       = var.vm.disk_type
+    disk_size_gb    = var.vm.disk_gb
+    service_account = google_service_account.vm.email
+    oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"]
+    tags            = var.firewall
+    labels          = { vm = var.name }
+  }
+
+  depends_on = [google_project_iam_member.gke_node, google_secret_manager_secret_iam_member.reader]
+}
+
 resource "google_compute_address" "internal" {
+  count        = var.cluster == null ? 1 : 0
   name         = "${local.name}-internal"
   region       = var.region
   subnetwork   = var.subnet_id
@@ -49,6 +77,7 @@ resource "terraform_data" "bastion_user_data" {
 }
 
 resource "google_compute_instance" "vm" {
+  count        = var.cluster == null ? 1 : 0
   name         = local.name
   zone         = var.zone
   machine_type = var.vm.size
@@ -65,7 +94,7 @@ resource "google_compute_instance" "vm" {
 
   network_interface {
     subnetwork = var.subnet_id
-    network_ip = google_compute_address.internal.address
+    network_ip = google_compute_address.internal[0].address
 
     dynamic "access_config" {
       for_each = var.vm.bastion ? [1] : []
@@ -107,6 +136,6 @@ resource "google_compute_route" "to_peer" {
   name              = "${var.config.prefix}-to-${replace(replace(each.key, ".", "-"), "/", "-")}"
   network           = var.network_id
   dest_range        = each.key
-  next_hop_instance = google_compute_instance.vm.self_link
+  next_hop_instance = google_compute_instance.vm[0].self_link
   priority          = 1000
 }

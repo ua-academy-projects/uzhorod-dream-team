@@ -35,3 +35,8 @@ variable "k3s" {
   description = "Whether the k3s cluster is in GCP (its rules are written only then)"
   type        = bool
 }
+
+variable "pods_cidrs" {
+  description = "GKE's pods' addresses (when the cluster is GKE): they reach the VMs like the VMs do"
+  type        = list(string)
+}

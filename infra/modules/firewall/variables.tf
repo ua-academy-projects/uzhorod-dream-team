@@ -1,5 +1,5 @@
 variable "config" {
-  description = "infra/config.json as a whole; this module uses prefix, default_cloud, clouds.<cloud>.network.subnet_cidr, network.internal_ports, ssh.bastion_port, database.type and vms.instances (cloud, k3s)"
+  description = "infra/config.json as a whole; this module uses prefix, default_cloud, clouds.<cloud>.network.subnet_cidr, network.internal_ports, ssh.bastion_port, database.type, vms.instances (cloud, kubernetes) and kubernetes.managed"
   type = object({
     prefix        = string
     default_cloud = string
@@ -9,10 +9,11 @@ variable "config" {
     database      = object({ type = string })
     vms = object({
       instances = map(object({
-        cloud = optional(string)
-        k3s   = optional(string)
+        cloud      = optional(string)
+        kubernetes = optional(string)
       }))
     })
+    kubernetes = optional(object({ managed = bool }))
   })
 
   validation {

@@ -5,7 +5,9 @@ locals {
 
   internal_ports = distinct(concat(var.config.network.internal_ports, var.config.database.type == "vm" ? ["5432"] : []))
 
-  k3s_clouds = distinct([for vm in values(var.config.vms.instances) : coalesce(vm.cloud, var.config.default_cloud) if vm.k3s != null])
+  managed    = try(var.config.kubernetes.managed, false)
+  k8s_clouds = distinct([for vm in values(var.config.vms.instances) : coalesce(vm.cloud, var.config.default_cloud) if vm.kubernetes != null])
+  k3s_clouds = local.managed ? [] : local.k8s_clouds
 }
 
 module "gcp" {
@@ -19,6 +21,7 @@ module "gcp" {
   internal_ports    = local.internal_ports
   ssh_allowed_cidrs = var.ssh_allowed_cidrs
   k3s               = contains(local.k3s_clouds, "gcp")
+  pods_cidrs        = local.managed && contains(local.k8s_clouds, "gcp") ? [var.config.clouds.gcp.network.pods_cidr] : []
 }
 
 module "aws" {

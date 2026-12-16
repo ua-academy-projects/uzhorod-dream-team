@@ -30,3 +30,8 @@ output "k3s_api_address" {
   description = "The private address of the k3s API (its load balancer, port 6443)"
   value       = module.load_balancer.k3s_api_address
 }
+
+output "kubernetes" {
+  description = "cloud => its managed cluster (name, zone, private API address); for GKE: gcloud container clusters get-credentials <name> --zone <zone> --internal-ip"
+  value       = module.kubernetes.by_cloud
+}

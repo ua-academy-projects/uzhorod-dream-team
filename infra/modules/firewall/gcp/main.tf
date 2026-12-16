@@ -33,7 +33,7 @@ resource "google_compute_firewall" "ssh_from_bastion" {
 resource "google_compute_firewall" "internal" {
   name          = "${local.name}-internal"
   network       = var.network_id
-  source_ranges = concat([var.subnet_cidr], var.peer_cidrs)
+  source_ranges = concat([var.subnet_cidr], var.peer_cidrs, var.pods_cidrs)
 
   allow {
     protocol = "tcp"

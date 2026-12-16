@@ -27,7 +27,7 @@ variable "subnet_id" {
 }
 
 variable "api_nlb_ip_index" {
-  description = "The index of the API's network load balancer's address in the subnet (k3s.api_nlb_ip_index): the API's private address"
+  description = "The index of the API's network load balancer's address in the subnet (kubernetes.api_nlb_ip_index): the API's private address"
   type        = number
 }
 

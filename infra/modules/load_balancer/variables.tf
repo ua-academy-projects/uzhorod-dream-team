@@ -1,5 +1,5 @@
 variable "config" {
-  description = "infra/config.json as a whole; this module uses prefix, default_cloud, region, zone, clouds.<cloud> (location, network), vms.instances (cloud, k3s) and k3s.api_nlb_ip_index"
+  description = "infra/config.json as a whole; this module uses prefix, default_cloud, region, zone, clouds.<cloud> (location, network), vms.instances (cloud, kubernetes) and kubernetes (managed, api_nlb_ip_index): k3s only, GKE has its own"
   type = object({
     prefix        = string
     default_cloud = string
@@ -8,11 +8,12 @@ variable "config" {
     clouds        = any
     vms = object({
       instances = map(object({
-        cloud = optional(string)
-        k3s   = optional(string)
+        cloud      = optional(string)
+        kubernetes = optional(string)
       }))
     })
-    k3s = optional(object({
+    kubernetes = optional(object({
+      managed          = bool
       api_nlb_ip_index = number
     }))
   })

@@ -1,6 +1,6 @@
 locals {
-  nodes         = { for name, vm in var.config.vms.instances : name => vm if vm.k3s != null }
-  control_plane = sort([for name, vm in local.nodes : name if vm.k3s == "control_plane"])
+  nodes         = try(var.config.kubernetes.managed, false) ? {} : { for name, vm in var.config.vms.instances : name => vm if vm.kubernetes != null }
+  control_plane = sort([for name, vm in local.nodes : name if vm.kubernetes == "control_plane"])
   cloud         = length(local.nodes) > 0 ? coalesce(values(local.nodes)[0].cloud, var.config.default_cloud) : null
   clouds        = var.config.clouds
 }
@@ -15,7 +15,7 @@ module "gcp" {
   subnet_cidr      = local.clouds.gcp.network.subnet_cidr
   network_id       = var.networks.gcp.network_id
   subnet_id        = var.networks.gcp.subnet_id
-  api_nlb_ip_index = var.config.k3s.api_nlb_ip_index
+  api_nlb_ip_index = var.config.kubernetes.api_nlb_ip_index
   control_plane    = { for name in local.control_plane : name => var.instances[name].id }
 }
 
@@ -28,6 +28,6 @@ module "azure" {
   location         = var.networks.azure.location
   subnet_cidr      = local.clouds.azure.network.subnet_cidr
   subnet_id        = var.networks.azure.subnet_id
-  api_nlb_ip_index = var.config.k3s.api_nlb_ip_index
+  api_nlb_ip_index = var.config.kubernetes.api_nlb_ip_index
   control_plane    = { for name in local.control_plane : name => var.instances[name].id }
 }
