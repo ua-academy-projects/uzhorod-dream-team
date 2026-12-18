@@ -1,8 +1,8 @@
 citybikes.infra
 ===============
 
-Everything **on** the VMs of CityBikes History in GCP (Terraform in ``infra/`` builds the VMs).
-Ansible never talks to Terraform: what it needs comes from ``infra/config.json``, the rest from GCP.
+Everything **on** the VMs and **in** the Kubernetes cluster of CityBikes (k3s on the VMs in GCP or Azure, or GKE), Terraform in ``infra/`` builds them.
+Ansible never talks to Terraform: what it needs comes from ``infra/config.json``, the rest from the clouds.
 
 Install it as a package (with its dependencies, from ``galaxy.yml``), and again after every change:
 
@@ -12,17 +12,18 @@ Install it as a package (with its dependencies, from ``galaxy.yml``), and again 
    pip install -r requirements.txt                                                  # once
    ansible-galaxy collection install ./ansible_collections/citybikes/infra --force  # after every change
 
-Run, after ``source infra/bootstrap/terraform.env`` (the key of the service account):
+Run, after ``source infra/bootstrap/terraform.env`` (the keys of the clouds):
 
 .. code-block:: bash
 
-   ansible-inventory -i inventory/citybikes.yml --graph
-   ansible-playbook  -i inventory/citybikes.yml citybikes.infra.site
+   ansible-inventory --graph
+   ansible-playbook citybikes.infra.secrets   # the secrets' values from .env (db-password: Terraform makes it)
+   ansible-playbook citybikes.infra.access    # your SSH config
+   ansible-playbook citybikes.infra.k3s       # k3s (or GKE's kubeconfig and Traefik), then External Secrets, cert-manager and the app
 
-Inventory: plugin ``citybikes.infra.gcp`` (``ansible-doc -t inventory citybikes.infra.gcp``), a wrapper
-around ``google.cloud.gcp_compute`` set up from ``config.json``. Groups, by the role a VM plays:
-``bastion`` (the way in), ``app`` (runs services of the application), ``frontend`` (serves the site).
+Inventory: plugins ``citybikes.infra.gcp`` and ``citybikes.infra.azure`` (``inventory/``), from ``config.json``
+and the clouds. Groups: ``bastion`` (the way in), ``k3s`` with ``control_plane`` and ``workers``.
 Each VM's settings (``citybikes_vm``), how to reach it, and ``citybikes_config_file``.
 
-The first role of every playbook, ``config_validate``, loads ``config.json`` into the variable ``config``
-(``include_vars``) and checks it: JSON Schema, every VM exists, the parts fit together.
+The first roles of every playbook, ``config`` and ``config_validate``, load ``config.json`` into ``config_json``
+and check it: JSON Schema, every VM exists, the parts fit together.

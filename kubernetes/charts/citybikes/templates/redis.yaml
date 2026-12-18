@@ -23,6 +23,8 @@ spec:
         app: redis
     spec:
       serviceAccountName: citybikes
+      securityContext:
+        fsGroup: 1000
       containers:
         - name: redis
           image: {{ .Values.registry }}/redis:{{ .Values.images.redis }}

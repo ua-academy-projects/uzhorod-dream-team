@@ -18,7 +18,7 @@ description:
     only through the checked bastion, over the cloud's private network, and change with every new VM.
   - For every host and for localhost it sets C(citybikes_config_file), the path of config.json. The role
     config_validate loads it with include_vars. 
-  - The VMs with C(k3s) are in the group C(k3s), and by their role also in C(control_plane) or C(workers).
+  - The VMs with C(kubernetes) are in the group C(k3s), and by their role also in C(control_plane) or C(workers).
   - C(citybikes_vms_expected) lists the VMs that must exist in GCP (its bastion and every VM config.json puts
     there), added to those of the other clouds' plugins.
   - The name of the inventory file must end with C(citybikes.yml).
@@ -102,10 +102,16 @@ def vm_settings(config, name, cloud=CLOUD):
     return settings
 
 
+def is_managed_node(config, name):
+    """A worker while kubernetes.managed is a node of the cloud's cluster (GKE, AKS), not a VM of ours."""
+    return config.get("kubernetes", {}).get("managed", False) and config["vms"]["instances"][name].get("kubernetes") == "worker"
+
+
 def expected_vms(config, cloud=CLOUD):
-    """The VMs that must exist in the cloud: its bastion (when the cloud is in use) and every VM config.json puts there."""
+    """The VMs that must exist in the cloud: its bastion (when the cloud is in use) and every VM config.json puts there (a managed cluster's nodes left out)."""
     expected = ["bastion"] if cloud in clouds_in_use(config) else []
-    expected += [name for name in config["vms"]["instances"] if vm_settings(config, name, cloud)["cloud"] == cloud]
+    expected += [name for name in config["vms"]["instances"]
+                 if vm_settings(config, name, cloud)["cloud"] == cloud and not is_managed_node(config, name)]
     return sorted(expected)
 
 
@@ -113,8 +119,8 @@ def groups_of(vm):
     """The groups of a VM: bastion, or k3s and its role in the cluster (control_plane or workers)."""
     if vm["bastion"]:
         return ["bastion"]
-    if vm.get("k3s"):
-        return ["k3s", {"control_plane": "control_plane", "worker": "workers"}[vm["k3s"]]]
+    if vm.get("kubernetes"):
+        return ["k3s", {"control_plane": "control_plane", "worker": "workers"}[vm["kubernetes"]]]
     return []
 
 

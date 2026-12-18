@@ -1,12 +1,12 @@
 ---
 
-k3s_version: "{{ config_json.k3s.version }}"
+k3s_version: "{{ config_json.kubernetes.version }}"
 k3s_subnet: "{{ config_json.clouds[citybikes_vm.cloud].network.subnet_cidr }}"
-k3s_api_address: "{{ k3s_subnet | ansible.utils.nthhost(config_json.k3s.api_nlb_ip_index) }}"
+k3s_api_address: "{{ k3s_subnet | ansible.utils.nthhost(config_json.kubernetes.api_nlb_ip_index) }}"
 
-k3s_cert_manager_version: "{{ config_json.k3s.cert_manager_version }}"
+k3s_cert_manager_version: "{{ config_json.kubernetes.cert_manager_version }}"
 
-k3s_role: "{{ citybikes_vm.k3s }}"
+k3s_role: "{{ citybikes_vm.kubernetes }}"
 k3s_service: "{{ 'k3s' if k3s_role == 'control_plane' else 'k3s-agent' }}"
 
 k3s_install_script: "/usr/local/bin/k3s-install-{{ k3s_version }}.sh"

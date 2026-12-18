@@ -63,8 +63,3 @@ variable "firewall" {
   description = "cloud => what a VM gets so the firewall rules apply to it: { bastion, vm, k3s } (modules/firewall; GCP network tags, AWS security groups)"
   type        = map(map(list(string)))
 }
-
-variable "clusters" {
-  description = "cloud => the name of its managed Kubernetes cluster (modules/kubernetes): a worker there is a node pool of it, not a VM"
-  type        = map(string)
-}

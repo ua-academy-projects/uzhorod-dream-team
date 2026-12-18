@@ -1,0 +1,3 @@
+---
+
+managed_cluster_kubeconfig: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/{{ config_json.prefix }}.yaml"

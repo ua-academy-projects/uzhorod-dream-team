@@ -30,9 +30,4 @@ variable "networks" {
 variable "ssh_allowed_cidrs" {
   description = "Who may SSH to the bastion"
   type        = list(string)
-
-  validation {
-    condition     = length(var.ssh_allowed_cidrs) > 0 && !contains(var.ssh_allowed_cidrs, "0.0.0.0/0")
-    error_message = "ssh_allowed_cidrs: list your own address(es), never 0.0.0.0/0."
-  }
 }

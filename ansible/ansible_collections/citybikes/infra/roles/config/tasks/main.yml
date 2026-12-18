@@ -4,3 +4,7 @@
   ansible.builtin.include_vars:
     file: "{{ citybikes_config_file }}"
     name: config_json
+
+- name: The cloud of the Kubernetes cluster (where its nodes are)
+  ansible.builtin.set_fact:
+    citybikes_kubernetes_cloud: "{{ config_json.vms.instances.values() | selectattr('kubernetes', 'defined') | map(attribute='cloud', default=config_json.default_cloud) | first | default(none) }}"

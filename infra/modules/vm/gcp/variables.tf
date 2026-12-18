@@ -65,9 +65,3 @@ variable "ssh_key" {
   description = "The public half of ssh.key_file: ssh.user logs in with it"
   type        = string
 }
-
-variable "cluster" {
-  description = "The GKE cluster this worker is a node pool of (one node) instead of a VM; null = a VM"
-  type        = string
-  default     = null
-}

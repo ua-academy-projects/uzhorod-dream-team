@@ -51,3 +51,8 @@ variable "k3s" {
   description = "Whether the k3s nodes are in Azure: their ports and the load balancer's health checks"
   type        = bool
 }
+
+variable "aks_pods_cidr" {
+  description = "AKS's pods' addresses when the cluster is AKS (else null): AKS's nodes and pods talk to each other on any port"
+  type        = string
+}

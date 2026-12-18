@@ -13,6 +13,7 @@ locals {
       }
     ],
     [for cloud in local.clouds : { name = "bastion", cloud = cloud, secrets = local.bastion_secrets }],
+    [{ name = "database", cloud = var.config.default_cloud, secrets = ["db-password"] }],
   )
 
   by_cloud = {

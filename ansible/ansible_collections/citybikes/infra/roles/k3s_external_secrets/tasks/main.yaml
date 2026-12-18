@@ -5,7 +5,7 @@
     name: external-secrets
     chart_repo_url: https://charts.external-secrets.io
     chart_ref: external-secrets
-    chart_version: "{{ config_json.k3s.external_secrets_version }}"
+    chart_version: "{{ config_json.kubernetes.external_secrets_version }}"
     release_namespace: external-secrets
     create_namespace: true
     wait: true
@@ -18,7 +18,7 @@
       metadata:
         name: cloud-secrets
       spec:
-        provider: "{{ k3s_external_secrets_provider[hostvars[groups['control_plane'][0]].citybikes_vm.cloud] }}"
+        provider: "{{ k3s_external_secrets_provider[citybikes_kubernetes_cloud] }}"
   register: k3s_external_secrets_store
   until: k3s_external_secrets_store is succeeded
   retries: 6

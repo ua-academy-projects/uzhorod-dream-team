@@ -60,8 +60,7 @@ locals {
       roles      = distinct([for permission in concat(local.defaults.permissions, vm.permissions) : local.clouds[vm.cloud].iam.permissions[permission]])
       secrets    = vm.secrets
       kubernetes = vm.kubernetes
-      node       = local.managed && vm.kubernetes == "worker"
-    }
+    } if !(local.managed && vm.kubernetes == "worker")
   }
 }
 
@@ -81,7 +80,6 @@ module "gcp" {
   secret_ids = { for secret in each.value.secrets : secret => var.secrets.gcp[secret] }
   peer_cidrs = local.peers.gcp
   ssh_key    = local.ssh_key
-  cluster    = each.value.node ? lookup(var.clusters, "gcp", null) : null
 }
 
 module "aws" {

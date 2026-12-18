@@ -38,12 +38,14 @@
     - citybikes.infra.config
     - citybikes.infra.k3s_kubeconfig
 
-- name: External Secrets, cert-manager and CityBikes, by Helm from this computer (through Tailscale)
+- name: The managed cluster (its kubeconfig and Traefik), External Secrets, cert-manager and CityBikes, by Helm from this computer (through Tailscale)
   hosts: localhost
   gather_facts: false
   environment:
     K8S_AUTH_KUBECONFIG: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/{{ config_json.prefix }}.yaml"
   roles:
+    - role: citybikes.infra.managed_cluster
+      when: config_json.kubernetes.managed
     - citybikes.infra.k3s_external_secrets
     - citybikes.infra.k3s_cert_manager
     - citybikes.infra.k3s_citybikes_deploy

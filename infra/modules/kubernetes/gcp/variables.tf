@@ -27,3 +27,24 @@ variable "subnet_id" {
   description = "The nodes, and the API's private address, are in this subnet"
   type        = string
 }
+
+variable "nodes" {
+  description = "worker => its node pool of one node: { size, disk_type, disk_gb, roles, secrets }"
+  type = map(object({
+    size      = string
+    disk_type = string
+    disk_gb   = number
+    roles     = list(string)
+    secrets   = list(string)
+  }))
+}
+
+variable "secret_ids" {
+  description = "secret => its id (modules/secrets): a node reads its worker's secrets"
+  type        = map(string)
+}
+
+variable "firewall" {
+  description = "The VMs' network tags (modules/firewall): the nodes get them too"
+  type        = list(string)
+}

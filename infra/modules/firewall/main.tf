@@ -49,4 +49,5 @@ module "azure" {
   internal_ports    = local.internal_ports
   ssh_allowed_cidrs = var.ssh_allowed_cidrs
   k3s               = contains(local.k3s_clouds, "azure")
+  aks_pods_cidr     = local.managed && contains(local.k8s_clouds, "azure") ? var.config.clouds.azure.network.pods_cidr : null
 }

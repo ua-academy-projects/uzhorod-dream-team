@@ -1,7 +1,7 @@
 ---
 
 k3s_citybikes_deploy_chart: "{{ citybikes_config_file | dirname | dirname }}/kubernetes/charts/citybikes"
-k3s_citybikes_deploy_cloud: "{{ hostvars[groups['control_plane'][0]].citybikes_vm.cloud }}"
+k3s_citybikes_deploy_cloud: "{{ citybikes_kubernetes_cloud }}"
 k3s_citybikes_deploy_project: "{{ (lookup('ansible.builtin.file', lookup('ansible.builtin.env', 'GOOGLE_APPLICATION_CREDENTIALS')) | from_json).project_id }}"
 
 k3s_citybikes_deploy_by_cloud:

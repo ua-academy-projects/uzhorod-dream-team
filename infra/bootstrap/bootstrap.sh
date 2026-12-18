@@ -7,19 +7,19 @@ GCP_APIS=(
   cloudresourcemanager.googleapis.com serviceusage.googleapis.com orgpolicy.googleapis.com
   iam.googleapis.com compute.googleapis.com storage.googleapis.com secretmanager.googleapis.com
   logging.googleapis.com monitoring.googleapis.com sqladmin.googleapis.com
-  servicenetworking.googleapis.com artifactregistry.googleapis.com
+  servicenetworking.googleapis.com artifactregistry.googleapis.com container.googleapis.com
 )
 
 GCP_ROLES=(
   roles/compute.admin roles/iam.serviceAccountAdmin roles/iam.serviceAccountUser
   roles/secretmanager.admin roles/storage.admin roles/resourcemanager.projectIamAdmin
   roles/serviceusage.serviceUsageConsumer roles/cloudsql.admin roles/servicenetworking.networksAdmin
-  roles/logging.configWriter roles/monitoring.editor
+  roles/logging.configWriter roles/monitoring.editor roles/container.clusterAdmin
 )
 
 AZURE_PROVIDERS=(
   Microsoft.Network Microsoft.Compute Microsoft.KeyVault Microsoft.ManagedIdentity
-  Microsoft.DBforPostgreSQL Microsoft.ContainerRegistry
+  Microsoft.DBforPostgreSQL Microsoft.ContainerRegistry Microsoft.ContainerService
 )
 
 step() { echo; echo "==> $*"; }
@@ -112,6 +112,13 @@ azure_setup() {
   AZURE_APP=$(jq -r .appId <<<"$sp")
   AZURE_SECRET=$(jq -r .password <<<"$sp")
   retry az role assignment create --assignee "$AZURE_APP" --role "Role Based Access Control Administrator" --scope "$scope" >/dev/null
+
+  local location acr="${PREFIX//-/}"
+  location=$(jq -er '.clouds.azure.location.regions[.region]' ../config.json)
+  step "Azure container registry ${acr}.azurecr.io, in its own resource group: terraform destroy keeps the images"
+  az group create --name "${PREFIX}-registry" --location "$location" -o none
+  az acr show --name "$acr" -o none 2>/dev/null \
+    || az acr create --name "$acr" --resource-group "${PREFIX}-registry" --location "$location" --sku Basic -o none
 }
 
 

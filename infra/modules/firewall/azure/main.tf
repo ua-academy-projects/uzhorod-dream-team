@@ -112,6 +112,21 @@ resource "azurerm_network_security_group" "vm" {
     }
   }
 
+  dynamic "security_rule" {
+    for_each = var.aks_pods_cidr == null ? [] : [1]
+    content {
+      name                       = "aks-cluster"
+      priority                   = 150
+      direction                  = "Inbound"
+      access                     = "Allow"
+      protocol                   = "*"
+      source_address_prefixes    = [var.network.subnet_cidr, var.aks_pods_cidr]
+      source_port_range          = "*"
+      destination_address_prefix = "*"
+      destination_port_range     = "*"
+    }
+  }
+
   security_rule {
     name                       = "deny-the-rest"
     priority                   = 4000

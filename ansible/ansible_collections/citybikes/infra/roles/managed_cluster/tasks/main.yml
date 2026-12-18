@@ -1,0 +1,49 @@
+---
+
+- name: The folder ~/.kube
+  ansible.builtin.file:
+    path: "{{ managed_cluster_kubeconfig | dirname }}"
+    state: directory
+    mode: "0700"
+
+- name: Kubeconfig of GKE (its private API, through the bastion's Tailscale)
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - container
+      - clusters
+      - get-credentials
+      - "{{ config_json.prefix }}"
+      - --zone={{ config_json.clouds.gcp.location.zones[config_json.zone] }}
+      - --project={{ (lookup('ansible.builtin.file', lookup('ansible.builtin.env', 'GOOGLE_APPLICATION_CREDENTIALS')) | from_json).project_id }}
+      - --internal-ip
+  environment:
+    KUBECONFIG: "{{ managed_cluster_kubeconfig }}"
+  changed_when: false
+  when: citybikes_kubernetes_cloud == 'gcp'
+
+- name: Kubeconfig of AKS (its private API, through the bastion's Tailscale)
+  ansible.builtin.command:
+    argv:
+      - az
+      - aks
+      - get-credentials
+      - --resource-group={{ config_json.prefix }}
+      - --name={{ config_json.prefix }}
+      - --file={{ managed_cluster_kubeconfig }}
+      - --overwrite-existing
+  changed_when: false
+  when: citybikes_kubernetes_cloud == 'azure'
+
+- name: Traefik, the ingress (k3s has it built in, GKE and AKS have not); only behind the Cloudflare tunnel, so no load balancer
+  kubernetes.core.helm:
+    name: traefik
+    chart_repo_url: https://traefik.github.io/charts
+    chart_ref: traefik
+    chart_version: "{{ config_json.kubernetes.traefik_version }}"
+    release_namespace: kube-system
+    wait: true
+    values:
+      service:
+        spec:
+          type: ClusterIP

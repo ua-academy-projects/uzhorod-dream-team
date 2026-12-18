@@ -18,21 +18,24 @@ module "secrets" {
   networks = module.network.by_cloud
 }
 
-module "kubernetes" {
-  source   = "../../modules/kubernetes"
-  config   = jsondecode(file("${path.module}/../../config.json"))
-  networks = module.network.by_cloud
-}
-
 module "vm" {
   source   = "../../modules/vm"
   config   = jsondecode(file("${path.module}/../../config.json"))
   networks = module.network.by_cloud
   firewall = module.firewall.by_cloud
   secrets  = module.secrets.by_cloud
-  clusters = module.kubernetes.names
 
   depends_on = [module.network, module.firewall]
+}
+
+module "kubernetes" {
+  source   = "../../modules/kubernetes"
+  config   = jsondecode(file("${path.module}/../../config.json"))
+  networks = module.network.by_cloud
+  firewall = module.firewall.by_cloud
+  secrets  = module.secrets.by_cloud
+
+  depends_on = [module.vm]
 }
 
 module "database" {
