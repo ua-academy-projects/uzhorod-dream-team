@@ -64,8 +64,8 @@ locals {
   instances = { for name, vm in local.vm_specs : name => vm if vm.role != "bastion" }
   bastions  = { for name, vm in local.vm_specs : name => vm if vm.role == "bastion" }
 
-  # node pools of a managed cluster, normalized as vm_specs; null = a key that is not in providers.<cloud> (the size is checked
-  # in outputs.tf, the rest in modules/kubernetes)
+  # node pools of a managed cluster, normalized as vm_specs; null = a key that is not in providers.<cloud> (checked in
+  # modules/kubernetes/<cloud>)
   node_pools = {
     for name, pool in try(local.kubernetes.managed.node_pools, {}) : name => merge(pool, {
       machine_type   = try(local.config.providers[local.cluster_cloud].sizes[pool.size], null)
@@ -73,14 +73,6 @@ locals {
       nodes_per_zone = try(pool.nodes_per_zone, null)
       disk_type      = try(local.config.providers[local.cluster_cloud].disk_types[pool.disk_type], null)
     }) if local.managed
-  }
-  # GCP: "<zone>/<machine type>" of the node pools, the size is checked in every zone a pool uses
-  node_pool_machines = {
-    for m in distinct(flatten([
-      for pool in values(local.node_pools) : [
-        for zone in pool.zones : { zone = zone, type = pool.machine_type } if zone != null && pool.machine_type != null
-      ]
-    ])) : "${m.zone}/${m.type}" => m if local.cluster_cloud == "gcp"
   }
 
   # When the cloud may upgrade a managed cluster: { days, start_utc, duration_hours }; null = whenever the cloud decides.
@@ -205,14 +197,6 @@ provider "tailscale" {
 
 data "google_project" "current" {
   project_id = local.gcp.project_id
-}
-
-# CPU and memory of the machine types of the node pools: a minimum is checked in outputs.tf (only for a managed cluster)
-data "google_compute_machine_types" "node_pools" {
-  for_each = local.node_pool_machines
-
-  zone   = each.value.zone
-  filter = "name = \"${each.value.type}\""
 }
 
 # user public ip

@@ -39,7 +39,7 @@ variable "deletion_protection" {
 }
 
 variable "node_pools" {
-  description = "Name => spec. null in zones or disk_type = a key that is not in providers.gcp, in nodes_per_zone = not set (checked in main.tf)"
+  description = "Name => spec. null in machine_type, zones or disk_type = a key that is not in providers.gcp, in nodes_per_zone = not set (checked in main.tf)"
   type = map(object({
     machine_type   = string
     zones          = list(string)

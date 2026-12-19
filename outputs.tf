@@ -27,7 +27,7 @@ output "access" {
   }
 
   precondition {
-    condition     = !local.managed || local.cluster_cloud == "gcp"
+    condition     = !local.managed || contains(["gcp"], local.cluster_cloud)
     error_message = "kubernetes.engine = managed is only available in GCP for now: default_provider must be gcp."
   }
 
@@ -60,22 +60,7 @@ output "access" {
 
   precondition {
     condition     = !local.managed || local.maintenance_window_valid
-    error_message = "kubernetes.managed.maintenance_window: null (the cloud decides) or { days = some of mon, tue, wed, thu, fri, sat, sun, without repeats; start_utc = HH:MM; duration_hours = a whole number from 4 to 24 }. GKE needs at least 48 hours of maintenance in any 92 days and counts only windows of 4 hours or more."
-  }
-
-  # e2-standard-2 or bigger: GKE reserves about half of the CPU of a shared-core machine
-  precondition {
-    condition = !local.managed || local.cluster_cloud != "gcp" || (
-      length(local.node_pools) > 0
-      && alltrue([for pool in values(local.node_pools) : pool.machine_type != null])
-      && alltrue([
-        for key in keys(local.node_pool_machines) : anytrue([
-          for t in data.google_compute_machine_types.node_pools[key].machine_types :
-          !t.is_shared_cpus && t.guest_cpus >= 2 && t.memory_mb >= 8192
-        ])
-      ])
-    )
-    error_message = "kubernetes.managed.node_pools: at least one pool, and the size of each a key of providers.gcp.sizes not smaller than e2-standard-2 (2 vCPU, 8 GB, not shared-core), available in every zone of the pool."
+    error_message = "kubernetes.managed.maintenance_window: null (the cloud decides) or { days = some of mon, tue, wed, thu, fri, sat, sun, without repeats; start_utc = HH:MM; duration_hours = a whole number from 4 to 24 }."
   }
 
   precondition {

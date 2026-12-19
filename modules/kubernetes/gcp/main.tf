@@ -7,10 +7,28 @@ locals {
 
   # The maintenance window as GKE takes it: the first occurrence, then weekly on the chosen days. 2024-01-01 is a Monday, so the
   # first occurrence is on the first chosen day. In UTC ("Z") and in the order of the week: GKE returns it as it is given, any
-  # other form would be a permanent diff.
+  # other form would be a permanent diff. GKE needs 48 hours of maintenance in any 92 days and counts only windows of 4 hours or
+  # more: any window the root lets through is enough.
   weekdays     = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
   window_days  = var.maintenance_window == null ? [] : [for d in local.weekdays : d if contains(var.maintenance_window.days, d)]
   window_start = var.maintenance_window == null ? null : "2024-01-0${index(local.weekdays, local.window_days[0]) + 1}T${var.maintenance_window.start_utc}:00Z"
+
+  # "<zone>/<machine type>" of the node pools: the size is checked in every zone a pool uses
+  node_pool_machines = {
+    for m in distinct(flatten([
+      for pool in values(var.node_pools) : [
+        for zone in pool.zones : { zone = zone, type = pool.machine_type } if zone != null && pool.machine_type != null
+      ]
+    ])) : "${m.zone}/${m.type}" => m
+  }
+}
+
+# CPU and memory of the machine types of the node pools, for the check of the cluster
+data "google_compute_machine_types" "node_pools" {
+  for_each = local.node_pool_machines
+
+  zone   = each.value.zone
+  filter = "name = \"${each.value.type}\""
 }
 
 # The account of the nodes, one for all the pools: logs and metrics, nothing else. Not in config.json on purpose: the secrets and
@@ -126,6 +144,27 @@ resource "google_container_cluster" "main" {
     # only for the default pool, which is gone. A change of node_locations would move the nodes of every pool of the cluster:
     # each pool has its own
     ignore_changes = [node_config, node_locations]
+
+    # the checks of the pools that the pools cannot make: without any pool theirs do not run, and a wrong size must stop the
+    # plan before the cluster
+    precondition {
+      condition     = length(var.node_pools) > 0
+      error_message = "kubernetes.managed.node_pools: at least one pool."
+    }
+
+    # e2-standard-2 or bigger: GKE reserves about half of the CPU of a shared-core machine
+    precondition {
+      condition = (
+        alltrue([for pool in values(var.node_pools) : pool.machine_type != null])
+        && alltrue([
+          for key in keys(local.node_pool_machines) : anytrue([
+            for t in data.google_compute_machine_types.node_pools[key].machine_types :
+            !t.is_shared_cpus && t.guest_cpus >= 2 && t.memory_mb >= 8192
+          ])
+        ])
+      )
+      error_message = "kubernetes.managed.node_pools.*.size: a key of providers.gcp.sizes not smaller than e2-standard-2 (2 vCPU, 8 GB, not shared-core), available in every zone of the pool."
+    }
   }
 
   # the address: destroyed after the cluster, until then the load balancer of the ingress holds it. The role: the nodes must not
