@@ -27,8 +27,8 @@ output "access" {
   }
 
   precondition {
-    condition     = !local.managed || contains(["gcp"], local.cluster_cloud)
-    error_message = "kubernetes.engine = managed is only available in GCP for now: default_provider must be gcp."
+    condition     = !local.managed || contains(["gcp", "azure"], local.cluster_cloud)
+    error_message = "kubernetes.engine = managed is only available in GCP and Azure for now: default_provider must be gcp or azure."
   }
 
   precondition {

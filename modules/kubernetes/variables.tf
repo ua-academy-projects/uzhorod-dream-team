@@ -21,7 +21,7 @@ variable "networks" {
 }
 
 variable "authorized_cidrs" {
-  description = "Who may reach the private API besides the nodes and the pods: name => CIDR (the bastion of the cloud of the cluster)"
+  description = "GCP: who may reach the private API besides the nodes and the pods, name => CIDR (the bastion of the cloud of the cluster). Azure: a rule of modules/firewall"
   type        = map(string)
 }
 
@@ -49,10 +49,30 @@ variable "node_pools" {
 }
 
 variable "node_tags" {
-  description = "Network tags of the nodes"
+  description = "GCP: network tags of the nodes"
   type        = list(string)
 }
 
 variable "secure_boot" {
   type = bool
+}
+
+variable "pod_cidr" {
+  description = "Azure: range of the pods (overlay). GCP takes the secondary ranges of the network"
+  type        = string
+}
+
+variable "service_cidr" {
+  description = "Azure: range of the services"
+  type        = string
+}
+
+variable "azure" {
+  description = "Azure: what the cluster takes from the other modules, each ready to use: the subnet with its NAT gateway, the groups with their rules, the identity with its roles. null in another cloud"
+  type = object({
+    subnet_id    = string
+    node_asg_ids = list(string)
+    identity     = object({ id = string, tenant_id = string })
+  })
+  default = null
 }

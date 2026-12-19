@@ -7,7 +7,7 @@ locals {
   default_cloud = local.config.default_provider
   # the cluster (nodes, load balancers) lives in the default cloud; the database may be in another one (managed_db.cloud)
   cluster_cloud = local.default_cloud
-  # engine: k3s on the VMs of `instances`, or managed (GKE, node pools of kubernetes.managed)
+  # engine: k3s on the VMs of `instances`, or managed (GKE, AKS: node pools of kubernetes.managed)
   kubernetes = local.config.kubernetes
   managed    = local.kubernetes.engine == "managed"
   # the cloud of a managed cluster, null for k3s: what the modules create for it, they create in this cloud only
@@ -332,9 +332,17 @@ module "kubernetes" {
   # the API is private: from the tailnet through the bastion, which source-NATs
   authorized_cidrs = { (local.cluster_bastion) = "${module.bastion.bastions[local.cluster_bastion].private_ip}/32" }
 
-  node_pools  = local.node_pools
-  node_tags   = [local.node_tag, local.ingress_tag]
-  secure_boot = local.config.defaults.secure_boot
+  node_pools   = local.node_pools
+  node_tags    = [local.node_tag, local.ingress_tag]
+  secure_boot  = local.config.defaults.secure_boot
+  pod_cidr     = local.kubernetes.pod_cidr
+  service_cidr = local.kubernetes.service_cidr
+
+  azure = local.managed_cloud == "azure" ? {
+    subnet_id    = module.routes.azure_private_subnet_id
+    node_asg_ids = [module.firewall.application_security_groups[local.node_tag]]
+    identity     = module.iam.cluster_identity
+  } : null
 }
 
 # The load balancers of k3s. A managed cluster has none here: its API has an address of its own, the one of the ingress is
@@ -461,10 +469,10 @@ resource "google_iam_workload_identity_pool" "clusters" {
   display_name              = "${local.name} clusters"
 }
 
-# The OIDC provider of a managed cluster: GCP reads the public keys at the issuer (GKE rotates them, so no jwks_json).
+# The OIDC provider of a managed cluster: GCP reads the public keys at the issuer (the cloud rotates them, so no jwks_json).
 # For k3s Ansible creates it, with the same id.
 resource "google_iam_workload_identity_pool_provider" "cluster" {
-  count = local.managed && local.cluster_cloud == "gcp" ? 1 : 0
+  count = local.managed ? 1 : 0
 
   project                            = local.gcp.project_id
   workload_identity_pool_id          = local.wif_pool
