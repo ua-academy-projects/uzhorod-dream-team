@@ -1,0 +1,12 @@
+# Traefik on k3s, over the values of config.json kubernetes.helm_charts. ServiceLB of k3s serves the Service on 80/443 of the nodes.
+# Keys checked against the chart 43.3.0.
+# As the Traefik k3s ships (disabled in the role k3s)
+priorityClassName: system-cluster-critical
+# one pod on every worker and only there: the nodes the external load balancer sends traffic to
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: node-role.kubernetes.io/control-plane
+              operator: DoesNotExist

@@ -1,4 +1,4 @@
-# Values Ansible sets (ian.main.k3s: k3s_osm_values) are empty here.
+# Values Ansible sets (ian.main.platform: platform_osm_values) are empty here.
 
 image:
   # <region>-docker.pkg.dev/<project>/osm (Artifact Registry, config.json providers.gcp)
@@ -6,7 +6,7 @@ image:
   # tag of the osm-fetcher, osm-frontend and osm-history images; empty: appVersion of Chart.yaml
   tag: ""
 
-# The Secret gar-pull is kept by External Secrets (platform of the role: a token of the ServiceAccount osm/gar-puller)
+# The Secret gar-pull is kept by External Secrets (ansible role platform: a token of the ServiceAccount osm/gar-puller)
 imagePullSecrets:
   - name: gar-pull
 

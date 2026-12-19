@@ -1,5 +1,5 @@
 ---
-# One k3s node: config, credential provider, install (new node only), running, Ready in the cluster.
+# One k3s node: config, install (new node only), running, Ready in the cluster.
 - name: Is k3s installed
   ansible.builtin.stat:
     path: "{{ k3s_unit_file }}"
@@ -26,10 +26,6 @@
     dest: "{{ k3s_config_dir }}/config.yaml"
     mode: "0644"
   notify: Restart k3s
-
-# before the installer: a new node starts with the provider in place
-- name: Credential provider of the kubelet
-  ansible.builtin.include_tasks: credential_provider.yml
 
 - name: Install k3s
   when: not k3s_installed and not ansible_check_mode
@@ -68,35 +64,16 @@
     enabled: true
   when: k3s_installed or not ansible_check_mode
 
-# the kubernetes.core modules run on the first server only
-- name: Python kubernetes client
-  when: inventory_hostname == k3s_first_server
-  block:
-    - name: Package python3-venv
-      ansible.builtin.apt:
-        name: python3-venv
-        update_cache: true
-        cache_valid_time: 3600
-
-    - name: Venv with the kubernetes client
-      ansible.builtin.pip:
-        name: kubernetes>=24.2.0
-        virtualenv: "{{ k3s_python_venv }}"
-        virtualenv_command: python3 -m venv
-
 # node names are the VMs' internal DNS names, so the node is found by its address. Also waits for the API.
 - name: The node is Ready
-  kubernetes.core.k8s_info:
-    kind: Node
-  vars:
-    ansible_python_interpreter: "{{ k3s_kube_python }}"
-  environment:
-    KUBECONFIG: "{{ k3s_admin_kubeconfig }}"
+  ansible.builtin.command:
+    argv: ["{{ k3s_binary }}", kubectl, get, nodes, -o, json]
   delegate_to: "{{ k3s_first_server }}"
   register: k3s_nodes
+  changed_when: false
   until: >-
     k3s_nodes is succeeded and
-    k3s_nodes.resources
+    (k3s_nodes.stdout | from_json)['items']
     | map(attribute='status') | selectattr('addresses', 'defined') | selectattr('conditions', 'defined')
     | selectattr('addresses', 'contains', {'type': 'InternalIP', 'address': private_ip})
     | map(attribute='conditions') | flatten

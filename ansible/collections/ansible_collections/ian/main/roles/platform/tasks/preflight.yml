@@ -1,0 +1,86 @@
+---
+# What the role needs on the machine running ansible, with a readable error for each: helm, helm-diff, the kubeconfig of this
+# cluster, the API over Tailscale.
+- name: Version of helm
+  ansible.builtin.command:
+    argv: [helm, version, --short]
+  register: platform_helm
+  changed_when: false
+  failed_when: false
+
+- name: Version of helm-diff
+  ansible.builtin.command:
+    argv: [helm, diff, version]
+  register: platform_helm_diff
+  changed_when: false
+  failed_when: false
+
+- name: Helm and helm-diff are installed
+  ansible.builtin.assert:
+    that:
+      - platform_helm.rc == 0
+      - platform_helm_diff.rc == 0
+      - platform_helm_diff.stdout | trim is version(platform_helm_diff_min, '>=')
+    fail_msg: "helm and its plugin helm-diff >= {{ platform_helm_diff_min }} are needed on this machine: see Setup in ansible/README.md."
+    quiet: true
+
+- name: Is there a kubeconfig
+  ansible.builtin.stat:
+    path: "{{ platform_kubeconfig }}"
+  register: platform_kubeconfig_stat
+
+- name: The kubeconfig exists
+  ansible.builtin.assert:
+    that: platform_kubeconfig_stat.stat.exists
+    fail_msg: "No {{ platform_kubeconfig }}: ansible-playbook ian.main.site --tags kubeconfig"
+    quiet: true
+
+- name: Address of the API in the kubeconfig
+  vars:
+    platform_kubeconfig_doc: "{{ lookup('ansible.builtin.file', platform_kubeconfig) | from_yaml }}"
+  ansible.builtin.set_fact:
+    platform_kubeconfig_api: "{{ platform_kubeconfig_doc.clusters[0].cluster.server | ansible.builtin.urlsplit }}"
+  no_log: true
+
+# the context has the same name for every cluster of this name and cloud, the address tells them apart
+- name: The kubeconfig is of this cluster
+  ansible.builtin.assert:
+    that: platform_kubeconfig_api.hostname == platform_api_address | lower
+    fail_msg: >-
+      {{ platform_kubeconfig }} points to {{ platform_kubeconfig_api.hostname }}, the API of this cluster is {{ platform_api_address }}:
+      ansible-playbook ian.main.site --tags kubeconfig
+    quiet: true
+
+- name: The API is reachable
+  ansible.builtin.wait_for:
+    host: "{{ platform_kubeconfig_api.hostname }}"
+    port: "{{ platform_kubeconfig_api.port or 443 }}"
+    connect_timeout: 5
+    timeout: "{{ platform_api_timeout }}"
+    msg: >-
+      The API of the cluster ({{ platform_api_address }}) does not answer. It is private, the way to it is Tailscale: on this machine
+      `sudo tailscale up --accept-routes`, the bastion online with its routes approved (`--tags bastion`).
+
+- name: The API lets us in
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ platform_kubeconfig }}"
+    kind: Namespace
+    name: kube-system
+
+# the values of the engine (source ranges, static address, workers only) go to the release of this name
+- name: Traefik is in the helm charts
+  ansible.builtin.assert:
+    that: platform_helm_charts | selectattr('chart', 'equalto', 'traefik') | map(attribute='name') | list == ['traefik']
+    fail_msg: "config.json kubernetes.helm_charts: exactly one release of the chart traefik is needed, named traefik."
+    quiet: true
+
+# without the ranges the load balancer would be open to everyone
+- name: Terraform has the ingress of the managed cluster
+  ansible.builtin.assert:
+    that:
+      - platform_managed_cluster.ingress_address_name | default('') | length > 0
+      - platform_traefik_source_ranges | length > 0
+    fail_msg: >-
+      The Terraform outputs managed_cluster.ingress_address_name and ingress_cidrs must not be empty: terraform apply.
+    quiet: true
+  when: platform_engine == 'managed'

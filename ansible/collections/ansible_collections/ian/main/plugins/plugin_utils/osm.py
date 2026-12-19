@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Shared helpers of the controller-side plugins: where config.json is and how to read OpenTofu/Terraform outputs."""
+"""Shared helpers of the controller-side plugins: where config.json is and how to read Terraform outputs."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from ansible import constants as C
 
 
 class OsmError(Exception):
-    """A readable failure (missing config, tofu not installed, output not available)."""
+    """A readable failure (missing config, terraform not installed, output not available)."""
 
 
 def config_path(explicit=None):
@@ -39,32 +39,36 @@ def load_config(explicit=None):
 _outputs = {}
 
 
-def tofu_output(name=None):
-    """`tofu output -json [name]` in the directory of config.json (the Terraform root). Cached for the run.
+def tf_output(name=None, directory=None):
+    """`terraform output -json [name]` in the directory of config.json (the Terraform root), or in `directory` below it.
+    Cached for the run.
 
-    The binary is $OSM_TOFU (default: tofu; set it to terraform if that is what you use).
+    The binary is $OSM_TERRAFORM (default: terraform).
     """
-    if name in _outputs:
-        return _outputs[name]
-
     root = os.path.dirname(config_path())
-    binary = os.environ.get("OSM_TOFU") or "tofu"
+    if directory:
+        root = os.path.join(root, directory)
+    key = (root, name)
+    if key in _outputs:
+        return _outputs[key]
+
+    binary = os.environ.get("OSM_TERRAFORM") or "terraform"
     cmd = [binary, f"-chdir={root}", "output", "-no-color", "-json"] + ([name] if name else [])
     try:
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=120, check=False)
     except FileNotFoundError as exc:
-        raise OsmError(f"{binary} not found (install OpenTofu, or set OSM_TOFU=terraform)") from exc
+        raise OsmError(f"{binary} not found (install Terraform, or point OSM_TERRAFORM at it)") from exc
     except subprocess.TimeoutExpired as exc:
         raise OsmError(f"`{' '.join(cmd)}` timed out") from exc
     if done.returncode != 0:
-        # OpenTofu does not store outputs whose value is null: "not found" is how a null output looks
+        # Terraform does not store outputs whose value is null: "not found" is how a null output looks
         if name and "not found" in done.stderr:
-            _outputs[name] = None
+            _outputs[key] = None
             return None
-        raise OsmError(f"`{' '.join(cmd)}` failed (was `tofu init` / `apply` done in {root}?): {done.stderr.strip()}")
+        raise OsmError(f"`{' '.join(cmd)}` failed (was `terraform init` / `apply` done in {root}?): {done.stderr.strip()}")
     try:
         value = json.loads(done.stdout)
     except ValueError as exc:
         raise OsmError(f"`{' '.join(cmd)}` did not return JSON: {done.stdout[:200]}") from exc
-    _outputs[name] = value
+    _outputs[key] = value
     return value

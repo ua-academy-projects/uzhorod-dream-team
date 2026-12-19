@@ -1,0 +1,13 @@
+---
+# kubernetes.core.helm finds the changes of a release with helm-diff; without it a changed template of charts/osm goes unnoticed.
+# 3.14.0: the first one for helm 4
+platform_helm_diff_min: "3.14.0"
+
+# The namespace is that of the WIF subject of gar-puller in main.tf and of templates/manifests
+platform_osm_namespace: osm
+
+# Release => values merged over those of config.json and stronger than them: templates/traefik/<k3s | cloud of the managed cluster>
+platform_engine_values:
+  traefik: >-
+    {{ lookup('ansible.builtin.template', 'traefik/' ~ ('k3s' if platform_engine == 'k3s' else platform_cluster_cloud) ~ '.yaml.j2')
+       | from_yaml }}

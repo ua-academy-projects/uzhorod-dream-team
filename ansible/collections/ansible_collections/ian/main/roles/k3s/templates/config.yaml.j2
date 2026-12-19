@@ -10,4 +10,9 @@ tls-san:
 {% for san in k3s_tls_san %}
   - "{{ san }}"
 {% endfor %}
+cluster-cidr: "{{ k3s_pod_cidr }}"
+service-cidr: "{{ k3s_service_cidr }}"
+# Traefik is a helm release of the role platform, as in a managed cluster; ServiceLB stays and serves its Service
+disable:
+  - traefik
 {% endif %}

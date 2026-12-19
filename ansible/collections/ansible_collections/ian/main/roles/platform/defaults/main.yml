@@ -1,0 +1,64 @@
+---
+# Contents of the cluster, for both engines (config.json kubernetes.engine): helm releases, the platform, the osm chart. Runs on
+# the machine running ansible, with its helm and helm-diff, against the API of the cluster (private: over Tailscale).
+# Values from config.json and the Terraform outputs are read here so they can be overridden.
+
+platform_engine: "{{ lookup('ian.main.osm_config', 'kubernetes.engine') }}"
+# cloud of the cluster
+platform_cluster_cloud: "{{ lookup('ian.main.osm_config', 'default_provider') }}"
+
+# the kubeconfig of the operator: of k3s from the role k3s (tasks_from: kubeconfig), of a managed cluster from this role (same name)
+platform_kubeconfig: "{{ lookup('ian.main.osm_config', 'kubernetes.kubeconfig') | expanduser }}"
+# cluster, user and context of the kubeconfig: <config name>-<cloud>
+platform_kubeconfig_context: "{{ lookup('ian.main.osm_config', 'name') }}-{{ platform_cluster_cloud }}"
+# the API of the cluster; a kubeconfig with another address is of another (or an earlier) cluster
+platform_api_address: "{{ lookup('ian.main.tf_output', 'api_address') }}"
+# how long to wait for the API: on the first run the bastion has just joined the tailnet
+platform_api_timeout: 120
+
+# managed cluster (Terraform output managed_cluster): { name, location, issuer, ingress_address_name }; empty for k3s
+platform_managed_cluster: "{{ lookup('ian.main.tf_output', 'managed_cluster', default={}) }}"
+# gcloud and the kubeconfig of GKE act as this service account (terraform@ of bootstrap/bootstrap.sh, $OSM_GCP_ADMIN_SA of
+# terraform.env); empty: as your own gcloud login
+platform_gcp_admin_sa: "{{ lookup('ansible.builtin.env', 'OSM_GCP_ADMIN_SA') }}"
+
+# helm releases: config.json kubernetes.helm_charts ({name, chart, repo, version, namespace, values}), installed in this order.
+# The values are for every engine; what depends on the engine is merged over them (platform_engine_values, vars/main.yml)
+platform_helm_charts: "{{ lookup('ian.main.osm_config', 'kubernetes.helm_charts') }}"
+
+# who may reach Traefik of a managed cluster: load_balancer.external.source_ranges with MY_IP resolved by Terraform (k3s: a
+# firewall rule instead)
+platform_traefik_source_ranges: "{{ lookup('ian.main.tf_output', 'ingress_cidrs', default=[]) }}"
+
+# templates/manifests of this role, applied in this order. Jinja templates (platform_tls_email, platform_gcp_project,
+# platform_gcp_region, platform_wif_audience)
+platform_manifests: >-
+  {{ ['20-osm-namespace.yaml.j2', '30-cluster-secret-store.yaml.j2', '40-cloudflare-api-token.yaml.j2',
+      '50-cluster-issuers.yaml.j2', '60-gar-pull.yaml.j2'] }}
+
+# the osm application: the chart of the repository (charts/osm) and its values. The image tag is the appVersion of Chart.yaml
+# (bump it to roll out a new version), or image.tag here.
+platform_osm_chart_dir: "{{ (ansible_config_file | dirname ~ '/../charts/osm') | ansible.builtin.realpath }}"
+platform_osm_values:
+  image:
+    registry: "{{ platform_gcp_region }}-docker.pkg.dev/{{ platform_gcp_project }}/osm"
+  imagePullSecrets:
+    - name: gar-pull
+  ingress:
+    host: "{{ platform_ingress_host }}"
+    clusterIssuer: letsencrypt-{{ platform_tls_issuer }}
+# ClusterIssuer of the Ingress certificates: letsencrypt-<staging|prod> (config.json tls.issuer)
+platform_tls_issuer: "{{ lookup('ian.main.osm_config', 'tls.issuer') }}"
+# host of the osm Ingress and its certificate (config.json dns.domains, the first one)
+platform_ingress_host: "{{ lookup('ian.main.osm_config', 'dns.domains.0') }}"
+# ACME account email of both ClusterIssuers (config.json tls.email)
+platform_tls_email: "{{ lookup('ian.main.osm_config', 'tls.email') }}"
+
+# GCP project of the secrets and the images, region of the Artifact Registry repository: in any cloud of the cluster
+platform_gcp_project: "{{ lookup('ian.main.osm_config', 'providers.gcp.project_id') }}"
+platform_gcp_region: "{{ lookup('ian.main.osm_config', 'providers.gcp.region') }}"
+# audience External Secrets asks tokens for (Workload Identity Federation, Terraform output)
+platform_wif_audience: "{{ lookup('ian.main.tf_output', 'wif_audience') }}"
+
+platform_retries: 6
+platform_delay: 10

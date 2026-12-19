@@ -1,16 +1,21 @@
 ---
 # Guard: the inventory has what config.json says should exist. The cloud plugin silently returns nothing if the VMs are not created yet
-# (tofu apply), the VMs are not running, or there is no access (application default credentials).
+# (terraform apply), the VMs are not running, or there is no access (application default credentials).
 - name: Check the inventory has the VMs
   hosts: localhost
   gather_facts: false
   vars:
-    assert_project_instances: "{{ lookup('ian.main.osm_config', 'instances') | dict2items }}"
+    # a managed cluster has no VMs of ours: only the bastions are expected
+    assert_project_engine: "{{ lookup('ian.main.osm_config', 'kubernetes.engine') }}"
+    assert_project_instances: "{{ (lookup('ian.main.osm_config', 'instances') if assert_project_engine == 'k3s' else {}) | dict2items }}"
     # a bastion per cloud in use: <bastion.name>-<cloud>
     assert_project_default_cloud: "{{ lookup('ian.main.osm_config', 'default_provider') }}"
+    assert_project_db: "{{ lookup('ian.main.osm_config', 'managed_db') }}"
+    # the managed database in another cloud brings the bastion of that cloud (main.tf)
     assert_project_clouds: >-
       {{ ([assert_project_default_cloud] + (assert_project_instances | map(attribute='value')
-          | map(attribute='cloud', default=assert_project_default_cloud) | list)) | unique }}
+          | map(attribute='cloud', default=assert_project_default_cloud) | list)
+          + ([assert_project_db.cloud | default(assert_project_default_cloud)] if assert_project_db.enabled else [])) | unique }}
     assert_project_bastions: >-
       {{ assert_project_clouds | map('regex_replace', '^', lookup('ian.main.osm_config', 'bastion.name') ~ '-') | list }}
     assert_project_expected: "{{ (assert_project_instances | map(attribute='key') | list) + assert_project_bastions }}"
@@ -24,7 +29,7 @@
         that: groups['all'] | length > 0
         fail_msg: >-
           The inventory is empty: no running VMs of this project
-          (tofu apply not done, or no access: see the credentials in inventory/multicloud.yml).
+          (terraform apply not done, or no access: see the credentials in inventory/multicloud.yml).
         quiet: true
       tags: [always]
 
@@ -44,9 +49,10 @@
         that: assert_project_wanted | symmetric_difference(assert_project_labelled) | length == 0
         fail_msg: >-
           Role {{ item.value }}: config.json has [{{ assert_project_wanted | join(', ') }}], the cloud labels give
-          [{{ assert_project_labelled | join(', ') }}]. Run tofu apply.
+          [{{ assert_project_labelled | join(', ') }}]. Run terraform apply.
         quiet: true
       loop: "{{ assert_project_roles | dict2items }}"
       loop_control:
         label: "{{ item.value }}"
+      when: assert_project_engine == 'k3s'
       tags: [always]

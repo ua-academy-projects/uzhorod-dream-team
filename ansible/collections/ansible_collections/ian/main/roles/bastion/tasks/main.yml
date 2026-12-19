@@ -29,6 +29,32 @@
     reload: true
   loop: [net.ipv4.ip_forward, net.ipv6.conf.all.forwarding]
 
+# loose reverse path filter: forwarded packets of another VPC arrive on tailscale0, their answers leave through eth0
+- name: Loose reverse path filter
+  ansible.posix.sysctl:
+    name: "{{ item }}"
+    value: "2"
+    sysctl_file: /etc/sysctl.d/99-tailscale.conf
+    sysctl_set: true
+    state: present
+    reload: true
+  loop: [net.ipv4.conf.all.rp_filter, net.ipv4.conf.default.rp_filter]
+
+- name: MSS clamping unit
+  ansible.builtin.template:
+    src: tailscale-mss-clamp.service.j2
+    dest: /etc/systemd/system/tailscale-mss-clamp.service
+    mode: "0644"
+  register: bastion_mss_unit
+
+# restarted on a changed unit: ExecStop removes the old rules, ExecStart adds them (only when missing)
+- name: MSS clamping
+  ansible.builtin.systemd:
+    name: tailscale-mss-clamp
+    enabled: true
+    state: "{{ 'restarted' if bastion_mss_unit is changed else 'started' }}"
+    daemon_reload: "{{ bastion_mss_unit is changed }}"
+
 - name: Enable and start tailscaled
   ansible.builtin.systemd:
     name: tailscaled
@@ -52,8 +78,8 @@
   ansible.builtin.assert:
     that: bastion_tailscale_authkey | length > 0
     fail_msg: >-
-      {{ inventory_hostname }} is not logged in to the tailnet (state: {{ bastion_tailscale_state }}) and OpenTofu has no auth key:
-      set tailscale_oauth_client_id / tailscale_oauth_client_secret in terraform.tfvars and run tofu apply.
+      {{ inventory_hostname }} is not logged in to the tailnet (state: {{ bastion_tailscale_state }}) and Terraform has no auth key:
+      set tailscale_oauth_client_id / tailscale_oauth_client_secret in terraform.tfvars and run terraform apply.
     quiet: true
   when: bastion_tailscale_state != 'Running'
 
@@ -67,7 +93,7 @@
       - "--hostname={{ bastion_tailscale_hostname }}"
       - "--advertise-tags={{ bastion_tailscale_tag }}"
       - "--advertise-routes={{ bastion_tailscale_routes | join(',') }}"
-      - --accept-routes=false
+      - "--accept-routes={{ bastion_tailscale_accept_routes | bool | lower }}"
       - "--snat-subnet-routes={{ bastion_tailscale_snat_subnet_routes | lower }}"
   changed_when: true
   no_log: true
@@ -81,7 +107,7 @@
   when: bastion_tailscale_state == 'Running' or not ansible_check_mode
 
 # later runs only converge the settings; no key is needed for that
-- name: Keep routes, SNAT and the host name as configured
+- name: Keep routes, accepted routes, SNAT and the host name as configured
   vars:
     bastion_tailscale_prefs: "{{ bastion_tailscale_prefs_raw.stdout | from_json }}"
   ansible.builtin.command:
@@ -90,14 +116,14 @@
       - set
       - "--hostname={{ bastion_tailscale_hostname }}"
       - "--advertise-routes={{ bastion_tailscale_routes | join(',') }}"
-      - --accept-routes=false
+      - "--accept-routes={{ bastion_tailscale_accept_routes | bool | lower }}"
       - "--snat-subnet-routes={{ bastion_tailscale_snat_subnet_routes | lower }}"
   changed_when: true
   when:
     - bastion_tailscale_prefs_raw is not skipped
     - >-
       (bastion_tailscale_prefs.AdvertiseRoutes | default([], true) | sort) != (bastion_tailscale_routes | sort)
-      or (bastion_tailscale_prefs.RouteAll | default(false))
+      or (bastion_tailscale_prefs.RouteAll | default(false)) != (bastion_tailscale_accept_routes | bool)
       or (bastion_tailscale_prefs.NoSNAT | default(false)) == bastion_tailscale_snat_subnet_routes
       or (bastion_tailscale_prefs.Hostname | default('')) != bastion_tailscale_hostname
 

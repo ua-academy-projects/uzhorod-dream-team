@@ -1,0 +1,136 @@
+---
+# Defaults are in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: Helm releases, the platform manifests and the osm chart, from the machine running ansible
+    description:
+      - Run it on localhost, without become, once the kubeconfig is written.
+      - Needs helm, helm-diff, the Python package C(kubernetes) and a way to the private API (Tailscale).
+    options:
+      platform_engine:
+        type: str
+        choices: [k3s, managed]
+        description: Engine of the cluster (config.json kubernetes.engine).
+      platform_cluster_cloud:
+        type: str
+        choices: [gcp, aws, azure]
+        description: Cloud of the cluster (config.json default_provider).
+      platform_kubeconfig:
+        type: path
+        description: Kubeconfig of the cluster (config.json kubernetes.kubeconfig).
+      platform_api_address:
+        type: str
+        description: Address of the k8s API (Terraform output api_address); the kubeconfig must point to it.
+      platform_api_timeout:
+        type: int
+        description: Seconds to wait for the API to be reachable.
+      platform_managed_cluster:
+        type: dict
+        description: Terraform output managed_cluster (empty for k3s).
+      platform_helm_charts:
+        type: list
+        elements: dict
+        description: >-
+          Helm releases, installed in this order (config.json kubernetes.helm_charts). One of them is C(traefik): the role merges
+          the values of the engine over its values.
+        options:
+          name:
+            type: str
+            required: true
+            description: Release name.
+          chart:
+            type: str
+            required: true
+            description: Chart name in the repository.
+          repo:
+            type: str
+            required: true
+            description: Chart repository URL.
+          version:
+            type: str
+            required: true
+            description: Chart version.
+          namespace:
+            type: str
+            required: true
+            description: Namespace of the release (created if missing).
+          values:
+            type: dict
+            description: Chart values.
+      platform_traefik_source_ranges:
+        type: list
+        elements: str
+        description: Who may reach the ingress of a managed cluster (Terraform output ingress_cidrs).
+      platform_manifests:
+        type: list
+        elements: str
+        description: Templates of templates/manifests, applied in this order (--tags platform).
+      platform_osm_chart_dir:
+        type: path
+        description: The osm chart (charts/osm of the repository).
+      platform_osm_values:
+        type: dict
+        description: >-
+          Values of the osm release (--tags osm): image.registry, image.tag (default the appVersion of the chart), imagePullSecrets,
+          ingress.host, ingress.clusterIssuer.
+      platform_tls_issuer:
+        type: str
+        choices: [staging, prod]
+        description: ClusterIssuer of the Ingress certificates, letsencrypt-<issuer> (config.json tls.issuer).
+      platform_ingress_host:
+        type: str
+        description: Host of the osm Ingress and its certificate (config.json dns.domains, the first one).
+      platform_tls_email:
+        type: str
+        description: ACME account email of the ClusterIssuers (config.json tls.email).
+      platform_gcp_project:
+        type: str
+        description: GCP project of the secrets (Secret Manager) and of the images (Artifact Registry).
+      platform_gcp_region:
+        type: str
+        description: Region of the Artifact Registry repository.
+      platform_wif_audience:
+        type: str
+        description: Audience of the Workload Identity provider of the cluster (Terraform output wif_audience).
+      platform_retries:
+        type: int
+        description: Attempts to apply a manifest while the cert-manager webhook starts.
+      platform_delay:
+        type: int
+        description: Seconds between the attempts.
+  kubeconfig:
+    short_description: Write the kubeconfig of a managed cluster (GKE) on the machine running ansible
+    options:
+      platform_managed_cluster:
+        type: dict
+        required: true
+        description: Terraform output managed_cluster.
+        options:
+          name:
+            type: str
+            required: true
+            description: Name of the cluster.
+          location:
+            type: str
+            required: true
+            description: Region of the cluster.
+          issuer:
+            type: str
+            description: OIDC issuer of the cluster.
+          ingress_address_name:
+            type: str
+            description: Name of the static address of the ingress.
+      platform_kubeconfig:
+        type: path
+        description: Destination path.
+      platform_kubeconfig_context:
+        type: str
+        description: Name of the cluster, user and context in the kubeconfig.
+      platform_gcp_project:
+        type: str
+        description: GCP project of the cluster.
+      platform_gcp_admin_sa:
+        type: str
+        description: >-
+          Service account gcloud and the kubeconfig impersonate (terraform@, roles/container.admin; $OSM_GCP_ADMIN_SA of terraform.env).
+          Empty: your own gcloud login.

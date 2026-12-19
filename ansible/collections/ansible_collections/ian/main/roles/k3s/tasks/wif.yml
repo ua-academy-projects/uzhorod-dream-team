@@ -1,0 +1,92 @@
+---
+# Workload Identity Federation, in every cloud (GCP too: a pod must not reach the secrets with the account of the node): the
+# OIDC provider of this cluster in the pool of Terraform (output wif_pool), with the issuer and the public keys of the cluster
+# (jwks_json: GCP does not have to reach the private API of the cluster). Terraform grants the ServiceAccounts of the cluster
+# access to the secrets and the images (main.tf), External Secrets uses the provider.
+# Run on the first server; gcloud runs on the machine running ansible, as k3s_gcp_admin_sa (roles/iam.workloadIdentityPoolAdmin).
+# A new cluster has new keys: the provider is updated on the next run.
+- name: Provider of the cluster in the Workload Identity pool
+  when: not ansible_check_mode
+  vars:
+    k3s_wif_gcloud: [gcloud, iam, workload-identity-pools, providers]
+    k3s_wif_args: >-
+      {{ ['--location=global', '--workload-identity-pool=' ~ k3s_wif_pool, '--project=' ~ k3s_gcp_project, '--quiet']
+         + (['--impersonate-service-account=' ~ k3s_gcp_admin_sa] if k3s_gcp_admin_sa else []) }}
+    k3s_wif_issuer: "{{ (k3s_wif_discovery.stdout | from_json).issuer }}"
+    k3s_wif_keys: "{{ k3s_wif_jwks.stdout | from_json }}"
+    k3s_wif_current: "{{ k3s_wif_describe.stdout | from_json if k3s_wif_describe.rc == 0 else {} }}"
+    k3s_wif_state: "{{ k3s_wif_current.state | default('MISSING') }}"
+    k3s_wif_in_sync: >-
+      {{ k3s_wif_state == 'ACTIVE'
+         and k3s_wif_current.oidc.issuerUri | default('') == k3s_wif_issuer
+         and (k3s_wif_current.oidc.jwksJson | default('{}') | from_json) == k3s_wif_keys }}
+  block:
+    - name: Read the issuer of the cluster
+      ansible.builtin.command:
+        argv: ["{{ k3s_binary }}", kubectl, get, --raw, /.well-known/openid-configuration]
+      register: k3s_wif_discovery
+      changed_when: false
+
+    - name: Read the public keys of the cluster
+      ansible.builtin.command:
+        argv: ["{{ k3s_binary }}", kubectl, get, --raw, /openid/v1/jwks]
+      register: k3s_wif_jwks
+      changed_when: false
+
+    - name: Read the provider
+      ansible.builtin.command:
+        argv: "{{ k3s_wif_gcloud + ['describe', k3s_wif_provider, '--format=json'] + k3s_wif_args }}"
+      delegate_to: localhost
+      become: false
+      register: k3s_wif_describe
+      changed_when: false
+      # a missing provider is the normal first run; anything else (no access, no pool) is an error
+      failed_when: k3s_wif_describe.rc != 0 and 'NOT_FOUND' not in k3s_wif_describe.stderr
+
+    # its id stays taken for about 30 days: a new pool is the way out, the IAM of Terraform follows it
+    - name: Check that the provider is not deleted
+      ansible.builtin.assert:
+        that: k3s_wif_state != 'DELETED'
+        fail_msg: >-
+          The provider {{ k3s_wif_provider }} of the pool {{ k3s_wif_pool }} is deleted and its id is taken for about 30 days.
+          Make a new pool: terraform apply -replace=random_id.wif_pool, then ansible-playbook ian.main.site --tags wif,platform
+        quiet: true
+
+    - name: Update the provider
+      when: not k3s_wif_in_sync
+      block:
+        - name: Keys of the cluster into a file for gcloud
+          ansible.builtin.tempfile:
+            suffix: .jwks.json
+          delegate_to: localhost
+          become: false
+          register: k3s_wif_jwks_file
+
+        - name: Write the keys
+          ansible.builtin.copy:
+            content: "{{ k3s_wif_keys | to_json }}"
+            dest: "{{ k3s_wif_jwks_file.path }}"
+            mode: "0600"
+          delegate_to: localhost
+          become: false
+
+        - name: Create or update the provider
+          ansible.builtin.command:
+            argv: >-
+              {{ k3s_wif_gcloud
+                 + (['create-oidc', k3s_wif_provider, '--display-name=' ~ k3s_wif_provider,
+                     '--attribute-mapping=google.subject=assertion.sub']
+                    if k3s_wif_state == 'MISSING' else ['update-oidc', k3s_wif_provider])
+                 + ['--issuer-uri=' ~ k3s_wif_issuer, '--jwk-json-path=' ~ k3s_wif_jwks_file.path]
+                 + k3s_wif_args }}
+          delegate_to: localhost
+          become: false
+          changed_when: true
+      always:
+        - name: Remove the keys file
+          ansible.builtin.file:
+            path: "{{ k3s_wif_jwks_file.path }}"
+            state: absent
+          delegate_to: localhost
+          become: false
+          when: k3s_wif_jwks_file.path is defined

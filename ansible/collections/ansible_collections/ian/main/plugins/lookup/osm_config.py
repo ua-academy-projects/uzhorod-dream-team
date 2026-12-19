@@ -10,7 +10,7 @@ author: ian
 version_added: "1.0.0"
 short_description: Reads a value from config.json by a dot-separated path
 description:
-  - The single point through which roles access C(config.json) (infrastructure and k3s settings; never IP addresses, those come from the inventory or from tofu_output).
+  - The single point through which roles access C(config.json) (infrastructure and k3s settings; never IP addresses, those come from the inventory or from tf_output).
   - The key consists of dot-separated segments. A numeric segment indexes into a list.
   - If the key is missing and C(default) is not set, fails with a clear message about which part of the path was not found.
 options:
@@ -34,7 +34,7 @@ options:
 EXAMPLES = r"""
 - name: Single key
   ansible.builtin.debug:
-    msg: "{{ lookup('ian.main.osm_config', 'k3s.version') }}"
+    msg: "{{ lookup('ian.main.osm_config', 'kubernetes.k3s.version') }}"
 
 - name: Whole section (dictionary)
   ansible.builtin.set_fact:
@@ -42,7 +42,7 @@ EXAMPLES = r"""
 
 - name: With a default
   ansible.builtin.debug:
-    msg: "{{ lookup('ian.main.osm_config', 'k3s.nope', default=0) }}"
+    msg: "{{ lookup('ian.main.osm_config', 'kubernetes.nope', default=0) }}"
 """
 
 RETURN = r"""

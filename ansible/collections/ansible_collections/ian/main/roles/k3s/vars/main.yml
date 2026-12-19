@@ -6,18 +6,6 @@ k3s_config_dir: /etc/rancher/k3s
 k3s_admin_kubeconfig: "{{ k3s_config_dir }}/k3s.yaml"
 k3s_token_file: /var/lib/rancher/k3s/server/token
 
-k3s_credential_provider_name: auth-provider-gcp
-k3s_credential_provider_dir: /var/lib/rancher/credentialprovider
-
-# helm: the release tarball of k3s_helm_version, unpacked into its own directory, linked into the PATH
-k3s_helm_dist: helm-{{ k3s_helm_version }}-linux-amd64.tar.gz
-k3s_helm_dir: /opt/helm/{{ k3s_helm_version }}
-k3s_helm_binary: /usr/local/bin/helm
-
-# the kubernetes.core modules run on the first server with the python of this venv (the apt client of Ubuntu is too old)
-k3s_python_venv: /opt/ansible-k8s
-k3s_kube_python: "{{ k3s_python_venv }}/bin/python"
-
 # the type of this node
 k3s_is_server: "{{ inventory_hostname in groups[k3s_server_group] }}"
 k3s_service: "{{ 'k3s' if k3s_is_server else 'k3s-agent' }}"

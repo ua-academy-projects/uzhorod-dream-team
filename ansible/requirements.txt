@@ -1,0 +1,12 @@
+# Python of Ansible (ansible/.venv, see README). The Azure SDK is not here: it comes from the requirements.txt of the
+# azure.azcollection installed by requirements.yml, so it always matches that collection:
+#   pip install -r collections/ansible_collections/azure/azcollection/requirements.txt
+ansible-core==2.22.1
+# google.cloud (inventory gcp_compute)
+google-auth==2.63.5
+requests==2.34.2
+# amazon.aws (inventory aws_ec2)
+boto3==1.44.23
+botocore==1.44.23
+# kubernetes.core (role platform: the manifests, from this machine)
+kubernetes==37.0.3

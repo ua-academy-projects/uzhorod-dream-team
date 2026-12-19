@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Inventory ian.main.multicloud: runs the GCP and AWS inventory plugins for this project and routes ssh through the bastions."""
+"""Inventory ian.main.multicloud: runs the GCP, AWS and Azure inventory plugins for this project and routes ssh through the bastions."""
 
 from __future__ import annotations
 
@@ -8,17 +8,26 @@ DOCUMENTATION = r"""
 name: multicloud
 author: ian
 version_added: "1.0.0"
-short_description: GCP and AWS VMs of this project, reached through the bastions
+short_description: GCP, AWS and Azure VMs of this project, reached through the bastions
 description:
-  - Reads C(config.json) and runs the real plugin of every cloud in use (C(google.cloud.gcp_compute) / C(amazon.aws.aws_ec2)),
-    with the project / region taken from C(config.json).
-  - The clouds in use are C(default_provider) plus every C(cloud) set on an instance or on the bastion; the C(clouds) option overrides that.
-  - Only running VMs of this project are seen (GCP label C(project=<name>), AWS tag C(project=<name>)). Both are set by Terraform.
+  - Reads C(config.json) and runs the real plugin of every cloud in use (C(google.cloud.gcp_compute) / C(amazon.aws.aws_ec2) /
+    C(azure.azcollection.azure_rm)), with the project / region / subscription taken from C(config.json).
+  - The clouds in use are C(default_provider) plus every C(cloud) set on an instance or on the bastion and C(managed_db.cloud)
+    (when enabled); the C(clouds) option overrides that.
+  - Only running VMs of this project are seen (GCP label C(project=<name>), AWS and Azure tag C(project=<name>)). All are set by Terraform.
+    The nodes of GKE (label C(goog-gke-node)) are left out.
   - "Host names are VM names (AWS: the C(Name) tag) and must be unique across clouds. Every host gets C(cloud), C(private_ip),
     C(public_ip), C(instance_id), C(zone) and the connection variables. VMs without a public IP get a C(ProxyCommand) through
     the bastion of their own cloud."
-  - "Groups: C(gcp), C(aws), and by the C(role) label / tag: C(bastions) (C(bastion)), C(k3s_control_plane)
+  - "Groups: C(gcp), C(aws), C(azure), and by the C(role) label / tag: C(bastions) (C(bastion)), C(k3s_control_plane)
     (C(k3s-control-plane)) and C(k3s_worker) (C(k3s-worker-node))."
+  - "Host variables of the cloud plugins with a reserved name (C(name), C(tags) of Azure and AWS) are renamed C(<cloud>_<name>)
+    (C(azure_tags))."
+  - "Azure: only the resource group C(<name>-rg) of Terraform is read. C(azure.azcollection) needs its whole Azure SDK
+    (its C(requirements.txt)) in the Python of Ansible: the venv of C(ansible/README.md)."
+requirements:
+  - "The Python packages of the plugins in use: C(google-auth) and C(requests) (GCP), C(boto3) (AWS), the C(requirements.txt) of
+    C(azure.azcollection) (Azure). Credentials: C(gcloud auth application-default login), AWS credentials, C(az login)."
 options:
   plugin:
     description: Must be C(ian.main.multicloud).
@@ -37,13 +46,19 @@ options:
     description: Extra options passed to C(amazon.aws.aws_ec2) (override the defaults of this plugin, for example C(profile)).
     type: dict
     default: {}
+  azure:
+    description: Extra options passed to C(azure.azcollection.azure_rm) (override the defaults of this plugin, for example C(auth_source)).
+    type: dict
+    default: {}
 """
 
 import os
+import sys
 
 from ansible.errors import AnsibleError
 from ansible.plugins.inventory import BaseInventoryPlugin
 from ansible.plugins.loader import inventory_loader
+from ansible.vars.reserved import is_reserved_name
 from ansible.utils.display import Display
 
 from ansible_collections.ian.main.plugins.plugin_utils.osm import OsmError, load_config
@@ -56,7 +71,7 @@ except ImportError:
 
 display = Display()
 
-BASES = {"gcp": "google.cloud.gcp_compute", "aws": "amazon.aws.aws_ec2"}
+BASES = {"gcp": "google.cloud.gcp_compute", "aws": "amazon.aws.aws_ec2", "azure": "azure.azcollection.azure_rm"}
 # the hop to the bastion goes over the internet: remember its host key
 BASTION_SSH = "-o StrictHostKeyChecking=accept-new"
 # private addresses are reused when a VM is recreated
@@ -83,7 +98,10 @@ class InventoryModule(BaseInventoryPlugin):
         else:
             default = cfg["default_provider"]
             vms = list(cfg.get("instances", {}).values()) + [cfg.get("bastion", {})]
-            clouds = list(dict.fromkeys([default] + [vm.get("cloud", default) for vm in vms]))
+            # the managed database in another cloud brings the bastion of that cloud (main.tf)
+            db = cfg.get("managed_db", {})
+            db_clouds = [db.get("cloud", default)] if db.get("enabled") else []
+            clouds = list(dict.fromkeys([default] + [vm.get("cloud", default) for vm in vms] + db_clouds))
         unknown = [c for c in clouds if c not in BASES or c not in cfg["providers"]]
         if unknown:
             raise AnsibleError(f"unsupported clouds: {', '.join(unknown)}")
@@ -105,7 +123,8 @@ class InventoryModule(BaseInventoryPlugin):
             "projects": [p["project_id"]],
             "zones": list(p["zones"].values()),
             "auth_kind": "application",
-            "filters": ["status = RUNNING", f"labels.project = {cfg['name']}"],
+            # nodes of GKE are not ours to configure; they get the labels of the cluster, `project` too if it has it
+            "filters": ["status = RUNNING", f"labels.project = {cfg['name']}", "NOT labels.goog-gke-node:*"],
             "hostnames": ["name"],
         }
         return self._with_common(options, "gcp", compose, "(labels | default({}))", user, key)
@@ -126,9 +145,34 @@ class InventoryModule(BaseInventoryPlugin):
         }
         return self._with_common(options, "aws", compose, "(tags | default({}))", user, key)
 
+    def _azure_options(self, cfg, user, key):
+        p = cfg["providers"]["azure"]
+        public_ip = "public_ipv4_address | default([], true) | first | default('')"
+        compose = {
+            "private_ip": "private_ipv4_addresses | first",
+            "public_ip": public_ip,
+            "instance_id": "name",
+            "zone": "availability_zone | default([], true) | first | default('')",
+            "ansible_host": f"({public_ip}) or (private_ipv4_addresses | first)",
+        }
+        options = {
+            "subscription_id": p["subscription_id"],
+            "auth_source": "auto",  # environment, ~/.azure/credentials or az login
+            # the resource group of Terraform (modules/network/azure), not every group of the subscription
+            "include_vm_resource_groups": [f"{cfg['name']}-rg"],
+            "plain_host_names": True,  # without it every name gets a hash suffix
+            # stopped and unfinished VMs are left out by default_host_filters of the plugin
+            "exclude_host_filters": [f"(tags | default({{}}, true)).get('project') != {_q(cfg['name'])}"],
+        }
+        options = self._with_common(options, "azure", compose, "(tags | default({}, true))", user, key)
+        # the same two settings under the names of azure_rm
+        options["conditional_groups"] = options.pop("groups")
+        options["fail_on_template_errors"] = options.pop("strict")
+        return options
+
     @staticmethod
     def _with_common(options, cloud, compose, labels, user, key):
-        """What is the same in both clouds: connection variables and groups."""
+        """What is the same in every cloud: connection variables and groups."""
         compose = dict(compose, cloud=_q(cloud), ansible_user=_q(user))
         if key:
             compose["ansible_ssh_private_key_file"] = _q(key)
@@ -148,7 +192,26 @@ class InventoryModule(BaseInventoryPlugin):
 
     # ---- plumbing -----------------------------------------------------------------------------------------
 
+    @staticmethod
+    def _check_azure_sdk():
+        """azure.azcollection imports its whole SDK in one block: one missing package and it fails later with
+        `name 'AzureCliCredential' is not defined`. Say which package is missing instead."""
+        try:
+            from ansible_collections.azure.azcollection.plugins.module_utils import azure_rm_common
+        except ImportError as exc:
+            raise AnsibleError(f"azure.azcollection is not installed: ansible-galaxy collection install -r requirements.yml -p collections ({exc})") from exc
+        error = getattr(azure_rm_common, "AZURE_IMPORT_ERROR", None)
+        if error:
+            missing = error.strip().splitlines()[-1]
+            raise AnsibleError(
+                f"azure.azcollection cannot import the Azure SDK in {sys.executable}: {missing}. "
+                "Install it into the Python of Ansible (the venv of ansible/README.md): "
+                "pip install -r collections/ansible_collections/azure/azcollection/requirements.txt"
+            )
+
     def _run_base(self, cloud, options, inventory, loader, path):
+        if cloud == "azure":
+            self._check_azure_sdk()
         base = inventory_loader.get(BASES[cloud])
         if base is None:
             raise AnsibleError(f"inventory plugin {BASES[cloud]} not found: ansible-galaxy collection install {BASES[cloud].rsplit('.', 1)[0]}")
@@ -162,6 +225,16 @@ class InventoryModule(BaseInventoryPlugin):
         base._read_config_data = read
         display.vv(f"multicloud: {cloud} via {BASES[cloud]}")
         base.parse(inventory, loader, path, cache=False)
+
+    @staticmethod
+    def _rename_reserved(inventory, cloud):
+        """The cloud plugins set `name` and `tags`, names of play keywords: ansible warns on every run. Keep them as <cloud>_<name>."""
+        for host in inventory.hosts.values():
+            if host.vars.get("cloud") != cloud:
+                continue
+            for key in [k for k in host.vars if is_reserved_name(k)]:
+                inventory.set_variable(host.name, f"{cloud}_{key}", host.vars[key])
+                del host.vars[key]
 
     @staticmethod
     def _through_bastions(inventory, user, key):
@@ -196,12 +269,13 @@ class InventoryModule(BaseInventoryPlugin):
         pub = os.path.expanduser(cfg["ssh"].get("public_key", ""))
         key = pub[:-4] if pub.endswith(".pub") else ""
 
-        builders = {"gcp": self._gcp_options, "aws": self._aws_options}
+        builders = {"gcp": self._gcp_options, "aws": self._aws_options, "azure": self._azure_options}
         seen = {}
         for cloud in self._clouds(cfg, own.get("clouds")):
             options = builders[cloud](cfg, user, key)
             options.update(own.get(cloud) or {})
             self._run_base(cloud, options, inventory, loader, path)
+            self._rename_reserved(inventory, cloud)
 
             # a VM with the same name in a second cloud would silently overwrite the first one
             clash = [n for n, c in seen.items() if inventory.hosts[n].vars.get("cloud") != c]

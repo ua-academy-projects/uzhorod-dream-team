@@ -2,7 +2,7 @@ apiVersion: v2
 name: osm
 description: The osm application (fetcher, frontend, history) with its RabbitMQ, Redis and secrets
 type: application
-# Ansible (ian.main.k3s, tasks/helm.yml) installs it from this directory; helm-diff finds the changes, no version bump needed
+# Ansible (role ian.main.platform) installs it from this directory; helm-diff finds the changes, no version bump needed
 version: 0.1.0
 # tag of the images (values image.tag overrides it)
 appVersion: "v2.0"

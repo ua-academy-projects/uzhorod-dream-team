@@ -1,0 +1,56 @@
+---
+# Contents of the cluster: the releases of platform_helm_charts (cert-manager, External Secrets, Traefik), the manifests,
+# then the osm chart of the repository (charts/osm). Runs on localhost, after the kubeconfig is written.
+- name: Preflight
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [always]
+
+- name: Releases
+  kubernetes.core.helm:
+    kubeconfig: "{{ platform_kubeconfig }}"
+    name: "{{ item.name }}"
+    chart_ref: "{{ item.chart }}"
+    chart_repo_url: "{{ item.repo }}"
+    chart_version: "{{ item.version }}"
+    release_namespace: "{{ item.namespace }}"
+    create_namespace: true
+    # item['values'], not item.values: that is the method of the dict
+    values: "{{ item['values'] | default({}) | combine(platform_engine_values[item.name] | default({}), recursive=True) }}"
+    # Traefik: until the load balancer has its address
+    wait: true
+  loop: "{{ platform_helm_charts }}"
+  loop_control:
+    label: "{{ item.namespace }}/{{ item.name }}"
+  tags: [helm]
+
+# Like kubectl apply, in order. Needs the CRDs of the releases above; the osm chart needs these (namespace, ClusterSecretStore, gar-pull)
+- name: Platform
+  kubernetes.core.k8s:
+    kubeconfig: "{{ platform_kubeconfig }}"
+    # `select` drops empty documents
+    definition: "{{ lookup('ansible.builtin.template', 'manifests/' ~ item) | ansible.builtin.from_yaml_all | select | list }}"
+    state: present
+    apply: true
+  loop: "{{ platform_manifests }}"
+  register: platform_applied
+  # right after the helm release the webhook of cert-manager may refuse its resources for a few seconds
+  until: platform_applied is succeeded
+  retries: "{{ platform_retries }}"
+  delay: "{{ platform_delay }}"
+  tags: [helm, platform]
+
+# no wait: osm-history waits for db-url without a database (managed_db.enabled false)
+- name: Release osm
+  kubernetes.core.helm:
+    kubeconfig: "{{ platform_kubeconfig }}"
+    name: osm
+    chart_ref: "{{ platform_osm_chart_dir }}"
+    release_namespace: "{{ platform_osm_namespace }}"
+    # the platform made it already (20-osm-namespace)
+    create_namespace: false
+    # helm-diff decides whether the release changes (templates included)
+    values: "{{ platform_osm_values }}"
+    # objects applied by the manifests of earlier versions of this role (kubectl apply) are taken into the release
+    take_ownership: true
+    wait: false
+  tags: [helm, osm]

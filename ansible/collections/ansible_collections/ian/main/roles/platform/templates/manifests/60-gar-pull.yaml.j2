@@ -1,0 +1,45 @@
+# Pull secret for Artifact Registry, in every cloud. External Secrets exchanges a token of the ServiceAccount gar-puller for a GCP
+# access token (Workload Identity Federation, roles/artifactregistry.reader on the repository: main.tf) and keeps the
+# Secret gar-pull; the token lives an hour. The pods of charts/osm name it in imagePullSecrets (value imagePullSecrets).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gar-puller
+  namespace: osm
+---
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: GCRAccessToken
+metadata:
+  name: gar-token
+  namespace: osm
+spec:
+  projectID: {{ platform_gcp_project }}
+  auth:
+    workloadIdentityFederation:
+      audience: "{{ platform_wif_audience }}"
+      serviceAccountRef:
+        name: gar-puller
+        audiences: ["{{ platform_wif_audience }}"]
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: gar-pull
+  namespace: osm
+spec:
+  refreshInterval: 30m
+  target:
+    name: gar-pull
+    creationPolicy: Owner
+    template:
+      type: kubernetes.io/dockerconfigjson
+      data:
+        # {% raw %}{{ .username }}, {{ .password }}{% endraw %}: filled in by External Secrets
+        .dockerconfigjson: |-
+          {"auths":{"{{ platform_gcp_region }}-docker.pkg.dev":{"username":"{% raw %}{{ .username }}{% endraw %}","password":"{% raw %}{{ .password }}{% endraw %}"}}}
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: GCRAccessToken
+          name: gar-token

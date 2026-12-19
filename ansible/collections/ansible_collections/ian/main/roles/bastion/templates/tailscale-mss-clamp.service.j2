@@ -1,0 +1,20 @@
+# Managed by Ansible (ian.main.bastion)
+# TCP through the tunnel: tailscale0 has an MTU of 1280, less than the VPCs. Without clamping, connections forwarded between
+# a VPC and the tailnet (the cluster to a database in another cloud) hang once a full-size segment is sent.
+[Unit]
+Description=Clamp the TCP MSS of the traffic forwarded through tailscale0
+After=tailscaled.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=true
+{% for direction in ['-o', '-i'] %}
+ExecStart=/bin/sh -c 'iptables -t mangle -C FORWARD {{ direction }} tailscale0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || iptables -t mangle -A FORWARD {{ direction }} tailscale0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu'
+{% endfor %}
+{% for direction in ['-o', '-i'] %}
+ExecStop=-/usr/sbin/iptables -t mangle -D FORWARD {{ direction }} tailscale0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+{% endfor %}
+
+[Install]
+WantedBy=multi-user.target

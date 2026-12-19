@@ -1,5 +1,5 @@
 # Let's Encrypt, challenge dns01 through Cloudflare. The token is the secret cloudflare-api-token (key api-token) in the
-# namespace of cert-manager, synced from Secret Manager by External Secrets (manifests/external-secrets).
+# namespace of cert-manager, synced from Secret Manager by External Secrets (40-cloudflare-api-token).
 # Try a new Certificate with the staging issuer first (higher limits, the certificate is not trusted by browsers).
 # The ACME account email (expiry and problem notices from Let's Encrypt) is config.json tls.email.
 apiVersion: cert-manager.io/v1
@@ -9,7 +9,7 @@ metadata:
 spec:
   acme:
     server: https://acme-staging-v02.api.letsencrypt.org/directory
-    email: {{ k3s_tls_email }}
+    email: {{ platform_tls_email }}
     privateKeySecretRef:
       name: letsencrypt-staging-account-key
     solvers:
@@ -26,7 +26,7 @@ metadata:
 spec:
   acme:
     server: https://acme-v02.api.letsencrypt.org/directory
-    email: {{ k3s_tls_email }}
+    email: {{ platform_tls_email }}
     privateKeySecretRef:
       name: letsencrypt-prod-account-key
     solvers:

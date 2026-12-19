@@ -1,0 +1,11 @@
+# Changelog of ian.main
+
+## 1.0.0
+
+- Inventory of GCP, AWS and Azure VMs, roles `common`, `bastion`, `k3s`, `monitoring`, playbook `ian.main.site`.
+- Clusters outside GCP read the secrets and pull the images through Workload Identity Federation (`k3s/tasks/wif.yml`).
+- The role `k3s` is split: the new role `platform` installs the charts, the platform and osm from localhost, for k3s and GKE (with
+  Traefik and the kubeconfig of GKE). Its variables are `platform_*`; helm and helm-diff are needed on the machine running ansible.
+- Traefik is a release of `kubernetes.helm_charts` for both engines: the role `k3s` disables the one k3s ships, the role `platform`
+  merges the values of the engine (`templates/traefik`). `platform_traefik_version` is gone.
+- The inventory leaves out the nodes of GKE.

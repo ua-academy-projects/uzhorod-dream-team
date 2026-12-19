@@ -4,15 +4,19 @@ argument_specs:
   main:
     short_description: Bastion of a cloud, Tailscale subnet router of its VPC
     description:
-      - Installs Tailscale, enables IP forwarding, logs the node in with the auth key of OpenTofu (only while it is not logged in)
+      - Installs Tailscale, enables IP forwarding (loose rp_filter, MSS clamping on tailscale0), logs the node in with the auth key
+        of Terraform (only while it is not logged in)
         and keeps the advertised routes, the tag and SNAT in line.
-      - Needs C(tofu apply) with the Tailscale OAuth client (outputs C(tailscale_authkey)); the routes are approved by the tailnet
-        policy (C(autoApprovers)) that OpenTofu writes.
+      - Needs C(terraform apply) with the Tailscale OAuth client (outputs C(tailscale_authkey)); the routes are approved by the tailnet
+        policy (C(autoApprovers)) that Terraform writes.
     options:
       bastion_tailscale_routes:
         type: list
         elements: str
-        description: CIDRs to advertise (the VPC of the bastion's cloud, config.json providers.<cloud>.cidr).
+        description: CIDRs to advertise (Terraform output bastion_routes; the VPC of the bastion's cloud, the Cloud SQL range).
+      bastion_tailscale_accept_routes:
+        type: bool
+        description: Take the routes of the other bastions (only with the database in another cloud than the cluster).
       bastion_tailscale_hostname:
         type: str
         description: Name of the node in the tailnet.

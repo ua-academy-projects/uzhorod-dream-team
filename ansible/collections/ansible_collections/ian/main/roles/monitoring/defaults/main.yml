@@ -1,6 +1,6 @@
 ---
 # Ops Agent on the workers: sends the access log of nginx in the osm-frontend pods to Cloud Logging (log osm_frontend_access).
-# OpenTofu (modules/monitoring) makes a log-based metric of it and alerts on the share of 5xx. GCP only.
+# Terraform (modules/monitoring) makes a log-based metric of it and alerts on the share of 5xx. GCP only.
 
 # config.json monitoring.ops_agent; the agent is installed only on GCP VMs
 monitoring_ops_agent: "{{ lookup('ian.main.osm_config', 'monitoring.ops_agent') }}"

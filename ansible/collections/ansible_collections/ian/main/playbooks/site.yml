@@ -1,8 +1,10 @@
 ---
-# Full deployment: base packages, the bastions (Tailscale), the k3s cluster, the Ops Agent, helm charts, manifests,
-# the local kubeconfig.
-# Requires: tofu apply.
-#   ansible-playbook ian.main.site --check --diff     (preview)
+# Full deployment, for both engines (config.json kubernetes.engine): base packages, the bastions (Tailscale), the cluster, the local
+# kubeconfig, then the contents of the cluster from this machine: helm charts, the platform, the osm chart.
+#   k3s:     the nodes, the Ops Agent, the Workload Identity provider; the plays of the VMs are empty for a managed cluster
+#   managed: Terraform made the cluster and its provider, nothing to install on VMs
+# Requires: terraform apply; helm, helm-diff and Tailscale on this machine (ansible/README.md).
+#   ansible-playbook ian.main.site --check --diff     (preview; not of the contents of the cluster)
 #   ansible-playbook ian.main.site
 - name: Inventory guard
   ansible.builtin.import_playbook: ian.main.assert_project
@@ -21,50 +23,46 @@
 # the first server initialises the cluster, the other servers join it, then the workers; one at a time, so a restart
 # never takes the etcd quorum (or all the workers) away
 - name: "Cluster nodes: first server"
-  hosts: "{{ lookup('ian.main.osm_config', 'k3s.first_server') }}"
+  hosts: "{{ lookup('ian.main.osm_config', 'kubernetes.k3s.first_server') if lookup('ian.main.osm_config', 'kubernetes.engine') == 'k3s' else [] }}"
   any_errors_fatal: true
   roles: [ian.main.k3s]
   tags: [k3s]
 
 - name: "Cluster nodes: other servers"
-  hosts: "k3s_control_plane:!{{ lookup('ian.main.osm_config', 'k3s.first_server') }}"
+  hosts: >-
+    {{ 'k3s_control_plane:!' ~ lookup('ian.main.osm_config', 'kubernetes.k3s.first_server')
+       if lookup('ian.main.osm_config', 'kubernetes.engine') == 'k3s' else [] }}
   serial: 1
   any_errors_fatal: true
   roles: [ian.main.k3s]
   tags: [k3s]
 
 - name: "Cluster nodes: workers"
-  hosts: k3s_worker
+  hosts: "{{ 'k3s_worker' if lookup('ian.main.osm_config', 'kubernetes.engine') == 'k3s' else [] }}"
   serial: 1
   any_errors_fatal: true
   roles: [ian.main.k3s]
   tags: [k3s]
 
-# Ops Agent on the workers: the access log of osm-frontend for the 5xx alert (modules/monitoring); GCP only
+# Ops Agent on the workers: the access log of osm-frontend for the 5xx alert (modules/monitoring); k3s in GCP only
 - name: Monitoring
-  hosts: k3s_worker
+  hosts: "{{ 'k3s_worker' if lookup('ian.main.osm_config', 'kubernetes.engine') == 'k3s' else [] }}"
   roles: [ian.main.monitoring]
   tags: [monitoring]
 
-- name: Cluster contents
-  hosts: "{{ lookup('ian.main.osm_config', 'k3s.first_server') }}"
+- name: Identity and kubeconfig of the k3s cluster
+  hosts: "{{ lookup('ian.main.osm_config', 'kubernetes.k3s.first_server') if lookup('ian.main.osm_config', 'kubernetes.engine') == 'k3s' else [] }}"
   gather_facts: false
+  any_errors_fatal: true
   tasks:
-    - name: Helm charts
+    # the Workload Identity provider of the cluster, so GCP trusts its ServiceAccounts (External Secrets: secrets and images)
+    - name: Identity of the cluster for Workload Identity Federation
       ansible.builtin.include_role:
         name: ian.main.k3s
-        tasks_from: helm
+        tasks_from: wif
         apply:
-          tags: [helm]
-      tags: [helm]
-
-    - name: Manifests
-      ansible.builtin.include_role:
-        name: ian.main.k3s
-        tasks_from: manifests
-        apply:
-          tags: [manifests]
-      tags: [manifests]
+          tags: [wif, k3s]
+      tags: [wif, k3s]
 
     - name: Local kubeconfig
       ansible.builtin.include_role:
@@ -73,3 +71,26 @@
         apply:
           tags: [kubeconfig]
       tags: [kubeconfig]
+
+# from this machine, over Tailscale, with the kubeconfig: the same for both engines
+- name: Cluster contents
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Local kubeconfig of the managed cluster
+      ansible.builtin.include_role:
+        name: ian.main.platform
+        tasks_from: kubeconfig
+        apply:
+          tags: [kubeconfig]
+      when: lookup('ian.main.osm_config', 'kubernetes.engine') == 'managed' and not ansible_check_mode
+      tags: [kubeconfig]
+
+    # cert-manager and External Secrets, the platform (--tags platform), the osm chart (--tags osm).
+    # Not in check mode: there may be no cluster yet
+    - name: Helm charts, platform, osm
+      ansible.builtin.include_role:
+        name: ian.main.platform
+      when: not ansible_check_mode
+      tags: [helm, platform, osm]

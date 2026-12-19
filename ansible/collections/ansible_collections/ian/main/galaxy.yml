@@ -7,20 +7,25 @@ readme: README.md
 authors:
   - ian <yaanik@protonmail.com>
 
-description: Roles, plugins and playbooks for deploying k3s on the project infrastructure
+description: Roles, plugins and playbooks for deploying Kubernetes (k3s or managed) on the project infrastructure
 
 license:
   - GPL-2.0-or-later
 
+repository: https://github.com/ua-academy-projects/uzhorod-dream-team
+
 tags:
   - gcp
   - aws
+  - azure
   - k3s
+  - gke
   - infrastructure
 
-# inventory (google.cloud, amazon.aws), bastion (ansible.posix), k3s (kubernetes.core)
+# inventory (google.cloud, amazon.aws, azure.azcollection), bastion (ansible.posix), platform (kubernetes.core)
 dependencies:
   google.cloud: ">=1.4.0"
   amazon.aws: ">=9.0.0"
+  azure.azcollection: ">=3.0.0"
   ansible.posix: ">=1.5.0"
-  kubernetes.core: ">=6.0.0"
+  kubernetes.core: ">=6.5.0"

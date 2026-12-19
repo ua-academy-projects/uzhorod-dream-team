@@ -1,0 +1,12 @@
+# Traefik on GKE, over the values of config.json kubernetes.helm_charts. Keys checked against the chart 43.3.0.
+service:
+  annotations:
+    # the NAME of the static address, not the address (modules/kubernetes/gcp)
+    networking.gke.io/load-balancer-ip-addresses: "{{ platform_managed_cluster.ingress_address_name }}"
+    # the tier of that address
+    cloud.google.com/network-tier: Premium
+  spec:
+    # backend-service based passthrough load balancer; cannot be changed on an existing Service
+    loadBalancerClass: networking.gke.io/l4-regional-external
+    # GKE makes the firewall rule of it
+    loadBalancerSourceRanges: {{ platform_traefik_source_ranges | to_json }}
