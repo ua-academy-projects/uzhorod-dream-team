@@ -1,9 +1,8 @@
-# State in GCS: config.json storage.bucket (created by bootstrap/bootstrap.sh) under storage.state_prefix.
-# Only OpenTofu >= 1.8 can use values in a backend block, Terraform cannot.
-# The bucket must exist before `tofu init`; after changing bucket/prefix: tofu init -migrate-state
+# State in GCS, in the bucket bootstrap/bootstrap.sh creates (config.json storage.bucket).
+# A backend block cannot read config.json: after changing the bucket or the prefix edit this file and run `terraform init -reconfigure`.
 terraform {
   backend "gcs" {
-    bucket = local.config.storage.bucket
-    prefix = local.config.storage.state_prefix
+    bucket = "uzhorodosm"
+    prefix = "state"
   }
 }

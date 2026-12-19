@@ -1,3 +1,9 @@
+variable "config_file" {
+  description = "Configuration, relative to the root module or absolute. Another file only to try a scenario with terraform plan: Ansible reads config.json (or $OSM_CONFIG)."
+  type        = string
+  default     = "config.json"
+}
+
 # Secrets that do not belong in config.json. Set them in terraform.tfvars (it is in .gitignore) or in the environment
 # (TF_VAR_cloudflare_api_token); see terraform.tfvars.example.
 
@@ -21,7 +27,7 @@ variable "tailscale_oauth_client_secret" {
 }
 
 variable "aws_role_arn" {
-  description = "IAM role OpenTofu assumes in AWS (created by bootstrap/bootstrap.sh, exported by terraform.env). Null: the AWS credentials of the environment as they are."
+  description = "IAM role Terraform assumes in AWS (created by bootstrap/bootstrap.sh, exported by terraform.env). Null: the AWS credentials of the environment as they are."
   type        = string
   default     = null
 }

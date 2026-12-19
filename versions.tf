@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.8" # variables in the backend block (backend.tf)
+  required_version = ">= 1.8"
 
   required_providers {
     google = {
@@ -25,6 +25,10 @@ terraform {
     aws = {
       source  = "hashicorp/aws"
       version = "~> 6.0"
+    }
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 5.0"
     }
     tailscale = {
       source  = "tailscale/tailscale"
