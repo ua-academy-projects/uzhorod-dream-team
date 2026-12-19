@@ -99,8 +99,14 @@ argument_specs:
         type: int
         description: Seconds between the attempts.
   kubeconfig:
-    short_description: Write the kubeconfig of a managed cluster (GKE) on the machine running ansible
+    short_description: Write the kubeconfig of a managed cluster (GKE, AKS) on the machine running ansible
+    description:
+      - Needs the CLI of the cloud and its kubectl plugin, C(gcloud) and C(gke-gcloud-auth-plugin) or C(az) and C(kubelogin).
     options:
+      platform_cluster_cloud:
+        type: str
+        choices: [gcp, azure]
+        description: Cloud of the managed cluster (config.json default_provider).
       platform_managed_cluster:
         type: dict
         required: true
@@ -129,6 +135,12 @@ argument_specs:
       platform_gcp_project:
         type: str
         description: GCP project of the cluster.
+      platform_azure_subscription:
+        type: str
+        description: Azure subscription of the cluster (config.json providers.azure.subscription_id).
+      platform_azure_resource_group:
+        type: str
+        description: Resource group of the cluster, C(<name>-rg) of Terraform.
       platform_gcp_admin_sa:
         type: str
         description: >-

@@ -59,7 +59,9 @@
     timeout: "{{ platform_api_timeout }}"
     msg: >-
       The API of the cluster ({{ platform_api_address }}) does not answer. It is private, the way to it is Tailscale: on this machine
-      `sudo tailscale up --accept-routes`, the bastion online with its routes approved (`--tags bastion`).
+      `sudo tailscale up --accept-routes`, the bastion online with its routes approved (`--tags bastion`). If the address is a name,
+      `getent hosts {{ platform_api_address }}` must give a private IP: a router with protection against DNS rebinding drops such
+      answers, then use another resolver or a line in /etc/hosts.
 
 - name: The API lets us in
   kubernetes.core.k8s_info:

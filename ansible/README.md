@@ -1,7 +1,7 @@
 # ansible
 
 Sets up what Terraform in the repository root creates: Tailscale on the bastions, k3s on the nodes (`kubernetes.engine: k3s`; a managed
-cluster, GKE, has no nodes to set up), then, from this machine, the contents of the cluster. Everything Ansible installs lives in the **`ian.main`** collection (`collections/ansible_collections/ian/main/`); this directory
+cluster, GKE or AKS, has no nodes to set up), then, from this machine, the contents of the cluster. Everything Ansible installs lives in the **`ian.main`** collection (`collections/ansible_collections/ian/main/`); this directory
 is the project it is run from: config and inventory.
 
 ## Principles
@@ -60,7 +60,7 @@ tailnet the VMs and the k8s API are reachable by their private addresses: `ssh u
 - **Bastion:** logs in once with that key, advertises the VPC with SNAT: traffic from the tailnet reaches the VMs with the address of the
   bastion, so the VPC needs no route back and the firewall rule "bastion → nodes" (`kubernetes.k3s.bastion_ports`: 22, 6443) decides what is reachable.
 - **Your machine:** `sudo tailscale up --accept-routes` (Linux; the apps accept routes in their settings), before the first full run: the role
-  `platform` needs it for both engines. Then `ip route get <api_address>` goes through `tailscale0`. GKE lets in only the address of the
+  `platform` needs it for both engines. Then `ip route get <address of the API>` goes through `tailscale0` (`api_address` may be a name: `getent hosts` gives its address). GKE lets in only the address of the
   bastion (authorized networks), and the bastion source-NATs the tailnet to it.
 - VM to VM between clouds is not routed, with one exception: a database in another cloud than the cluster. Then the private subnet of
   the cluster sends the database range to its bastion (route of `modules/routes`), both bastions accept the routes of each other
@@ -114,7 +114,8 @@ V=3.15.16; D=$(mktemp -d)
 curl -fL --output-dir "$D" --remote-name-all \
   "https://github.com/databus23/helm-diff/releases/download/v$V/diff-$V-linux-amd64.tgz"{,.prov}
 helm plugin install "$D/diff-$V-linux-amd64.tgz" --keyring helm-diff.gpg
-#    managed (GKE) also: gcloud components install gke-gcloud-auth-plugin
+#    managed also, GKE: gcloud components install gke-gcloud-auth-plugin
+#                  AKS: kubelogin (https://github.com/Azure/kubelogin), `az aks install-cli` installs it
 
 # 3. Credentials for the inventory
 gcloud auth application-default login      # Azure: az login
@@ -192,6 +193,8 @@ helm and helm-diff, a kubeconfig with the address of this cluster (output `api_a
 - **Kubeconfig of GKE** (`roles/platform/tasks/kubeconfig.yml`, `--tags kubeconfig`): `gcloud container clusters get-credentials --internal-ip`,
   renamed to the context `<name>-<cloud>`. No credentials in it: `gke-gcloud-auth-plugin` takes tokens as `terraform@` (`OSM_GCP_ADMIN_SA`)
   with your gcloud login.
+- **Kubeconfig of AKS** (same file and tag): `az aks get-credentials --public-fqdn`, then `kubelogin convert-kubeconfig -l azurecli`: tokens of
+  your own `az login`, which must be the user that ran `terraform apply` (only that user gets the role of the administrator).
 - **Pull secret (every cloud):** `templates/manifests/60-gar-pull.yaml.j2`: External Secrets turns a token of the ServiceAccount `osm/gar-puller` into a
   GCP access token (generator `GCRAccessToken`) and keeps the Secret `osm/gar-pull`, renewed every 30 minutes; the DaemonSets of
   `charts/osm` name it in `imagePullSecrets`.
@@ -275,6 +278,7 @@ helm and helm-diff, a kubeconfig with the address of this cluster (output `api_a
 | `Permission denied (publickey)` | the key is not loaded (`ssh-add`) or differs from `ssh.public_key` |
 | ssh times out | your address changed: `terraform apply` updates the firewall |
 | `kubectl` times out, or `The API of the cluster ... does not answer` | not on the tailnet, routes not accepted (`tailscale up --accept-routes`) or the route of the bastion not approved (admin console → Machines) |
+| the name of the API (AKS) does not resolve, though Tailscale is up | the router drops public names with private addresses (DNS rebinding): another resolver, or the address in `/etc/hosts` |
 | `helm and its plugin helm-diff ... are needed` | Setup, step 2 |
 | `<kubeconfig> points to ..., the API of this cluster is ...` | the cluster was rebuilt, or it is the file of another one: `--tags kubeconfig` |
 | `Failed to import the required Python library (kubernetes)` | `pip install -r requirements.txt` in the venv |

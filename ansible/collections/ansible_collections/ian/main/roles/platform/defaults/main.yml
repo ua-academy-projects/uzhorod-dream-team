@@ -18,6 +18,9 @@ platform_api_timeout: 120
 
 # managed cluster (Terraform output managed_cluster): { name, location, issuer, ingress_address_name }; empty for k3s
 platform_managed_cluster: "{{ lookup('ian.main.tf_output', 'managed_cluster', default={}) }}"
+# AKS: its subscription and the resource group of Terraform (modules/network/azure)
+platform_azure_subscription: "{{ lookup('ian.main.osm_config', 'providers.azure.subscription_id', default='') }}"
+platform_azure_resource_group: "{{ lookup('ian.main.osm_config', 'name') }}-rg"
 # gcloud and the kubeconfig of GKE act as this service account (terraform@ of bootstrap/bootstrap.sh, $OSM_GCP_ADMIN_SA of
 # terraform.env); empty: as your own gcloud login
 platform_gcp_admin_sa: "{{ lookup('ansible.builtin.env', 'OSM_GCP_ADMIN_SA') }}"
