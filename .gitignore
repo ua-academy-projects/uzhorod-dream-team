@@ -75,3 +75,8 @@ __pycache__/
 *~
 .DS_Store
 .claude/settings.local.json
+
+# --- other stuff ---
+docs/
+scripts/
+CLAUDE.md
