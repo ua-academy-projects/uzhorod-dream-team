@@ -11,19 +11,11 @@ variable "instances" {
 }
 
 variable "roles" {
-  description = "VM role => IAM roles of its account: on the project, on the artifacts, on every secret (config.json iam.roles)"
+  description = "VM role => IAM of its account (config.json iam.roles); AWS uses aws_policies only"
   type = map(object({
     project      = optional(list(string), [])
-    artifacts    = optional(list(string), [])
-    secrets      = optional(list(string), [])
     aws_policies = optional(list(string), [])
   }))
-}
-
-variable "secret_ids" {
-  description = "Secret name => ARN (the secrets module); a role with secrets may read each of them"
-  type        = map(string)
-  default     = {}
 }
 
 variable "ssh_user" {

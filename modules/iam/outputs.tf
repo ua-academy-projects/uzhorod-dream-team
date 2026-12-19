@@ -1,6 +1,6 @@
 output "access" {
   description = "Cloud => { user, public_key, key_name (AWS key pair) }"
-  value       = merge(concat([{}], module.gcp[*].access, module.aws[*].access)...)
+  value       = merge(concat([{}], module.gcp[*].access, module.aws[*].access, module.azure[*].access)...)
 }
 
 output "service_accounts" {

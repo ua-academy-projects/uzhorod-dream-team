@@ -3,9 +3,11 @@ module "gcp" {
   source = "./gcp"
   count  = contains(var.clouds, "gcp") ? 1 : 0
 
-  name    = var.name
-  region  = var.gcp.region
-  subnets = var.gcp.subnets
+  name         = var.name
+  region       = var.gcp.region
+  subnets      = var.gcp.subnets
+  pod_cidr     = var.pod_cidr
+  service_cidr = var.service_cidr
 }
 
 module "aws" {

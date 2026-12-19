@@ -2,11 +2,16 @@
   "name": "k3s",
   "default_provider": "gcp",
   "storage": {
-    "bucket": "yourbacket",
-    "state_prefix": "k3s",
-    "artifacts_prefix": "artifacts"
+    "bucket": "yourbacket"
   },
-  "secrets": ["db-password", "db-url", "cloudflare-api-token", "rabbitmq-user", "rabbitmq-password", "rabbitmq-url"],
+  "secrets": {
+    "db-password": { "cluster": false },
+    "db-url": { "cluster": true },
+    "cloudflare-api-token": { "cluster": true },
+    "rabbitmq-user": { "cluster": true },
+    "rabbitmq-password": { "cluster": true },
+    "rabbitmq-url": { "cluster": true }
+  },
   "providers": {
     "gcp": {
       "project_id": "yourproject",
@@ -24,7 +29,8 @@
       "sizes": {
         "micro": "e2-micro",
         "small": "e2-small",
-        "medium": "e2-medium"
+        "medium": "e2-medium",
+        "large": "e2-standard-2"
       },
       "disk_types": {
         "balanced": "pd-balanced"
@@ -68,6 +74,37 @@
         "small": "db.t3.small",
         "medium": "db.t3.medium"
       }
+    },
+    "azure": {
+      "subscription_id": "your-subscription-id",
+      "region": "polandcentral",
+      "cidr": "10.30.0.0/16",
+      "zones": {
+        "a": "1",
+        "b": "2",
+        "c": "3"
+      },
+      "subnets": {
+        "private": { "name": "private-subnet", "cidr": "10.30.10.0/24" },
+        "public": { "name": "public-subnet", "cidr": "10.30.20.0/24" }
+      },
+      "sizes": {
+        "micro": "Standard_B1ms",
+        "small": "Standard_B2ls_v2",
+        "medium": "Standard_B2s_v2"
+      },
+      "disk_types": {
+        "balanced": "StandardSSD_LRS"
+      },
+      "images": {
+        "ubuntu-24.04": { "publisher": "Canonical", "offer": "ubuntu-24_04-lts", "sku": "server" },
+        "ubuntu-26.04": { "publisher": "Canonical", "offer": "ubuntu-26_04-lts", "sku": "server" }
+      },
+      "db_sizes": {
+        "micro": "B_Standard_B1ms",
+        "small": "B_Standard_B2s",
+        "medium": "GP_Standard_D2ds_v5"
+      }
     }
   },
   "defaults": {
@@ -104,8 +141,8 @@
   },
   "iam": {
     "roles": {
-      "k3s-control-plane": { "project": ["roles/artifactregistry.viewer"], "artifacts": ["roles/storage.objectViewer"], "secrets": ["roles/secretmanager.secretAccessor"] },
-      "k3s-worker-node": { "project": ["roles/artifactregistry.viewer", "roles/logging.logWriter", "roles/monitoring.metricWriter"], "artifacts": ["roles/storage.objectViewer"], "secrets": ["roles/secretmanager.secretAccessor"] }
+      "k3s-control-plane": { "project": [] },
+      "k3s-worker-node": { "project": ["roles/logging.logWriter", "roles/monitoring.metricWriter"] }
     }
   },
   "load_balancer": {
@@ -128,30 +165,45 @@
     "zone": "yourdomain.com",
     "domains": ["osm.yourdomain.com"]
   },
-  "k3s": {
-    "version": "v1.37.2+k3s1",
-    "first_server": "k3s-control-plane-1",
-    "write_kubeconfig_mode": "644",
-    "tls_san": [],
+  "kubernetes": {
+    "engine": "k3s",
     "kubeconfig": "~/.kube/k3s-gcp.yaml",
+    "pod_cidr": "10.42.0.0/16",
+    "service_cidr": "10.43.0.0/16",
     "helm_charts": [
       { "name": "cert-manager", "chart": "cert-manager", "repo": "https://charts.jetstack.io", "version": "v1.19.1", "namespace": "cert-manager", "values": { "crds": { "enabled": true } } },
-      { "name": "external-secrets", "chart": "external-secrets", "repo": "https://charts.external-secrets.io", "version": "2.15.0", "namespace": "external-secrets", "values": { "installCRDs": true } }
+      { "name": "external-secrets", "chart": "external-secrets", "repo": "https://charts.external-secrets.io", "version": "2.15.0", "namespace": "external-secrets", "values": { "installCRDs": true } },
+      {
+        "name": "traefik", "chart": "traefik", "repo": "https://traefik.github.io/charts", "version": "43.3.0", "namespace": "traefik",
+        "values": {
+          "deployment": { "kind": "DaemonSet" },
+          "service": { "spec": { "externalTrafficPolicy": "Local" } },
+          "ports": { "web": { "http": { "redirections": { "entryPoint": { "to": "websecure", "scheme": "https", "permanent": true } } } } }
+        }
+      }
     ],
-    "bastion_ports": [
-      "22",
-      "6443"
-    ],
-    "cluster_ports": {
-      "tcp": [
-        "6443",
-        "2379-2380",
-        "10250"
-      ],
-      "udp": [
-        "8472",
-        "51820"
-      ]
+    "k3s": {
+      "version": "v1.37.2+k3s1",
+      "first_server": "k3s-control-plane-1",
+      "write_kubeconfig_mode": "644",
+      "tls_san": [],
+      "bastion_ports": ["22", "6443"],
+      "cluster_ports": {
+        "tcp": ["6443", "2379-2380", "10250"],
+        "udp": ["8472", "51820"]
+      }
+    },
+    "managed": {
+      "version": "auto",
+      "maintenance_window": {
+        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        "start_utc": "02:00",
+        "duration_hours": 4
+      },
+      "deletion_protection": false,
+      "node_pools": {
+        "workers": { "size": "large", "zones": ["a", "b"], "nodes_per_zone": 1, "disk_size_gb": 30, "disk_type": "balanced" }
+      }
     }
   },
   "tls": {
@@ -173,6 +225,7 @@
   },
   "managed_db": {
     "enabled": true,
+    "cloud": "gcp",
     "engine": "postgres",
     "version": 18,
     "size": "small",

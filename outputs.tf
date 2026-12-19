@@ -14,9 +14,68 @@ output "access" {
     error_message = "ssh.bastion_from must not contain 0.0.0.0/0."
   }
 
+  # the id of the Workload Identity pool, <name>-clusters-<4 hex>: up to 32 characters, "gcp-" is reserved by Google.
+  # The id is unknown until apply, so the provider cannot check it in the plan
   precondition {
-    condition     = alltrue([for c in local.clouds : contains(["gcp", "aws"], c)])
-    error_message = "Only the clouds gcp and aws are supported."
+    condition     = length(local.name) <= 18 && !startswith(local.name, "gcp-")
+    error_message = "name: up to 18 characters and not starting with gcp- (the id of the Workload Identity pool is <name>-clusters-<hex>, 32 characters at most)."
+  }
+
+  precondition {
+    condition     = contains(["k3s", "managed"], local.kubernetes.engine)
+    error_message = "kubernetes.engine: k3s or managed."
+  }
+
+  precondition {
+    condition     = !local.managed || local.cluster_cloud == "gcp"
+    error_message = "kubernetes.engine = managed is only available in GCP for now: default_provider must be gcp."
+  }
+
+  precondition {
+    condition     = !local.managed || length([for vm in values(local.instances) : vm if contains(["k3s-control-plane", "k3s-worker-node"], vm.role)]) == 0
+    error_message = "kubernetes.engine = managed: the nodes are kubernetes.managed.node_pools, remove the k3s-control-plane and k3s-worker-node VMs from instances."
+  }
+
+  precondition {
+    condition     = var.tailscale_oauth_client_id != null
+    error_message = "tailscale_oauth_client_id (terraform.tfvars) is required: the API of the cluster is private, Ansible and kubectl reach it only through Tailscale."
+  }
+
+  # a key of an older schema, or a typo, would otherwise be ignored in silence
+  precondition {
+    condition = !local.managed || try(
+      length(setsubtract(keys(local.kubernetes.managed), ["version", "maintenance_window", "deletion_protection", "node_pools"])) == 0
+      && alltrue([
+        for pool in values(local.kubernetes.managed.node_pools) :
+        length(setsubtract(keys(pool), ["size", "zones", "nodes_per_zone", "disk_size_gb", "disk_type"])) == 0
+      ]), false
+    )
+    error_message = "kubernetes.managed: unknown keys. Allowed: version, maintenance_window, deletion_protection, node_pools.<name>.{size, zones, nodes_per_zone, disk_size_gb, disk_type}. Gone: zone (the zones are those of the pools), release_channel (now version = auto), node_pools.*.count (now nodes_per_zone), node_pools.*.role (Terraform makes the account of the nodes), traefik_version (now an entry of kubernetes.helm_charts)."
+  }
+
+  precondition {
+    condition     = !local.managed || try(local.kubernetes.managed.version == "auto", false)
+    error_message = "kubernetes.managed.version: only \"auto\" (the cloud upgrades the cluster by itself), anything else is not supported yet."
+  }
+
+  precondition {
+    condition     = !local.managed || local.maintenance_window_valid
+    error_message = "kubernetes.managed.maintenance_window: null (the cloud decides) or { days = some of mon, tue, wed, thu, fri, sat, sun, without repeats; start_utc = HH:MM; duration_hours = a whole number from 4 to 24 }. GKE needs at least 48 hours of maintenance in any 92 days and counts only windows of 4 hours or more."
+  }
+
+  # e2-standard-2 or bigger: GKE reserves about half of the CPU of a shared-core machine
+  precondition {
+    condition = !local.managed || local.cluster_cloud != "gcp" || (
+      length(local.node_pools) > 0
+      && alltrue([for pool in values(local.node_pools) : pool.machine_type != null])
+      && alltrue([
+        for key in keys(local.node_pool_machines) : anytrue([
+          for t in data.google_compute_machine_types.node_pools[key].machine_types :
+          !t.is_shared_cpus && t.guest_cpus >= 2 && t.memory_mb >= 8192
+        ])
+      ])
+    )
+    error_message = "kubernetes.managed.node_pools: at least one pool, and the size of each a key of providers.gcp.sizes not smaller than e2-standard-2 (2 vCPU, 8 GB, not shared-core), available in every zone of the pool."
   }
 
   precondition {
@@ -45,19 +104,19 @@ output "access" {
   }
 
   precondition {
-    condition     = length([for vm in values(local.instances) : vm if vm.role == "k3s-control-plane"]) % 2 == 1
+    condition     = local.managed || length([for vm in values(local.instances) : vm if vm.role == "k3s-control-plane"]) % 2 == 1
     error_message = "Embedded etcd needs an odd number of control-plane nodes."
   }
 
   precondition {
-    condition     = try(local.instances[local.config.k3s.first_server].role == "k3s-control-plane", false)
-    error_message = "k3s.first_server must be a key of instances with role = k3s-control-plane."
+    condition     = local.managed || try(local.instances[local.kubernetes.k3s.first_server].role == "k3s-control-plane", false)
+    error_message = "kubernetes.k3s.first_server must be a key of instances with role = k3s-control-plane."
   }
 
   precondition {
     condition = alltrue(flatten([
       for grants in values(local.config.iam.roles) : [
-        for role in concat(try(grants.project, []), try(grants.artifacts, []), try(grants.secrets, [])) :
+        for role in try(grants.project, []) :
         can(regex("^(roles|projects/[^/]+/roles|organizations/[^/]+/roles)/", role))
       ]
     ]))
@@ -65,7 +124,7 @@ output "access" {
   }
 
   precondition {
-    condition = alltrue([
+    condition = local.managed || alltrue([
       for lb in values(local.config.load_balancer) :
       length([for vm in values(local.instances) : vm if vm.role == lb.role]) > 0
     ])
@@ -73,8 +132,40 @@ output "access" {
   }
 
   precondition {
-    condition     = alltrue([for name in keys(local.secret_values) : contains(local.config.secrets, name)])
-    error_message = "A secret with a value must be in config.json secrets."
+    condition = alltrue(flatten([
+      for grants in values(local.config.iam.roles) : [
+        for role in try(grants.project, []) : !can(regex("^roles/(owner|editor|viewer|storage[.]|secretmanager[.]|artifactregistry[.])", role))
+      ]
+    ]))
+    error_message = "iam.roles.*.project: no role on the bucket (the state, with the secrets, is there), the secrets or the images: the cluster reads them through Workload Identity Federation, the VM account is reachable by every pod."
+  }
+
+  precondition {
+    condition = alltrue(flatten([
+      for grants in values(local.config.iam.roles) : [
+        for role in try(grants.project, []) : !startswith(role, "roles/container.")
+      ]
+    ]))
+    error_message = "iam.roles.*.project: no roles/container.*. iam.roles is for the VMs of instances only, and the VM account is reachable by every pod; the nodes of a managed cluster have an account of their own (modules/kubernetes), without configuration."
+  }
+
+  precondition {
+    condition     = alltrue([for grants in values(local.config.iam.roles) : length(setsubtract(keys(grants), ["project", "aws_policies"])) == 0])
+    error_message = "iam.roles.*: only `project` (GCP) and `aws_policies` (AWS); `artifacts` and `secrets` are gone, the cluster uses Workload Identity Federation."
+  }
+
+  precondition {
+    condition     = length(local.cidr_overlaps) == 0
+    error_message = "Overlapping networks (providers.<cloud>.cidr of the clouds in use, managed_db.peering_cidr, pods and services of the cluster ${join(" and ", local.cluster_cidrs)}): ${join(", ", [for i in range(0, length(local.cidr_overlaps), 2) : "${local.cidr_overlaps[i]} and ${local.cidr_overlaps[i + 1]}"])}."
+  }
+
+  precondition {
+    condition = !(local.db.enabled && local.db_cloud == "azure") || (
+      can(cidrhost("${local.db_private_ip}/32", 0))
+      && cidrhost("${local.db_private_ip}/${split("/", local.azure.subnets.private.cidr)[1]}", 0) == cidrhost(local.azure.subnets.private.cidr, 0)
+      && (local.cluster_cloud != "azure" || local.db_private_ip != local.config.load_balancer.internal.address)
+    )
+    error_message = "managed_db.private_ip (Azure, default: host 200 of the private subnet) must be in providers.azure.subnets.private and not the address of the internal load balancer."
   }
 }
 
@@ -96,22 +187,42 @@ output "bastion_ips" {
 }
 
 output "api_address" {
-  description = "Address of the k8s API (internal LB): an IP in GCP, a DNS name in AWS. Ansible adds it to tls-san and the kubeconfig; from your machine through Tailscale"
-  value       = module.loadbalancing.api_address
+  description = "Private address of the k8s API; from your machine through Tailscale. k3s: the internal LB (an IP in GCP, a DNS name in AWS), Ansible adds it to tls-san and the kubeconfig; managed: the endpoint of the cluster"
+  value       = local.api_address
 }
 
 output "ingress_address" {
-  description = "Address of the external load balancer (ingress): an IP in GCP, a DNS name in AWS"
-  value       = module.loadbalancing.ingress_address
+  description = "Address of the external load balancer (ingress): an IP in GCP, a DNS name in AWS. Managed: a static IP for the Service of Traefik"
+  value       = local.ingress_address
 }
 
 output "api_endpoint" {
-  value = "https://${module.loadbalancing.api_address}:6443"
+  value = try("https://${local.api_address}${local.managed ? "" : ":6443"}", null)
+}
+
+output "managed_cluster" {
+  description = "Managed cluster: { name, location (region), issuer (OIDC), ingress_address_name (static IP, for the Service of Traefik) } (null for k3s)"
+  value       = try({ for k in ["name", "location", "issuer", "ingress_address_name"] : k => module.kubernetes.cluster[k] }, null)
+}
+
+output "ingress_cidrs" {
+  description = "Managed cluster: load_balancer.external.source_ranges with MY_IP resolved, for loadBalancerSourceRanges of Traefik (null for k3s: there it is a firewall rule)"
+  value       = local.managed ? local.ingress_cidrs : null
 }
 
 output "tailscale_routes" {
   description = "Routes the bastions advertise in the tailnet"
-  value       = [for cloud in local.clouds : local.config.providers[cloud].cidr]
+  value       = distinct(flatten(values(local.bastion_routes)))
+}
+
+output "bastion_routes" {
+  description = "Cloud => routes its bastion advertises (ansible role ian.main.bastion)"
+  value       = local.bastion_routes
+}
+
+output "database_cloud" {
+  description = "Cloud of the managed database (null without one); in another cloud than the cluster it is reached through the bastions"
+  value       = local.db.enabled ? local.db_cloud : null
 }
 
 output "tailscale_authkey" {
@@ -128,4 +239,19 @@ output "managed_db" {
 output "managed_db_password" {
   value     = module.database.password
   sensitive = true
+}
+
+output "wif_pool" {
+  description = "Workload Identity pool of the cluster: <name>-clusters-<hex>, a new one for another engine or cloud"
+  value       = local.wif_pool
+}
+
+output "wif_provider" {
+  description = "OIDC provider of this cluster in the pool (managed: created by Terraform; k3s: by Ansible, ian.main.k3s, tasks_from: wif)"
+  value       = local.wif_provider
+}
+
+output "wif_audience" {
+  description = "Audience External Secrets asks tokens for (the ClusterSecretStore and gar-pull of the ansible role platform). Known before the provider exists."
+  value       = "//iam.googleapis.com/projects/${data.google_project.current.number}/locations/global/workloadIdentityPools/${local.wif_pool}/providers/${local.wif_provider}"
 }

@@ -2,6 +2,12 @@ variable "name" {
   type = string
 }
 
+variable "managed" {
+  description = "A managed cluster: GKE creates the rules of its nodes and load balancers itself, those for k3s are left out"
+  type        = bool
+  default     = false
+}
+
 variable "network_name" {
   type = string
 }

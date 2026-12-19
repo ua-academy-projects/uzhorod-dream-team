@@ -32,8 +32,12 @@ resource "google_compute_firewall" "tailscale" {
   }
 }
 
+# The four rules below are for k3s only (count): GKE creates its own for a managed cluster.
+
 # SSH and API from the bastion to the nodes (also everything from the tailnet: the bastion source-NATs it)
 resource "google_compute_firewall" "bastion_to_nodes" {
+  count = var.managed ? 0 : 1
+
   name        = "${var.name}-allow-bastion"
   network     = var.network_name
   direction   = "INGRESS"
@@ -48,6 +52,8 @@ resource "google_compute_firewall" "bastion_to_nodes" {
 
 # Traffic inside the cluster
 resource "google_compute_firewall" "cluster" {
+  count = var.managed ? 0 : 1
+
   name        = "${var.name}-allow-cluster"
   network     = var.network_name
   direction   = "INGRESS"
@@ -71,6 +77,8 @@ resource "google_compute_firewall" "cluster" {
 
 # Health checks of the passthrough NLBs (internal and external)
 resource "google_compute_firewall" "health_check" {
+  count = var.managed ? 0 : 1
+
   name          = "${var.name}-allow-lb-health"
   network       = var.network_name
   direction     = "INGRESS"
@@ -85,6 +93,8 @@ resource "google_compute_firewall" "health_check" {
 
 # Clients of the external load balancer: passthrough, so the source is the real client address
 resource "google_compute_firewall" "ingress" {
+  count = var.managed ? 0 : 1
+
   name          = "${var.name}-allow-ingress"
   network       = var.network_name
   direction     = "INGRESS"

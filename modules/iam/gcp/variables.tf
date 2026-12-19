@@ -6,16 +6,6 @@ variable "project_id" {
   type = string
 }
 
-variable "bucket" {
-  description = "The bucket of the project (config.json storage.bucket): the state and the artifacts the nodes download"
-  type        = string
-}
-
-variable "artifacts_prefix" {
-  description = "Prefix of the artifacts in the bucket; the artifacts roles are granted on these objects only (the state is in the same bucket)"
-  type        = string
-}
-
 variable "instances" {
   description = "VM name => { cloud, role }; the role (config.json instances.<name>.role) decides what the VM account gets"
   type = map(object({
@@ -25,18 +15,10 @@ variable "instances" {
 }
 
 variable "roles" {
-  description = "VM role => IAM roles of its account: on the project, on the artifacts (a prefix of the bucket), on every secret (config.json iam.roles)"
+  description = "Role of a VM => project roles of its account (config.json iam.roles)"
   type = map(object({
-    project   = optional(list(string), [])
-    artifacts = optional(list(string), [])
-    secrets   = optional(list(string), [])
+    project = optional(list(string), [])
   }))
-}
-
-variable "secret_ids" {
-  description = "Secret name => secret id (the secrets module); the secret roles are granted on each of them"
-  type        = map(string)
-  default     = {}
 }
 
 variable "ssh_user" {

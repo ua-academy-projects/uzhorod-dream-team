@@ -3,6 +3,7 @@ module "gcp" {
   count  = contains(var.clouds, "gcp") ? 1 : 0
 
   name                  = var.name
+  managed               = var.managed
   network_name          = var.networks.gcp != null ? var.networks.gcp.name : null
   forward_cidrs         = try(var.database.forward.cloud, "") == "gcp" ? var.database.forward.cidrs : []
   database_port         = var.database.port

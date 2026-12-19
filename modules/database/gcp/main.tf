@@ -79,4 +79,8 @@ resource "google_sql_user" "app" {
   name     = var.settings.user
   instance = google_sql_database_instance.db.name
   password = random_password.user.result
+
+  # PostgreSQL refuses to drop a role that owns tables (osm-history creates them), and Terraform may delete the user before
+  # the database. The user goes away with the instance.
+  deletion_policy = "ABANDON"
 }

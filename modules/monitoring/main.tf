@@ -104,7 +104,7 @@ resource "google_monitoring_alert_policy" "cloudsql_disk" {
   }
 
   documentation {
-    content   = "The disk of Cloud SQL ${var.database_instance} is more than ${local.disk.threshold * 100}% full: raise managed_db.disk_size_gb in config.json and tofu apply."
+    content   = "The disk of Cloud SQL ${var.database_instance} is more than ${local.disk.threshold * 100}% full: raise managed_db.disk_size_gb in config.json and terraform apply."
     mime_type = "text/markdown"
   }
 }

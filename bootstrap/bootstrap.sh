@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# bootstrap: only what OpenTofu cannot create for itself. Values come from ../config.json; bootstrap.env holds only billing / org.
-#   GCP (always): project + billing, APIs, THE bucket of the project (state under storage.state_prefix, artifacts under
-#                 storage.artifacts_prefix) and ONE service account (terraform) that OpenTofu impersonates.
-#   AWS (when a VM of config.json is in AWS, or with --aws): ONE IAM role (<name>-terraform) that OpenTofu assumes.
-# Everything else (VPCs, VMs, their service accounts / instance profiles and roles, secrets, ...) is OpenTofu.
+# bootstrap: only what Terraform cannot create for itself. Values come from ../config.json; bootstrap.env holds only billing / org.
+#   GCP (always): project + billing, APIs, THE bucket of the project (the state, under the prefix of backend.tf), ONE service account (terraform) that Terraform and Ansible impersonate.
+#   AWS (when a VM of config.json is in AWS, or with --aws): ONE IAM role (<name>-terraform) that Terraform assumes.
+# Everything else (VPCs, VMs, their service accounts / instance profiles and roles, secrets, the Workload Identity pool, ...) is Terraform.
 # Idempotent: safe to re-run, and works against an already existing project / account.
 #   bootstrap/bootstrap.sh [--aws]
 set -euo pipefail
@@ -11,6 +10,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 
 APIS=(
   compute.googleapis.com
+  container.googleapis.com # GKE (kubernetes.engine = managed)
   iam.googleapis.com
   iamcredentials.googleapis.com # service account impersonation
   cloudresourcemanager.googleapis.com
@@ -19,14 +19,16 @@ APIS=(
   sqladmin.googleapis.com
   servicenetworking.googleapis.com # private IP of Cloud SQL
   secretmanager.googleapis.com
+  sts.googleapis.com # Workload Identity Federation of the clusters
   artifactregistry.googleapis.com
   logging.googleapis.com
   monitoring.googleapis.com
 )
 
-# wide on purpose: OpenTofu also manages IAM (modules/iam), Cloud SQL, secrets and monitoring
+# wide on purpose: Terraform also manages IAM (modules/iam), Cloud SQL, secrets and monitoring
 GCP_ROLES=(
   roles/compute.admin
+  roles/container.admin # GKE; not clusterAdmin: Ansible creates CRDs and ClusterRoles in the cluster
   roles/storage.admin
   roles/iam.serviceAccountUser
   roles/iam.serviceAccountAdmin
@@ -35,6 +37,7 @@ GCP_ROLES=(
   roles/servicenetworking.networksAdmin
   roles/serviceusage.serviceUsageAdmin
   roles/secretmanager.admin
+  roles/iam.workloadIdentityPoolAdmin # the pool of the cluster (Terraform) and its OIDC provider (Ansible, ian.main.k3s tasks_from: wif)
   roles/monitoring.admin     # alert policies, notification channels (modules/monitoring)
   roles/logging.configWriter # log-based metrics (modules/monitoring)
 )
@@ -44,7 +47,6 @@ AWS_POLICIES=(
   arn:aws:iam::aws:policy/AmazonEC2FullAccess # VPC, subnets, NAT, security groups, key pair, instances
   arn:aws:iam::aws:policy/ElasticLoadBalancingFullAccess
   arn:aws:iam::aws:policy/AmazonRDSFullAccess
-  arn:aws:iam::aws:policy/SecretsManagerReadWrite
   arn:aws:iam::aws:policy/IAMFullAccess
   arn:aws:iam::aws:policy/AmazonSSMReadOnlyAccess # the Ubuntu AMI ids are SSM parameters
 )
@@ -74,11 +76,9 @@ load_config() {
   PROJECT_ID=$(cfg .providers.gcp.project_id)
   REGION=$(cfg .providers.gcp.region)
   BUCKET=$(cfg .storage.bucket)
-  STATE_PREFIX=$(cfg .storage.state_prefix)
-  ARTIFACTS_PREFIX=$(cfg .storage.artifacts_prefix)
   AWS_REGION=$(jq -r '.providers.aws.region // empty' "$CONFIG")
   # the clouds in use, as main.tf: default_provider + the cloud of every instance (default: default_provider)
-  CLOUDS=$(jq -r '.default_provider as $d | [$d] + [.instances[] | .cloud // $d] | unique | join(" ")' "$CONFIG")
+  CLOUDS=$(jq -r '.default_provider as $d | [$d] + [(.instances // {})[] | .cloud // $d] | unique | join(" ")' "$CONFIG")
 
   # optional: only needed to create the project or to link billing
   if [ -f bootstrap.env ]; then
@@ -91,6 +91,7 @@ load_config() {
 
   SA="terraform@${PROJECT_ID}.iam.gserviceaccount.com"
   P=(--project "$PROJECT_ID" --quiet)
+  REPOSITORY=osm # the images of charts/osm, local.repository of main.tf
   OUT_DIR=..
   AWS_ROLE_ARN=
 
@@ -128,8 +129,8 @@ enable_apis() {
 }
 
 create_bucket() {
-  step "GCP 3. bucket gs://${BUCKET} (state: ${STATE_PREFIX}/, artifacts: ${ARTIFACTS_PREFIX}/)"
-  # uniform access is required: the VMs may read the artifacts prefix only, through an IAM condition (modules/iam)
+  step "GCP 3. bucket gs://${BUCKET} (the state, see backend.tf)"
+  # uniform access, no public access: the state holds the secrets; nothing but terraform@ (and the owners) reads it
   gcloud storage buckets describe "gs://$BUCKET" "${P[@]}" >/dev/null 2>&1 \
     || gcloud storage buckets create "gs://$BUCKET" "${P[@]}" --location="$REGION" \
       --uniform-bucket-level-access --public-access-prevention
@@ -146,7 +147,7 @@ create_bucket() {
 create_service_account() {
   step "GCP 4. service account ${SA}"
   gcloud iam service-accounts describe "$SA" "${P[@]}" >/dev/null 2>&1 \
-    || gcloud iam service-accounts create terraform "${P[@]}" --display-name="OpenTofu"
+    || gcloud iam service-accounts create terraform "${P[@]}" --display-name="Terraform"
 
   for role in "${GCP_ROLES[@]}"; do
     echo "    ${role}"
@@ -157,6 +158,30 @@ create_service_account() {
   echo "    ${ME} may act as it (roles/iam.serviceAccountTokenCreator)"
   retry gcloud iam service-accounts add-iam-policy-binding "$SA" "${P[@]}" \
     --member="$ME" --role=roles/iam.serviceAccountTokenCreator >/dev/null
+}
+
+# Terraform grants the clusters read access to the repository of the images; only this repository, not the project
+grant_repository_admin() {
+  step "GCP 5. ${SA} manages the IAM of the Artifact Registry repository ${REPOSITORY}"
+  if gcloud artifacts repositories describe "$REPOSITORY" --location="$REGION" "${P[@]}" >/dev/null 2>&1; then
+    retry gcloud artifacts repositories add-iam-policy-binding "$REPOSITORY" --location="$REGION" "${P[@]}" \
+      --member="serviceAccount:$SA" --role=roles/artifactregistry.admin >/dev/null
+  else
+    echo "warning: no repository ${REPOSITORY} in ${REGION}: create it, push the images, run bootstrap again" >&2
+  fi
+}
+
+# Editor reads and writes the bucket, so whoever runs as the default service account can read the state (the secrets are in
+# it) or change it. Only reported: removing a role is your decision.
+check_default_service_account() {
+  local number member
+  number=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
+  member="serviceAccount:${number}-compute@developer.gserviceaccount.com"
+  [ -n "$(gcloud projects get-iam-policy "$PROJECT_ID" --flatten='bindings[].members' \
+    --filter="bindings.role=roles/editor AND bindings.members=${member}" --format='value(bindings.role)')" ] || return 0
+  echo
+  echo "warning: the default compute service account is an Editor and can write to the state bucket. Remove the role:" >&2
+  echo "  gcloud projects remove-iam-policy-binding ${PROJECT_ID} --member=${member} --role=roles/editor" >&2
 }
 
 # ---- AWS ---------------------------------------------------------------------------------------------------------
@@ -188,7 +213,7 @@ aws_role() {
   else
     echo "    trust: ${principal}"
     aws iam create-role --role-name "$role" --assume-role-policy-document "$trust" \
-      --description "OpenTofu of ${NAME} (bootstrap/bootstrap.sh)" --tags Key=project,Value="$NAME" >/dev/null
+      --description "Terraform of ${NAME} (bootstrap/bootstrap.sh)" --tags Key=project,Value="$NAME" >/dev/null
   fi
 
   for policy in "${AWS_POLICIES[@]}"; do
@@ -209,11 +234,13 @@ write_terraform_env() {
   local env="$OUT_DIR/terraform.env"
   install -m 600 /dev/null "$env"
   {
-    echo "# Generated by bootstrap/bootstrap.sh. Do NOT commit (git-ignored). Before OpenTofu (and ansible, which reads its outputs):"
+    echo "# Generated by bootstrap/bootstrap.sh. Do NOT commit (git-ignored). Before Terraform (and ansible, which reads its outputs):"
     echo "#   source terraform.env"
-    echo "# OpenTofu then acts AS ${SA} (impersonation: your login + short-lived tokens, no key file)"
+    echo "# Terraform then acts AS ${SA} (impersonation: your login + short-lived tokens, no key file)"
     echo "export GOOGLE_IMPERSONATE_SERVICE_ACCOUNT=\"${SA}\""
     echo "export GOOGLE_BACKEND_IMPERSONATE_SERVICE_ACCOUNT=\"${SA}\""
+    echo "# Ansible passes it to gcloud (--impersonate-service-account) for the Workload Identity provider of the cluster"
+    echo "export OSM_GCP_ADMIN_SA=\"${SA}\""
     if [ -n "$AWS_ROLE_ARN" ]; then
       echo "# ... and in AWS it assumes this role with your AWS credentials (provider \"aws\" in main.tf)"
       echo "export TF_VAR_aws_role_arn=\"${AWS_ROLE_ARN}\""
@@ -226,13 +253,13 @@ summary() {
   echo "==> done"
   echo
   echo "project   ${PROJECT_ID} (${REGION})"
-  echo "bucket    gs://${BUCKET}   state: ${STATE_PREFIX}/   artifacts: ${ARTIFACTS_PREFIX}/"
-  echo "tofu as   ${SA}"
+  echo "bucket    gs://${BUCKET}   state: see backend.tf"
+  echo "terraform as ${SA}"
   [ -z "$AWS_ROLE_ARN" ] || echo "aws role  ${AWS_ROLE_ARN}"
   echo
   echo "next:"
-  echo "  gcloud storage cp bins/auth-provider-gcp gs://${BUCKET}/${ARTIFACTS_PREFIX}/   # credential provider of the nodes"
-  echo "  source terraform.env && tofu init && tofu apply"
+  echo "  source terraform.env"
+  echo "  terraform init && terraform apply"
   echo "  cd ansible && ansible-playbook ian.main.site"
 }
 
@@ -241,7 +268,7 @@ main() {
   for arg in "$@"; do
     case $arg in
     --aws) force_aws=true ;;
-    -h | --help) sed -n '2,8p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,7p' "$0"; exit 0 ;;
     *) die "unknown argument: $arg" ;;
     esac
   done
@@ -251,6 +278,8 @@ main() {
   enable_apis
   create_bucket
   create_service_account
+  grant_repository_admin
+  check_default_service_account
   if $force_aws || [[ " $CLOUDS " == *" aws "* ]]; then
     aws_role
   else
