@@ -77,7 +77,7 @@
     },
     "azure": {
       "subscription_id": "your-subscription-id",
-      "region": "polandcentral",
+      "region": "southafricanorth",
       "cidr": "10.30.0.0/16",
       "zones": {
         "a": "1",
@@ -89,7 +89,7 @@
         "public": { "name": "public-subnet", "cidr": "10.30.20.0/24" }
       },
       "sizes": {
-        "micro": "Standard_B1ms",
+        "micro": "Standard_B2ts_v2",
         "small": "Standard_B2ls_v2",
         "medium": "Standard_B2s_v2"
       },
