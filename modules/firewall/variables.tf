@@ -12,6 +12,18 @@ variable "managed" {
   default     = false
 }
 
+variable "managed_cloud" {
+  description = "The cloud of the managed cluster, null for k3s. Azure: one NSG is on both subnets and ends with a deny, so AKS needs rules of its own there instead of those of k3s"
+  type        = string
+  default     = null
+}
+
+variable "pod_cidr" {
+  description = "Azure: range of the pods of AKS"
+  type        = string
+  default     = null
+}
+
 variable "networks" {
   description = "Output networks of the network module"
   type        = any

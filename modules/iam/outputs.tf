@@ -12,3 +12,8 @@ output "instance_profiles" {
   description = "AWS: VM name => instance profile name"
   value       = merge(concat([{}], module.aws[*].instance_profiles)...)
 }
+
+output "cluster_identity" {
+  description = "Azure: { id, tenant_id } of the identity of the managed cluster, ready to use: its roles are granted (null without AKS)"
+  value       = one(module.azure[*].cluster_identity)
+}

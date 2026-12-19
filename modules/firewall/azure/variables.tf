@@ -86,3 +86,25 @@ variable "database_client" {
   type        = string
   default     = null
 }
+
+variable "managed" {
+  description = "The managed cluster (AKS) is in this network: the rules of AKS instead of those of k3s"
+  type        = bool
+}
+
+variable "private_cidr" {
+  description = "The private subnet: the nodes of AKS and the private endpoint of its API"
+  type        = string
+}
+
+variable "pod_cidr" {
+  description = "Range of the pods of AKS (with managed)"
+  type        = string
+  default     = null
+}
+
+variable "ingress_address" {
+  description = "Public address of the ingress of AKS (with managed)"
+  type        = string
+  default     = null
+}

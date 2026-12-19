@@ -91,7 +91,8 @@
       "sizes": {
         "micro": "Standard_B2ts_v2",
         "small": "Standard_B2ls_v2",
-        "medium": "Standard_B2s_v2"
+        "medium": "Standard_B2s_v2",
+        "large": "Standard_D2as_v5"
       },
       "disk_types": {
         "balanced": "StandardSSD_LRS"
@@ -202,7 +203,7 @@
       },
       "deletion_protection": false,
       "node_pools": {
-        "workers": { "size": "large", "zones": ["a", "b"], "nodes_per_zone": 1, "disk_size_gb": 30, "disk_type": "balanced" }
+        "workers": { "size": "large", "zones": ["a", "b"], "nodes_per_zone": 1, "disk_size_gb": 30 }
       }
     }
   },

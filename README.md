@@ -60,7 +60,7 @@ node has no access to the secrets or the images, since on k3s every pod can take
 | `kubernetes.engine` | `k3s` or `managed` (only with `default_provider: gcp`) |
 | `kubernetes.kubeconfig` | where Ansible writes the kubeconfig on your machine |
 | `kubernetes.pod_cidr`, `service_cidr` | ranges of the pods and the services, both engines; fixed once the cluster exists |
-| `kubernetes.managed` | managed only: `version` (`auto`: the cloud upgrades), `maintenance_window` (`days`, `start_utc`, `duration_hours` from 4 to 24; `null`: whenever the cloud decides), `deletion_protection`, `node_pools` (`size` from `e2-standard-2` up, `zones`, `nodes_per_zone`). The control plane is regional |
+| `kubernetes.managed` | managed only: `version` (`auto`: the cloud upgrades), `maintenance_window` (`days`, `start_utc`, `duration_hours` from 4 to 24; `null`: whenever the cloud decides), `deletion_protection`, `node_pools` (name: up to 12 lowercase letters and digits; `size` from `e2-standard-2` up, `zones`, `nodes_per_zone`, `disk_size_gb`, optional `disk_type`, else `defaults.disk_type`). The control plane is regional |
 | `iam.roles` | project roles of the VMs of `instances` only. The nodes of a managed cluster have their own account, made by Terraform |
 | `providers.gcp.project_id`, `region`, `zones` | GCP project of the secrets, images and bucket; where a GCP cluster is created |
 | `providers.azure.subscription_id` | subscription of an Azure cluster |
@@ -69,7 +69,7 @@ node has no access to the secrets or the images, since on k3s every pod can take
 | `tls.issuer`, `tls.email` | Let's Encrypt `staging` or `prod`, ACME account email |
 | `ssh.public_key`, `ssh.bastion_from` | key for the VMs; who may ssh to the bastion (`MY_IP` = your current IP) |
 | `load_balancer.external.source_ranges` | who may reach 80/443 (`MY_IP` or CIDRs) |
-| `managed_db` | Postgres: `enabled`, `cloud` (default `default_provider`; another cloud gets its network and bastion, the nodes reach the database through the bastions), `size`, `disk_size_gb`, `deletion_protection`; Azure: `private_ip` of the private endpoint (default host 200 of the private subnet) |
+| `managed_db` | Postgres: `enabled`, `cloud` (default `default_provider`; another cloud gets its network and bastion, the nodes reach the database through the bastions; not for a managed cluster in GCP yet), `size`, `disk_size_gb`, `deletion_protection`; Azure: `private_ip` of the private endpoint (default host 200 of the private subnet) |
 | `monitoring.notification_emails`, `monitoring.alerts` | alert recipients, nginx 5xx share and Cloud SQL disk thresholds |
 | `instances` | k3s: the VMs of the nodes: role, zone, size. managed: `{}` |
 

@@ -51,6 +51,10 @@ module "azure" {
   region                = var.networks.azure != null ? var.networks.azure.region : null
   resource_group_name   = var.networks.azure != null ? var.networks.azure.resource_group_name : null
   subnet_ids            = var.networks.azure != null ? var.networks.azure.subnet_ids : {}
+  managed               = var.managed_cloud == "azure"
+  private_cidr          = var.networks.azure != null ? var.networks.azure.private_cidr : null
+  pod_cidr              = var.pod_cidr
+  ingress_address       = try(var.networks.azure.ingress.address, null)
   forward_cidrs         = try(var.database.forward.cloud, "") == "azure" ? var.database.forward.cidrs : []
   database_port         = var.database.port
   database_cidrs        = var.database.enabled && var.database.cloud == "azure" ? var.database.cidrs : []

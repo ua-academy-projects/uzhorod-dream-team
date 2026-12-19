@@ -15,3 +15,8 @@ variable "subnets" {
     name = string, cidr = string
   }))
 }
+
+variable "managed" {
+  description = "The managed cluster (AKS) is in this network"
+  type        = bool
+}

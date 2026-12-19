@@ -28,4 +28,5 @@ module "azure" {
   cidr    = var.azure.cidr
   subnets = var.azure.subnets
   region  = var.azure.region
+  managed = var.managed_cloud == "azure"
 }

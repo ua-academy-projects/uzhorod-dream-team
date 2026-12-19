@@ -21,3 +21,16 @@ resource "azurerm_subnet" "subnet" {
   # the network security group applies to private endpoints too (the database: modules/firewall/azure)
   private_endpoint_network_policies = "Enabled"
 }
+
+# The address of the ingress of AKS: the Service of Traefik takes it (ansible role platform), AKS builds the load balancer.
+# Here, not in modules/kubernetes: the security rules need it before the cluster.
+resource "azurerm_public_ip" "ingress" {
+  count = var.managed ? 1 : 0
+
+  name                = "${var.name}-aks-ingress"
+  location            = var.region
+  resource_group_name = azurerm_resource_group.uzhoroddreamteam_rg.name
+  allocation_method   = "Static"
+  sku                 = "Standard"
+  zones               = ["1", "2", "3"] # zone-redundant: Azure takes all three or a single one, whatever the zones of the nodes
+}

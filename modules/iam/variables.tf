@@ -33,3 +33,14 @@ variable "ssh_user" {
 variable "public_key_path" {
   type = string
 }
+
+variable "managed_cloud" {
+  description = "The cloud of the managed cluster, null for k3s"
+  type        = string
+  default     = null
+}
+
+variable "networks" {
+  description = "Output networks of the network module (Azure: the resource group the roles of the cluster are on)"
+  type        = any
+}

@@ -1,5 +1,6 @@
 # Identities: the ssh key for the VMs, an identity per VM with its permissions (GCP service account, AWS instance profile). The
-# nodes of a managed cluster are not here: modules/kubernetes makes their account.
+# nodes of a managed cluster are not here: modules/kubernetes makes their account (GKE). AKS needs an identity of the cluster
+# itself, with its roles in place before the cluster: that one is in ./azure.
 module "gcp" {
   source = "./gcp"
   count  = contains(var.clouds, "gcp") ? 1 : 0
@@ -26,6 +27,12 @@ module "aws" {
 module "azure" {
   source = "./azure"
   count  = contains(var.clouds, "azure") ? 1 : 0
+
+  name                = var.name
+  region              = var.networks.azure != null ? var.networks.azure.region : null
+  resource_group_name = var.networks.azure != null ? var.networks.azure.resource_group_name : null
+  resource_group_id   = var.networks.azure != null ? var.networks.azure.resource_group_id : null
+  managed             = var.managed_cloud == "azure"
 
   ssh_user        = var.ssh_user
   public_key_path = var.public_key_path

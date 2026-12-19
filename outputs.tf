@@ -53,6 +53,23 @@ output "access" {
     error_message = "kubernetes.managed: unknown keys. Allowed: version, maintenance_window, deletion_protection, node_pools.<name>.{size, zones, nodes_per_zone, disk_size_gb, disk_type}. Gone: zone (the zones are those of the pools), release_channel (now version = auto), node_pools.*.count (now nodes_per_zone), node_pools.*.role (Terraform makes the account of the nodes), traefik_version (now an entry of kubernetes.helm_charts)."
   }
 
+  # the strictest of the clouds (AKS), so that a config moves between them as it is
+  precondition {
+    condition     = alltrue([for name in keys(local.node_pools) : can(regex("^[a-z][a-z0-9]{0,11}$", name))])
+    error_message = "kubernetes.managed.node_pools: the name of a pool is 1 to 12 lowercase letters and digits, starting with a letter."
+  }
+
+  # here, not in the submodule: there a disk_type that is not set looks the same as a wrong one
+  precondition {
+    condition     = !local.managed || local.cluster_cloud != "azure" || alltrue([for pool in values(try(local.kubernetes.managed.node_pools, {})) : try(pool.disk_type, null) == null])
+    error_message = "kubernetes.managed.node_pools.*.disk_type: AKS has no choice of the disk type of the nodes, remove it."
+  }
+
+  precondition {
+    condition     = !local.managed || local.cluster_cloud != "gcp" || !local.db_remote
+    error_message = "managed_db.cloud: with kubernetes.engine = managed in GCP the database must be in gcp for now: the pods of GKE leave the cluster with their own addresses, which the bastions and the tailnet do not route."
+  }
+
   precondition {
     condition     = !local.managed || try(local.kubernetes.managed.version == "auto", false)
     error_message = "kubernetes.managed.version: only \"auto\" (the cloud upgrades the cluster by itself), anything else is not supported yet."

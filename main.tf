@@ -10,9 +10,12 @@ locals {
   # engine: k3s on the VMs of `instances`, or managed (GKE, node pools of kubernetes.managed)
   kubernetes = local.config.kubernetes
   managed    = local.kubernetes.engine == "managed"
-  gcp        = local.config.providers.gcp
-  aws        = local.config.providers.aws
-  azure      = local.config.providers.azure
+  # the cloud of a managed cluster, null for k3s: what the modules create for it, they create in this cloud only
+  managed_cloud = local.managed ? local.cluster_cloud : null
+
+  gcp   = local.config.providers.gcp
+  aws   = local.config.providers.aws
+  azure = local.config.providers.azure
 
   my_ip_cidr    = "${chomp(data.http.my_ip.response_body)}/32"
   bastion_cidrs = [for c in local.config.ssh.bastion_from : c == "MY_IP" ? local.my_ip_cidr : c]
@@ -65,13 +68,13 @@ locals {
   bastions  = { for name, vm in local.vm_specs : name => vm if vm.role == "bastion" }
 
   # node pools of a managed cluster, normalized as vm_specs; null = a key that is not in providers.<cloud> (checked in
-  # modules/kubernetes/<cloud>)
+  # modules/kubernetes/<cloud>). disk_type is optional, as in the VMs: defaults.disk_type
   node_pools = {
     for name, pool in try(local.kubernetes.managed.node_pools, {}) : name => merge(pool, {
       machine_type   = try(local.config.providers[local.cluster_cloud].sizes[pool.size], null)
       zones          = [for az in try(pool.zones, []) : try(local.config.providers[local.cluster_cloud].zones[az], null)]
       nodes_per_zone = try(pool.nodes_per_zone, null)
-      disk_type      = try(local.config.providers[local.cluster_cloud].disk_types[pool.disk_type], null)
+      disk_type      = try(local.config.providers[local.cluster_cloud].disk_types[try(coalesce(pool.disk_type), local.config.defaults.disk_type)], null)
     }) if local.managed
   }
 
@@ -214,18 +217,21 @@ module "iam" {
   roles           = local.config.iam.roles
   ssh_user        = local.config.ssh.user
   public_key_path = local.config.ssh.public_key
+  managed_cloud   = local.managed_cloud
+  networks        = module.network.networks
 }
 
 module "network" {
   source = "./modules/network"
 
-  clouds       = local.clouds
-  name         = local.name
-  gcp          = local.gcp
-  aws          = local.aws
-  azure        = local.azure
-  pod_cidr     = local.managed ? local.kubernetes.pod_cidr : null
-  service_cidr = local.managed ? local.kubernetes.service_cidr : null
+  clouds        = local.clouds
+  name          = local.name
+  gcp           = local.gcp
+  aws           = local.aws
+  azure         = local.azure
+  managed_cloud = local.managed_cloud
+  pod_cidr      = local.managed_cloud == "gcp" ? local.kubernetes.pod_cidr : null
+  service_cidr  = local.managed_cloud == "gcp" ? local.kubernetes.service_cidr : null
 }
 
 module "routes" {
@@ -251,6 +257,8 @@ module "firewall" {
   clouds            = local.clouds
   name              = local.name
   managed           = local.managed
+  managed_cloud     = local.managed_cloud
+  pod_cidr          = local.kubernetes.pod_cidr
   networks          = module.network.networks
   bastion_cidrs     = local.bastion_cidrs
   bastion_ports     = local.kubernetes.k3s.bastion_ports

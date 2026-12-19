@@ -32,3 +32,9 @@ variable "service_cidr" {
   type        = string
   default     = null
 }
+
+variable "managed_cloud" {
+  description = "The cloud of the managed cluster, null for k3s"
+  type        = string
+  default     = null
+}
