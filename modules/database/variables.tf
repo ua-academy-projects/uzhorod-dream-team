@@ -20,10 +20,10 @@ variable "networks" {
   type        = any
 }
 
-variable "client_security_group" {
-  description = "AWS: security group that may connect to the database (the nodes, or the bastion for a cluster in another cloud)"
-  type        = string
-  default     = null
+variable "client_security_groups" {
+  description = "AWS: tag => security group that may connect to the database (the bastion, and the nodes unless the cluster is in another cloud)"
+  type        = map(string)
+  default     = {}
 }
 
 variable "settings" {

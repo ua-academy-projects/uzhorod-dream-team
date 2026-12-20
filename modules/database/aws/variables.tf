@@ -11,9 +11,9 @@ variable "subnet_ids" {
   type        = list(string)
 }
 
-variable "client_security_group" {
-  description = "Security group that may connect (the nodes)"
-  type        = string
+variable "client_security_groups" {
+  description = "Tag => security group that may connect"
+  type        = map(string)
 }
 
 variable "settings" {

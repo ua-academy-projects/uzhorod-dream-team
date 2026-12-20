@@ -102,6 +102,9 @@ locals {
   db_cloud  = try(local.db.cloud, local.default_cloud)
   db_remote = local.db.enabled && local.db_cloud != local.cluster_cloud
   db_port   = 5432
+  # who may connect to it: the nodes (a remote cluster comes as the bastion, which source-NATs it) and the bastion, so that the
+  # tailnet reaches the database as it does in GCP, where no firewall rule is in the way of Cloud SQL
+  db_client_tags = local.db_remote ? [local.bastion_tag] : [local.node_tag, local.bastion_tag]
   # Azure: the static address of the private endpoint of the server (in the private subnet), written into db-url
   db_private_ip = try(local.db.private_ip, cidrhost(local.config.providers.azure.subnets.private.cidr, 200), null)
   # where the database answers: Cloud SQL in the range of Private Service Access, RDS and the Azure endpoint in the VPC
@@ -275,14 +278,13 @@ module "firewall" {
   node_tag              = local.node_tag
   bastion_tag           = local.bastion_tag
 
-  # the database: who may connect, in its cloud (the bastion for a remote one, as it source-NATs), and, in the cloud of the
-  # cluster, the nodes to the bastion for a remote one
+  # the database: who may connect, in its cloud, and, in the cloud of the cluster, the nodes to the bastion for a remote one
   database = {
     enabled = local.db.enabled
     cloud   = local.db_cloud
     cidrs   = local.db_cidrs
     port    = local.db_port
-    client  = local.db_remote ? local.bastion_tag : local.node_tag
+    clients = local.db_client_tags
     forward = local.db_remote ? { cloud = local.cluster_cloud, cidrs = local.db_cidrs } : null
   }
 }
@@ -404,9 +406,9 @@ module "database" {
   name       = local.name
   gcp_region = local.gcp.region
   networks   = module.network.networks
-  # AWS: the nodes, or the bastion for a remote database (it source-NATs the cluster)
-  client_security_group = lookup(module.firewall.security_groups, local.db_remote ? local.bastion_tag : local.node_tag, null)
-  private_ip            = local.db_private_ip # Azure
+  # AWS
+  client_security_groups = local.db_cloud == "aws" ? { for tag in local.db_client_tags : tag => module.firewall.security_groups[tag] } : {}
+  private_ip             = local.db_private_ip # Azure
 
   enabled = local.db.enabled
   settings = {

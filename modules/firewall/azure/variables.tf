@@ -81,10 +81,10 @@ variable "database_cidrs" {
   default     = []
 }
 
-variable "database_client" {
-  description = "Tag whose application security group may reach database_cidrs (the nodes, or the bastion for a remote cluster)"
-  type        = string
-  default     = null
+variable "database_clients" {
+  description = "Tags whose application security groups may reach database_cidrs (the bastion, and the nodes unless the cluster is in another cloud)"
+  type        = list(string)
+  default     = []
 }
 
 variable "managed" {

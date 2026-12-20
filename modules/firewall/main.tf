@@ -58,7 +58,7 @@ module "azure" {
   forward_cidrs         = try(var.database.forward.cloud, "") == "azure" ? var.database.forward.cidrs : []
   database_port         = var.database.port
   database_cidrs        = var.database.enabled && var.database.cloud == "azure" ? var.database.cidrs : []
-  database_client       = var.database.client
+  database_clients      = var.database.clients
   bastion_cidrs         = var.bastion_cidrs
   bastion_ports         = var.bastion_ports
   tailscale_port        = var.tailscale_port

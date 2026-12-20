@@ -14,11 +14,11 @@ module "aws" {
   source = "./aws"
   count  = var.enabled && var.cloud == "aws" ? 1 : 0
 
-  name                  = var.name
-  vpc_id                = var.networks.aws != null ? var.networks.aws.id : null
-  subnet_ids            = var.networks.aws != null ? values(var.networks.aws.subnet_ids["private"]) : []
-  client_security_group = var.client_security_group
-  settings              = var.settings
+  name                   = var.name
+  vpc_id                 = var.networks.aws != null ? var.networks.aws.id : null
+  subnet_ids             = var.networks.aws != null ? values(var.networks.aws.subnet_ids["private"]) : []
+  client_security_groups = var.client_security_groups
+  settings               = var.settings
 }
 
 module "azure" {

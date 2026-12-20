@@ -1,4 +1,4 @@
-# RDS PostgreSQL in the private subnets, reachable from the nodes only. RDS forces TLS (rds.force_ssl) for PostgreSQL 15+.
+# RDS PostgreSQL in the private subnets, reachable from the nodes and the bastion (the tailnet) only. RDS forces TLS (rds.force_ssl) for PostgreSQL 15+.
 # settings.peering_cidr is GCP only.
 
 locals {
@@ -27,11 +27,13 @@ resource "aws_security_group" "db" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "db" {
+  for_each = var.client_security_groups
+
   security_group_id            = aws_security_group.db.id
   ip_protocol                  = "tcp"
   from_port                    = 5432
   to_port                      = 5432
-  referenced_security_group_id = var.client_security_group
+  referenced_security_group_id = each.value
 }
 
 resource "aws_db_instance" "db" {

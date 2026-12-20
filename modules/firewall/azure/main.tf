@@ -174,8 +174,8 @@ resource "azurerm_network_security_rule" "forward" {
   network_security_group_name           = azurerm_network_security_group.subnets.name
 }
 
-# The private endpoint of the database (network policies on in the subnet, so this NSG applies to it): the nodes, or the
-# bastion when the cluster is in another cloud (it source-NATs the traffic of the tailnet)
+# The private endpoint of the database (network policies on in the subnet, so this NSG applies to it): the nodes and the bastion,
+# which source-NATs the traffic of the tailnet (a cluster in another cloud, the administrator)
 resource "azurerm_network_security_rule" "database" {
   count = length(var.database_cidrs) > 0 ? 1 : 0
 
@@ -186,7 +186,7 @@ resource "azurerm_network_security_rule" "database" {
   protocol                              = "Tcp"
   source_port_range                     = "*"
   destination_port_range                = tostring(var.database_port)
-  source_application_security_group_ids = [azurerm_application_security_group.role[var.database_client].id]
+  source_application_security_group_ids = [for tag in var.database_clients : azurerm_application_security_group.role[tag].id]
   destination_address_prefixes          = var.database_cidrs
   resource_group_name                   = var.resource_group_name
   network_security_group_name           = azurerm_network_security_group.subnets.name
