@@ -157,7 +157,8 @@ resource "azurerm_network_security_rule" "ingress" {
 }
 
 # A database in another cloud: the nodes send it to the bastion (route of the routes module), which forwards it into the
-# tailnet. The destination is the database, not the bastion: by address, not by the group of the bastion.
+# tailnet. The destination is the database, not the bastion: by address, not by the group of the bastion. The nodes of AKS are
+# taken by their subnet: AKS accepts the group for its pools (node_network_profile), but their interfaces did not get it.
 resource "azurerm_network_security_rule" "forward" {
   count = length(var.forward_cidrs) > 0 ? 1 : 0
 
@@ -168,14 +169,16 @@ resource "azurerm_network_security_rule" "forward" {
   protocol                              = "Tcp"
   source_port_range                     = "*"
   destination_port_range                = tostring(var.database_port)
-  source_application_security_group_ids = [azurerm_application_security_group.role[var.node_tag].id]
+  source_address_prefix                 = var.managed ? var.private_cidr : null
+  source_application_security_group_ids = var.managed ? null : [azurerm_application_security_group.role[var.node_tag].id]
   destination_address_prefixes          = var.forward_cidrs
   resource_group_name                   = var.resource_group_name
   network_security_group_name           = azurerm_network_security_group.subnets.name
 }
 
 # The private endpoint of the database (network policies on in the subnet, so this NSG applies to it): the nodes and the bastion,
-# which source-NATs the traffic of the tailnet (a cluster in another cloud, the administrator)
+# which source-NATs the traffic of the tailnet (a cluster in another cloud, the administrator). The nodes of AKS come in by
+# allow-aks-nodes: the endpoint is in their subnet.
 resource "azurerm_network_security_rule" "database" {
   count = length(var.database_cidrs) > 0 ? 1 : 0
 
