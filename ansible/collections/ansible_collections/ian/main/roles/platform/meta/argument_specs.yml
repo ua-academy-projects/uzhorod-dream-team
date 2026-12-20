@@ -61,6 +61,9 @@ argument_specs:
         type: list
         elements: str
         description: Who may reach the ingress of a managed cluster (Terraform output ingress_cidrs).
+      platform_azure_resource_group:
+        type: str
+        description: AKS, resource group of the static address of the ingress, C(<name>-rg) of Terraform.
       platform_manifests:
         type: list
         elements: str

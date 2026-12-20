@@ -9,4 +9,5 @@
 - Traefik is a release of `kubernetes.helm_charts` for both engines: the role `k3s` disables the one k3s ships, the role `platform`
   merges the values of the engine (`templates/traefik`). `platform_traefik_version` is gone.
 - The inventory leaves out the nodes of GKE.
-- The role `platform` writes the kubeconfig of AKS too (`tasks/kubeconfig_<cloud>.yml`, needs `az` and `kubelogin`).
+- The role `platform` writes the kubeconfig of AKS too (`tasks/kubeconfig_<cloud>.yml`, needs `az` and `kubelogin`) and has the
+  values of Traefik for it (`templates/traefik/azure.yaml.j2`).

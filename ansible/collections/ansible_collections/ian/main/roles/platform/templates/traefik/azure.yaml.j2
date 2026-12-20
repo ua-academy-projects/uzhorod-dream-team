@@ -1,0 +1,10 @@
+# Traefik on AKS, over the values of config.json kubernetes.helm_charts. Keys checked against the chart 43.3.0.
+service:
+  annotations:
+    # the NAME of the static address, not the address (modules/network/azure)
+    service.beta.kubernetes.io/azure-pip-name: "{{ platform_managed_cluster.ingress_address_name }}"
+    # where that address is: by default AKS looks in the resource group of its nodes
+    service.beta.kubernetes.io/azure-load-balancer-resource-group: "{{ platform_azure_resource_group }}"
+  spec:
+    # AKS puts them into the NSG of its nodes; the one on the subnet has the same ranges (modules/firewall/azure)
+    loadBalancerSourceRanges: {{ platform_traefik_source_ranges | to_json }}

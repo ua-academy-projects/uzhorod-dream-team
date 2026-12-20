@@ -234,10 +234,10 @@ helm and helm-diff, a kubeconfig with the address of this cluster (output `api_a
   address reaches it), http → https. The role merges the values of the engine over those of the config, and they win:
   `templates/traefik/k3s.yaml.j2` or `<cloud>.yaml.j2`. The release must keep the name `traefik`, the role checks it. Helm does not
   upgrade the CRDs of a chart: with a new chart version apply those of its `crds/` by hand.
-- **Traefik, managed:** its Service makes the load balancer of GKE: class
-  `networking.gke.io/l4-regional-external`, the static address of Terraform by its name (output `managed_cluster`), the tier of that
-  address (Premium), `loadBalancerSourceRanges` from the output `ingress_cidrs`: after a change of your IP `terraform apply`, then
-  `--tags helm`.
+- **Traefik, managed:** its Service makes the load balancer of the cloud, on the static address of Terraform, taken by its name (output
+  `managed_cluster`). GKE: the class `networking.gke.io/l4-regional-external` and the tier of that address (Premium). AKS: the resource
+  group of that address (`<name>-rg`). Both: `loadBalancerSourceRanges` from the output `ingress_cidrs`: after a change of your IP
+  `terraform apply`, then `--tags helm`.
 - **Traefik, k3s:** the one k3s ships is disabled (`disable: [traefik]` in `config.yaml` of the servers), ServiceLB stays and serves the
   Service on 80/443 of the nodes; the pods run on the workers only (the backends of the external load balancer). A cluster that still
   runs the built-in one: `--tags k3s`, wait until `helm -n kube-system ls` no longer shows `traefik`, then `--tags helm`; there is no ingress in between.
