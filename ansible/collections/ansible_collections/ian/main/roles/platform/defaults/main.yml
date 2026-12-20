@@ -57,6 +57,17 @@ platform_ingress_host: "{{ lookup('ian.main.osm_config', 'dns.domains.0') }}"
 # ACME account email of both ClusterIssuers (config.json tls.email)
 platform_tls_email: "{{ lookup('ian.main.osm_config', 'tls.email') }}"
 
+# is the database in another cloud than the cluster (config.json managed_db; without `cloud` it is in that of the cluster)
+platform_db_remote: >-
+  {{ lookup('ian.main.osm_config', 'managed_db.enabled')
+     and lookup('ian.main.osm_config', 'managed_db.cloud', default=platform_cluster_cloud) != platform_cluster_cloud }}
+# GKE with such a database: where the pods go with their own address (the VPC, the pods, the Services); anywhere else, the
+# database included, with that of their node
+platform_non_masquerade_cidrs:
+  - "{{ lookup('ian.main.osm_config', 'providers.gcp.cidr') }}"
+  - "{{ lookup('ian.main.osm_config', 'kubernetes.pod_cidr') }}"
+  - "{{ lookup('ian.main.osm_config', 'kubernetes.service_cidr') }}"
+
 # GCP project of the secrets and the images, region of the Artifact Registry repository: in any cloud of the cluster
 platform_gcp_project: "{{ lookup('ian.main.osm_config', 'providers.gcp.project_id') }}"
 platform_gcp_region: "{{ lookup('ian.main.osm_config', 'providers.gcp.region') }}"

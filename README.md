@@ -69,7 +69,7 @@ node has no access to the secrets or the images, since on k3s every pod can take
 | `tls.issuer`, `tls.email` | Let's Encrypt `staging` or `prod`, ACME account email |
 | `ssh.public_key`, `ssh.bastion_from` | key for the VMs; who may ssh to the bastion (`MY_IP` = your current IP) |
 | `load_balancer.external.source_ranges` | who may reach 80/443 (`MY_IP` or CIDRs) |
-| `managed_db` | Postgres: `enabled`, `cloud` (default `default_provider`; another cloud gets its network and bastion, the nodes reach the database through the bastions; not for a managed cluster in GCP yet), `size`, `disk_size_gb`, `deletion_protection`; Azure: `private_ip` of the private endpoint (default host 200 of the private subnet) |
+| `managed_db` | Postgres: `enabled`, `cloud` (default `default_provider`; another cloud gets its network and bastion, the nodes reach the database through the bastions), `size`, `disk_size_gb`, `deletion_protection`; Azure: `private_ip` of the private endpoint (default host 200 of the private subnet) |
 | `monitoring.notification_emails`, `monitoring.alerts` | alert recipients, nginx 5xx share and Cloud SQL disk thresholds |
 | `instances` | k3s: the VMs of the nodes: role, zone, size. managed: `{}` |
 
@@ -133,9 +133,9 @@ gcloud projects remove-iam-policy-binding <project> \
 - **A database in another cloud** goes through two bastions: the private subnet of the cluster routes its range to the bastion of the
   cluster, Tailscale carries it to the bastion of the database, which source-NATs it into its VPC. Each bastion is a single point of
   failure for it, and the bandwidth is that of the tunnel. With `tailscale.manage_acl: false` add the grant from the VPC of the cluster
-  to the database range (port 5432) to the policy by hand (`modules/tailscale`). **Not with a managed cluster:** the pods of GKE keep
-  their own addresses on the way to private ranges, and the tunnel only knows the VPC. `terraform plan` does not check it: with
-  `engine: managed` keep `managed_db.cloud` at `gcp`.
+  to the database range (port 5432) to the policy by hand (`modules/tailscale`). The pods of GKE keep
+  their own addresses on the way to private ranges and the tunnel only knows the VPC, so there the role `platform` installs
+  `ip-masq-agent`: they leave with the address of their node.
 - **The networks must not overlap:** `providers.<cloud>.cidr` of the clouds in use, `managed_db.peering_cidr` (Cloud SQL) and the pods
   and services of the cluster (`kubernetes.pod_cidr`, `kubernetes.service_cidr`); `terraform plan` checks it.
 - **The regional control plane of GKE is not free:** $0.10 an hour, and the free tier covers only zonal and Autopilot clusters

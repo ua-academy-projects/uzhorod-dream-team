@@ -95,6 +95,15 @@ argument_specs:
       platform_wif_audience:
         type: str
         description: Audience of the Workload Identity provider of the cluster (Terraform output wif_audience).
+      platform_db_remote:
+        type: bool
+        description: The managed database is in another cloud than the cluster (config.json managed_db).
+      platform_non_masquerade_cidrs:
+        type: list
+        elements: str
+        description: >-
+          GKE with a remote database, ranges the pods reach with their own address (at least the nodes and the pods); elsewhere they
+          go with the address of their node (C(ip-masq-agent)).
       platform_retries:
         type: int
         description: Attempts to apply a manifest while the cert-manager webhook starts.

@@ -1,0 +1,20 @@
+---
+# GKE with the database in another cloud: the pods go to it with the address of their node (templates/gke/ip-masq-agent.yaml.j2).
+- name: Agent of the remote database
+  kubernetes.core.k8s:
+    kubeconfig: "{{ platform_kubeconfig }}"
+    definition: "{{ lookup('ansible.builtin.template', 'gke/ip-masq-agent.yaml.j2') | ansible.builtin.from_yaml_all | select | list }}"
+    state: present
+    apply: true
+  when: platform_db_remote
+
+# Only the ConfigMap: the agent, if there is one, then restores the default of GKE. Without the agent its rules would stay on the nodes
+- name: No settings of the agent for a database in the same cloud
+  kubernetes.core.k8s:
+    kubeconfig: "{{ platform_kubeconfig }}"
+    api_version: v1
+    kind: ConfigMap
+    namespace: kube-system
+    name: ip-masq-agent
+    state: absent
+  when: not platform_db_remote

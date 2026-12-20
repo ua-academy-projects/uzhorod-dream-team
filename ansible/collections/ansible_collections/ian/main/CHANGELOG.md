@@ -11,3 +11,4 @@
 - The inventory leaves out the nodes of GKE.
 - The role `platform` writes the kubeconfig of AKS too (`tasks/kubeconfig_<cloud>.yml`, needs `az` and `kubelogin`) and has the
   values of Traefik for it (`templates/traefik/azure.yaml.j2`).
+- GKE with the database in another cloud: the role `platform` installs `ip-masq-agent` (`tasks/ip_masq.yml`).

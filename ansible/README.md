@@ -221,6 +221,10 @@ helm and helm-diff, a kubeconfig with the address of this cluster (output `api_a
   `external-secrets/gsm-reader`, the Cloudflare token and the ClusterIssuers, the pull secret `gar-pull`. Rendered as Jinja templates on
   the machine running ansible, applied like `kubectl apply`, in the order of `platform_manifests`. Variables in use: `platform_tls_email`,
   `platform_gcp_project`, `platform_gcp_region`, `platform_wif_audience`. A file removed from the list stays in the cluster: `kubectl delete` it.
+- **GKE with the database in another cloud** (`roles/platform/tasks/ip_masq.yml`, `--tags platform`): the DaemonSet `kube-system/ip-masq-agent`
+  and its ConfigMap, so that the pods reach the database with the address of their node (`platform_non_masquerade_cidrs`: where they keep
+  their own). With the database back in GCP only the ConfigMap is removed: the agent then restores the default of GKE. Do not delete the
+  DaemonSet by hand, its rules would stay on the nodes.
 - **The application** (`charts/osm`, release `osm` in the namespace `osm`, `--tags osm`): installed from the repository with
   `kubernetes.core.helm`. Values from `platform_osm_values`: `image.registry` (Artifact Registry of `providers.gcp`),
   `imagePullSecrets`, `ingress.host` (`dns.domains[0]`), `ingress.clusterIssuer` (`tls.issuer`); the image tag is the `appVersion` of

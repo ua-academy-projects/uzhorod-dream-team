@@ -1,0 +1,72 @@
+# GKE keeps the address of a pod for private destinations, and the way to a database in another cloud (firewall, bastion, tailnet)
+# knows only the nodes. With this agent everything outside platform_non_masquerade_cidrs leaves with the address of the node.
+# From https://docs.cloud.google.com/kubernetes-engine/docs/how-to/ip-masquerade-agent, image included. GKE runs an agent of its
+# own only if kubernetes.pod_cidr is outside 10.0.0.0/8 (or with network policies, which the cluster does not use).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ip-masq-agent
+  namespace: kube-system
+data:
+  config: |
+    nonMasqueradeCIDRs:
+{% for cidr in platform_non_masquerade_cidrs %}
+      - {{ cidr }}
+{% endfor %}
+    masqLinkLocal: false
+    resyncInterval: 60s
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: ip-masq-agent
+  namespace: kube-system
+spec:
+  selector:
+    matchLabels:
+      k8s-app: ip-masq-agent
+  template:
+    metadata:
+      labels:
+        k8s-app: ip-masq-agent
+    spec:
+      hostNetwork: true
+      containers:
+        - name: ip-masq-agent
+          image: gke.gcr.io/ip-masq-agent:v2.12.6-gke.15@sha256:c51e89bdc5073fdbaaff8bf42b32765f7f1eb0fec7d6189de5f14c48ac489448
+          args:
+            - --v=2
+            - --logtostderr=false
+            - --log_file=/dev/stdout
+            - --log_file_max_size=0
+            # under another name of the chain GKE keeps its default rules
+            - --masq-chain=IP-MASQ
+            # must be false with Dataplane V2
+            - --random-fully=false
+          securityContext:
+            privileged: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["NET_ADMIN", "NET_RAW"]
+            allowPrivilegeEscalation: false
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: config-volume
+              mountPath: /etc/config
+      volumes:
+        - name: config-volume
+          configMap:
+            name: ip-masq-agent
+            # without it the agent restores the default of GKE
+            optional: true
+            items:
+              - key: config
+                path: ip-masq-agent
+      tolerations:
+        - effect: NoSchedule
+          operator: Exists
+        - effect: NoExecute
+          operator: Exists
+        - key: CriticalAddonsOnly
+          operator: Exists

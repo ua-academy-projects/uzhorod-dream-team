@@ -39,6 +39,12 @@
   delay: "{{ platform_delay }}"
   tags: [helm, platform]
 
+# before osm: osm-history connects to the database at its start
+- name: Address of the pods outside GKE
+  ansible.builtin.import_tasks: ip_masq.yml
+  when: platform_engine == 'managed' and platform_cluster_cloud == 'gcp'
+  tags: [helm, platform]
+
 # no wait: osm-history waits for db-url without a database (managed_db.enabled false)
 - name: Release osm
   kubernetes.core.helm:

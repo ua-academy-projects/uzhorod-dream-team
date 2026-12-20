@@ -66,11 +66,6 @@ output "access" {
   }
 
   precondition {
-    condition     = !local.managed || local.cluster_cloud != "gcp" || !local.db_remote
-    error_message = "managed_db.cloud: with kubernetes.engine = managed in GCP the database must be in gcp for now: the pods of GKE leave the cluster with their own addresses, which the bastions and the tailnet do not route."
-  }
-
-  precondition {
     condition     = !local.managed || try(local.kubernetes.managed.version == "auto", false)
     error_message = "kubernetes.managed.version: only \"auto\" (the cloud upgrades the cluster by itself), anything else is not supported yet."
   }
