@@ -26,14 +26,19 @@ RESOLVE_TF := terraform -chdir=$(CURDIR)/infra/resolve
 CONFIG_FILE ?= $(CURDIR)/config.json
 TF_ARGS ?=
 TF_PLAN ?= /tmp/datamonitor.tfplan
+# The cluster engine (config.json kubernetes.engine): K3s needs its VMs running, a
+# managed cluster only the bastion that reaches its private API.
+KUBE_ENGINE := $(shell python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("kubernetes", {}).get("engine", ""))' '$(CONFIG_FILE)' 2>/dev/null)
+KUBE_GROUPS := $(if $(filter managed,$(KUBE_ENGINE)),bastion,k3s_servers:k3s_workers)
+KUBE_START_GROUPS := $(if $(filter managed,$(KUBE_ENGINE)),["bastion"],["k3s_servers", "k3s_workers"])
 
-.PHONY: help setup test resolve validate config-validate configure configure-aws start start-aws build build-aws deploy deploy-ui deploy-aws k3s deploy-k8s runbook inventory inventory-all inventory-aws tf-init-local tf-validate tf-plan
+.PHONY: help setup test resolve validate config-validate configure configure-aws start start-aws build build-aws deploy deploy-ui deploy-aws k3s traefik deploy-k8s runbook inventory inventory-all inventory-aws tf-init-local tf-validate tf-plan
 
 help:
 	@echo 'make tf-init-local — initialize the combined AWS/GCP Terraform without backend access'
 	@echo 'make tf-validate   — format/schema checks for the combined AWS/GCP Terraform'
 	@echo 'make config-validate — validate config.json against its JSON Schema'
-	@echo 'make test       — offline tests: config validator (pytest) and the VM resolver (terraform test)'
+	@echo 'make test       — offline tests: config validator (pytest), VM resolver and root plans with mocked providers (terraform test)'
 	@echo 'make tf-plan       — validate config, then save a combined plan; TF_ARGS accepts variable flags'
 	@echo 'make setup      — install local Ansible dependencies once'
 	@echo 'make deploy     — build/reuse the release, start VMs, deploy all services'
@@ -48,7 +53,8 @@ help:
 	@echo 'make build      — build/reuse the application release'
 	@echo 'make build-aws  — build/reuse the AWS application release (ECR)'
 	@echo 'make k3s        — install/upgrade the K3s cluster (join token from Secret Manager)'
-	@echo 'make deploy-k8s — build/reuse the release and deploy the application to K3s'
+	@echo 'make traefik    — install/check Traefik on the cluster (K3s: bundled; GKE/AKS: pinned chart through the bastion)'
+	@echo 'make deploy-k8s — build/reuse the release and deploy the application to the cluster (K3s or GKE)'
 	@echo 'make runbook RUNBOOK=<name> [ARGS=...] — maintenance playbook from ansible/playbooks/runbooks (os-update, k3s-os-update, fail2ban-unban)'
 	@echo 'make inventory  — list running GCP hosts'
 	@echo 'make inventory-aws — list running AWS hosts discovered through EC2 inventory'
@@ -75,10 +81,14 @@ $(RESOLVED): $(CONFIG_FILE) $(wildcard $(CURDIR)/infra/modules/vm-config/*.tf) $
 	mv "$@.tmp" "$@"
 
 # Offline: no cloud credentials; runs on the committed example, not on your config.json.
+# The root test plans every cluster engine and cloud with mocked providers.
 test:
 	$(CONFIG_PYTHON) -m pytest -q $(CURDIR)/tests
 	terraform -chdir=$(CURDIR)/infra/modules/vm-config init -input=false >/dev/null
 	terraform -chdir=$(CURDIR)/infra/modules/vm-config test
+	$(CONFIG_PYTHON) $(CURDIR)/scripts/test_configs.py
+	$(TF) init -backend=false -input=false >/dev/null
+	$(TF) test
 
 resolve:
 	rm -f "$(RESOLVED)"
@@ -133,9 +143,14 @@ k3s: $(RESOLVED)
 	$(PLAYBOOK) -i "$(INVENTORY)" $(PLAYBOOKS)/wait.yaml --limit 'k3s_servers:k3s_workers'
 	$(PLAYBOOK) -i "$(INVENTORY)" $(PLAYBOOKS)/k3s.yaml
 
+# kubectl and helm run on the first K3s server or on the bastion of a managed cluster.
+traefik: $(RESOLVED)
+	$(PLAYBOOK) -i "$(INVENTORY)" $(PLAYBOOKS)/wait.yaml --limit '$(KUBE_GROUPS)'
+	$(PLAYBOOK) -i "$(INVENTORY)" $(PLAYBOOKS)/traefik.yaml
+
 deploy-k8s: $(RESOLVED)
-	$(LOCAL_PLAYBOOK) $(PLAYBOOKS)/release.yaml -e 'build_release_file=$(RELEASE)' -e '{"start_groups": ["k3s_servers", "k3s_workers"]}'
-	$(PLAYBOOK) -i "$(INVENTORY)" $(PLAYBOOKS)/wait.yaml --limit k3s_servers
+	$(LOCAL_PLAYBOOK) $(PLAYBOOKS)/release.yaml -e 'build_release_file=$(RELEASE)' -e '{"start_groups": $(KUBE_START_GROUPS)}'
+	$(PLAYBOOK) -i "$(INVENTORY)" $(PLAYBOOKS)/wait.yaml --limit '$(KUBE_GROUPS)'
 	$(PLAYBOOK) -i "$(INVENTORY)" $(PLAYBOOKS)/k8s-app.yaml -e '@$(RELEASE)'
 
 inventory: configure

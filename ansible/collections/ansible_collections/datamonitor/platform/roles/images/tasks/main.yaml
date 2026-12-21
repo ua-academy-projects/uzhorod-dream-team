@@ -23,6 +23,22 @@
       ansible.builtin.assert:
         that: not ansible_check_mode
         fail_msg: Use validate.yaml for a read-only configuration check.
+    # Fail early with a clear list instead of halfway through a build.
+    - name: Look for the build tools on the controller
+      ansible.builtin.command:
+        argv: [sh, -c, 'command -v "$1"', sh, '{{ item }}']
+      loop: "{{ ['git', 'docker'] + (['gcloud'] if deployment_cloud == 'gcp' else ['aws']) }}"
+      register: build_tools
+      changed_when: false
+      failed_when: false
+      check_mode: false
+    - name: Require every build tool
+      ansible.builtin.assert:
+        quiet: true
+        that: build_tools.results | selectattr('rc', 'ne', 0) | list | length == 0
+        fail_msg: >-
+          Install on this machine: {{ build_tools.results | selectattr('rc', 'ne', 0) | map(attribute='item') | join(', ') }}
+          (and log in: gcloud auth application-default login, or aws sso login).
     - name: Read the source commit
       ansible.builtin.command:
         argv:

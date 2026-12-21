@@ -1,0 +1,11 @@
+---
+# Chart, version and namespace pinned in config.json (kubernetes.addons.traefik).
+traefik_chart: "{{ kubernetes.addons.traefik }}"
+# The reverse proxy in front of the UI on every cluster (the Ingress class "traefik").
+# Values shared by all clouds; values-<cloud>.yaml.j2 adds what one cloud needs.
+traefik_values: "{{ lookup('ansible.builtin.template', 'values.yaml.j2') | from_yaml }}"
+# K3s ships Traefik itself (its version follows the K3s version). Values here are
+# applied as a HelmChartConfig; empty = keep the bundled Traefik as it is.
+traefik_k3s_values: {}
+traefik_k3s_namespace: kube-system
+traefik_rollout_timeout: 300s

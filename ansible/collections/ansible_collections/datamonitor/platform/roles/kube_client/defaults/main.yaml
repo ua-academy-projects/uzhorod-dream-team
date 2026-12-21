@@ -1,0 +1,13 @@
+---
+# Where kubectl and helm run: the first K3s server (K3s brings its own kubectl and
+# Helm controller) or the bastion of the managed cluster's cloud (its API is private).
+kube_client_engine: "{{ kubernetes.engine }}"
+kube_client_cloud: "{{ kubernetes.cloud }}"
+# kubectl may be one minor version off the server; the cluster's minor is pinned in config.json.
+kube_client_kubectl_version: "v{{ kubernetes.managed.version | default('1.34') }}.0"
+kube_client_helm_version: v3.19.0
+kube_client_bin_dir: /usr/local/bin
+kube_client_dir: /root/.kube
+kube_client_kubeconfig: "{{ kube_client_dir }}/datamonitor.yaml"
+# The managed cluster as Terraform built it (terraform output kubernetes_cluster), set by playbooks/cluster-client.yaml.
+kube_client_cluster: {}

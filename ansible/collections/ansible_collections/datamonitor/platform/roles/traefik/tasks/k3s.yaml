@@ -1,0 +1,18 @@
+---
+# K3s installs Traefik with its own Helm controller; only overrides are ours.
+- name: Configure the bundled Traefik
+  when: traefik_k3s_values | length > 0
+  block:
+    - name: Render the HelmChartConfig
+      ansible.builtin.template:
+        src: k3s-helmchartconfig.yaml.j2
+        dest: /var/lib/rancher/k3s/server/manifests/traefik-config.yaml
+        owner: root
+        group: root
+        mode: '0600'
+
+- name: Wait for the bundled Traefik
+  ansible.builtin.command:
+    argv: "{{ kube_client_kubectl + ['-n', traefik_k3s_namespace, 'rollout', 'status', 'deployment/traefik', '--timeout', traefik_rollout_timeout] }}"
+  changed_when: false
+  when: not ansible_check_mode

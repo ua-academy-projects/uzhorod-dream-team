@@ -1,0 +1,38 @@
+---
+# Official release binaries, checked against the checksum published next to them.
+- name: Download kubectl
+  ansible.builtin.get_url:
+    url: "https://dl.k8s.io/release/{{ kube_client_kubectl_version }}/bin/linux/amd64/kubectl"
+    checksum: "sha256:https://dl.k8s.io/release/{{ kube_client_kubectl_version }}/bin/linux/amd64/kubectl.sha256"
+    dest: "{{ kube_client_bin_dir }}/kubectl"
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Read the installed helm version
+  ansible.builtin.command:
+    argv: ["{{ kube_client_bin_dir }}/helm", version, --short]
+  register: kube_client_helm_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install the pinned helm
+  when: kube_client_helm_installed.rc != 0 or not kube_client_helm_installed.stdout.startswith(kube_client_helm_version)
+  block:
+    - name: Download the helm archive
+      ansible.builtin.get_url:
+        url: "https://get.helm.sh/helm-{{ kube_client_helm_version }}-linux-amd64.tar.gz"
+        checksum: "sha256:https://get.helm.sh/helm-{{ kube_client_helm_version }}-linux-amd64.tar.gz.sha256sum"
+        dest: "/tmp/helm-{{ kube_client_helm_version }}.tar.gz"
+        mode: '0600'
+
+    - name: Unpack helm into the binary directory
+      ansible.builtin.unarchive:
+        src: "/tmp/helm-{{ kube_client_helm_version }}.tar.gz"
+        dest: "{{ kube_client_bin_dir }}"
+        remote_src: true
+        extra_opts: [--strip-components=1, linux-amd64/helm]
+        owner: root
+        group: root
+        mode: '0755'

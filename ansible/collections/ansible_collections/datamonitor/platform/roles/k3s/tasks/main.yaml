@@ -91,7 +91,7 @@
 - name: Wait for the Kubernetes API on each server
   ansible.builtin.wait_for:
     host: 127.0.0.1
-    port: "{{ ports.k3s_api }}"
+    port: "{{ k3s_api_port }}"
     state: started
     timeout: 300
   when:

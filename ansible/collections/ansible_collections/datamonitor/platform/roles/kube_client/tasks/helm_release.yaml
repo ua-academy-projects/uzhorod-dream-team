@@ -1,0 +1,41 @@
+---
+# Idempotent helm: upgrade only when the chart version or the values differ from
+# the deployed release (helm upgrade alone would make a new revision every run).
+- name: Read the deployed release
+  ansible.builtin.command:
+    argv: "{{ kube_client_helm + ['list', '--namespace', helm_release_chart.namespace, '--filter', '^' ~ helm_release_name ~ '$', '--output', 'json'] }}"
+  register: helm_release_list
+  changed_when: false
+
+- name: Read the values of the deployed release
+  ansible.builtin.command:
+    argv: "{{ kube_client_helm + ['get', 'values', helm_release_name, '--namespace', helm_release_chart.namespace, '--output', 'json'] }}"
+  register: helm_release_current_values
+  changed_when: false
+  failed_when: false
+
+- name: Decide whether the release changes
+  ansible.builtin.set_fact:
+    helm_release_needed: >-
+      {{ (helm_release_list.stdout | from_json | selectattr('status', 'equalto', 'deployed')
+          | selectattr('chart', 'equalto', helm_release_chart.chart ~ '-' ~ helm_release_chart.version) | list | length == 0)
+         or (helm_release_current_values.stdout | default('{}', true) | from_json) != helm_release_values }}
+
+- name: Install or upgrade the release
+  when: helm_release_needed | bool
+  block:
+    - name: Write the release values
+      ansible.builtin.copy:
+        content: "{{ helm_release_values | to_nice_yaml }}"
+        dest: "{{ kube_client_dir }}/{{ helm_release_name }}-values.yaml"
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Run helm upgrade --install
+      ansible.builtin.command:
+        argv: "{{ kube_client_helm + ['upgrade', '--install', helm_release_name, helm_release_chart.chart,
+                 '--repo', helm_release_chart.repo, '--version', helm_release_chart.version,
+                 '--namespace', helm_release_chart.namespace, '--create-namespace',
+                 '--values', kube_client_dir ~ '/' ~ helm_release_name ~ '-values.yaml', '--wait', '--timeout', '10m'] }}"
+      changed_when: true

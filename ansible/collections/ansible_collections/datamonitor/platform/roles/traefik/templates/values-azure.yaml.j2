@@ -1,0 +1,4 @@
+{# AKS: a stable DNS name for the balancer, <label>.<region>.cloudapp.azure.com (no domain of our own);
+   the label carries the subscription suffix Terraform uses for global names. #}
+  annotations:
+    service.beta.kubernetes.io/azure-dns-label-name: {{ clouds.azure.name }}-{{ (clouds.azure.subscription_id | hash('sha1'))[:6] }}

@@ -12,7 +12,7 @@ argument_specs:
         type: raw
       k3s_api_address:
         type: raw
-        description: 'Stable private API address: clouds.gcp.internal_load_balancers.k3s-api.ip_index, resolved by Terraform;
+        description: 'Stable private API address: kubernetes.k3s.api_load_balancer.ip_index, resolved by Terraform;
           falls back to the first server when no load balancer is configured.'
       k3s_api_port:
         type: raw

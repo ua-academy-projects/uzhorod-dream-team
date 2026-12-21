@@ -1,0 +1,26 @@
+# Shared by every cloud: one Ingress class "traefik" (the UI Ingress uses it),
+# no dashboard exposed, small requests.
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+  name: traefik
+ingressRoute:
+  dashboard:
+    enabled: false
+deployment:
+  replicas: 2
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+service:
+  type: LoadBalancer
+  spec:
+    # Keep the client address; the cloud balancer sends traffic only to nodes with a Traefik pod.
+    externalTrafficPolicy: Local
+{% include 'values-' ~ kubernetes.cloud ~ '.yaml.j2' %}

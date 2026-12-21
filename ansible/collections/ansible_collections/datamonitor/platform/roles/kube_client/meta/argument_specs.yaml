@@ -1,0 +1,43 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Make kubectl and helm work against the cluster on this host
+    description:
+      - K3s - the first server's own kubectl (k3s kubectl); charts go through the K3s Helm controller.
+      - Managed - pinned kubectl and helm on the bastion, and a kubeconfig made on the controller with the operator's
+        cloud login (GKE - a short-lived access token, AKS - the admin credentials).
+      - Sets kube_client_kubectl and kube_client_helm (argv prefixes) for the roles that follow.
+    options:
+      kube_client_engine:
+        type: str
+        choices: [k3s, managed]
+      kube_client_cloud:
+        type: str
+        choices: [gcp, azure, aws]
+      kube_client_kubectl_version:
+        type: str
+      kube_client_helm_version:
+        type: str
+      kube_client_bin_dir:
+        type: str
+      kube_client_dir:
+        type: str
+      kube_client_kubeconfig:
+        type: str
+      kube_client_cluster:
+        type: dict
+        description: terraform output kubernetes_cluster (cloud, name, location, endpoint, resource_group).
+  helm_release:
+    short_description: Install or upgrade one Helm chart, only when its version or values changed
+    options:
+      helm_release_name:
+        type: str
+        required: true
+      helm_release_chart:
+        type: dict
+        required: true
+        description: repo, chart, version and namespace (kubernetes.addons.<name> in config.json).
+      helm_release_values:
+        type: dict
+        required: true

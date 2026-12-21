@@ -4,8 +4,15 @@ cluster-init: true
 {% else %}
 server: "{{ k3s_server_join_endpoint }}"
 {% endif %}
-{% if ports.k3s_api | int != 6443 %}
-https-listen-port: {{ ports.k3s_api }}
+{% if k3s_api_port | int != 6443 %}
+https-listen-port: {{ k3s_api_port }}
+{% endif %}
+{# Written only when they differ from the K3s defaults: a running cluster cannot change them. #}
+{% if kubernetes.pod_cidr != '10.42.0.0/16' %}
+cluster-cidr: {{ kubernetes.pod_cidr }}
+{% endif %}
+{% if kubernetes.service_cidr != '10.43.0.0/16' %}
+service-cidr: {{ kubernetes.service_cidr }}
 {% endif %}
 tls-san:
   - "{{ k3s_api_address }}"

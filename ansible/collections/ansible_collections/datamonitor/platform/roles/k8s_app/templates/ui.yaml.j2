@@ -19,6 +19,9 @@ spec:
       annotations:
         datamonitor/release: {{ app_release_commit | default('unknown') | to_json }}
     spec:
+{% if k8s_app_workload_identity %}
+      serviceAccountName: {{ k8s_app_namespace }}
+{% endif %}
       securityContext:
         seccompProfile:
           type: RuntimeDefault

@@ -1,0 +1,21 @@
+---
+# Inputs of the role; defaults live in defaults/main.yaml.
+argument_specs:
+  main:
+    short_description: Traefik, the Ingress controller, on K3s or a managed cluster
+    description:
+      - Runs after datamonitor.platform.kube_client on the same host (it sets kube_client_kubectl and kube_client_helm).
+      - K3s - checks the bundled Traefik; traefik_k3s_values become a HelmChartConfig.
+      - Managed - installs the pinned chart with values.yaml.j2 and the cloud's values-<cloud>.yaml.j2, then waits for the
+        load balancer address.
+    options:
+      traefik_chart:
+        type: raw
+      traefik_values:
+        type: raw
+      traefik_k3s_values:
+        type: dict
+      traefik_k3s_namespace:
+        type: str
+      traefik_rollout_timeout:
+        type: str

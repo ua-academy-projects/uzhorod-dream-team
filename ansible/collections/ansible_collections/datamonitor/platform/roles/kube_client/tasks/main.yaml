@@ -1,0 +1,76 @@
+---
+- name: Use the K3s kubectl on the K3s server
+  ansible.builtin.set_fact:
+    kube_client_kubectl: [/usr/local/bin/k3s, kubectl]
+    kube_client_helm: []
+  when: kube_client_engine == 'k3s'
+
+- name: Prepare kubectl and helm on the bastion of the managed cluster
+  when: kube_client_engine == 'managed'
+  block:
+    - name: Require a supported managed cluster
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - kube_client_cloud in ['gcp', 'azure']
+          - kube_client_cluster.name | default('') | length > 0
+        fail_msg: >-
+          Ansible reaches GKE and AKS through their bastion. EKS is built by Terraform but not deployed to yet;
+          and the cluster must exist (terraform apply, then terraform output kubernetes_cluster).
+
+    - name: Look for the cloud CLI on the controller
+      ansible.builtin.command:
+        argv: [sh, -c, 'command -v "$1"', sh, "{{ {'gcp': 'gcloud', 'azure': 'az'}[kube_client_cloud] }}"]
+      delegate_to: localhost
+      become: false
+      run_once: true
+      register: kube_client_cli
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Require the cloud CLI and its login
+      ansible.builtin.assert:
+        quiet: true
+        that: kube_client_cli.rc == 0
+        fail_msg: >-
+          Install {{ {'gcp': 'gcloud', 'azure': 'the Azure CLI (az)'}[kube_client_cloud] }} on this machine and log in
+          ({{ {'gcp': 'gcloud auth login', 'azure': 'az login'}[kube_client_cloud] }}): the kubeconfig is made with your own login.
+
+    - name: Install the pinned kubectl and helm
+      ansible.builtin.include_tasks: binaries.yaml
+
+    - name: Make the kubeconfig on the controller with the operator's cloud login
+      ansible.builtin.include_tasks: "credentials_{{ kube_client_cloud }}.yaml"
+
+    - name: Create the private kubeconfig directory
+      ansible.builtin.file:
+        path: "{{ kube_client_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Write the kubeconfig
+      ansible.builtin.copy:
+        content: "{{ kube_client_kubeconfig_content }}"
+        dest: "{{ kube_client_kubeconfig }}"
+        owner: root
+        group: root
+        mode: '0600'
+      no_log: true
+
+    - name: Use the bastion's kubectl and helm with that kubeconfig
+      ansible.builtin.set_fact:
+        kube_client_kubectl: ["{{ kube_client_bin_dir }}/kubectl", --kubeconfig, "{{ kube_client_kubeconfig }}"]
+        kube_client_helm: ["{{ kube_client_bin_dir }}/helm", --kubeconfig, "{{ kube_client_kubeconfig }}"]
+        kube_client_kubeconfig_content: ''
+
+    - name: Check that the private API answers from here
+      ansible.builtin.command:
+        argv: "{{ kube_client_kubectl + ['get', '--raw', '/readyz'] }}"
+      register: kube_client_ready
+      changed_when: false
+      retries: 5
+      delay: 10
+      until: kube_client_ready is succeeded

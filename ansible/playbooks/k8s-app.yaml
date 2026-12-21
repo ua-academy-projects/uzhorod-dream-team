@@ -1,6 +1,10 @@
 ---
-- name: Deploy the application release to the K3s cluster
-  hosts: k3s_servers
+- name: Choose the cluster client
+  ansible.builtin.import_playbook: cluster-client.yaml
+
+# kubectl on the client (the first K3s server or the bastion) reaches the whole cluster.
+- name: Deploy the application release to the cluster
+  hosts: kube_clients
   become: true
   gather_facts: false
   pre_tasks:
@@ -8,9 +12,6 @@
       ansible.builtin.import_role:
         name: datamonitor.platform.validate
       tags: [always]
-  tasks:
-    # kubectl on any server reaches the whole cluster; one server is enough.
-    - name: Deploy from the first K3s server
-      ansible.builtin.include_role:
-        name: datamonitor.platform.k8s_app
-      when: inventory_hostname == groups['k3s_servers'] | sort | first
+  roles:
+    - role: datamonitor.platform.kube_client
+    - role: datamonitor.platform.k8s_app

@@ -7,8 +7,11 @@
       - app_images is mapping
       - app_images.fetcher is defined and app_images.history is defined and app_images.ui is defined
       - deployment_cloud == 'gcp'
+      - kubernetes.cloud == 'gcp'
       - k8s_app_namespace | length > 0
-    fail_msg: Pass the release manifest (-e @release.json); the K3s cluster runs in GCP only.
+    fail_msg: >-
+      Pass the release manifest (-e @release.json). The application runs on K3s or GKE: its secrets,
+      images and database are in GCP (AKS and EKS get Traefik only for now).
 
 - name: Create the private manifest directory
   ansible.builtin.file:

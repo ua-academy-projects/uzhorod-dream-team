@@ -2,12 +2,18 @@
 # Inputs of the role; defaults live in defaults/main.yaml.
 argument_specs:
   main:
-    short_description: Deploy the application, Redis, RabbitMQ and External Secrets to K3s
+    short_description: Deploy the application, Redis, RabbitMQ and External Secrets to K3s or GKE
     options:
       k8s_app_namespace:
         type: raw
       k8s_app_kubectl:
-        type: list
+        type: raw
+        description: kubectl argv of the cluster client (datamonitor.platform.kube_client).
+      k8s_app_workload_identity:
+        type: raw
+        description: GKE - Google service account of the pods (Workload Identity); empty on K3s.
+      k8s_app_external_secrets_values:
+        type: raw
       k8s_app_work_dir:
         type: str
         description: Private scratch space for rendered manifests and secret env files on the server.
@@ -29,8 +35,8 @@ argument_specs:
       k8s_app_storage:
         type: dict
       k8s_app_external_secrets:
-        type: dict
-        description: External Secrets Operator (Helm chart through the K3s Helm controller).
+        type: raw
+        description: External Secrets Operator chart (kubernetes.addons.external_secrets); K3s Helm controller or helm.
       k8s_app_secret_services:
         type: raw
         description: 'Secrets ESO keeps in sync: one <service>-env per service (+ postgres-env for RabbitMQ/Redis).'

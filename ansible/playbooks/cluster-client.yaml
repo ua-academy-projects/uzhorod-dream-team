@@ -1,0 +1,62 @@
+---
+# The host that runs kubectl and helm for the cluster, as group kube_clients:
+# the first K3s server, or the bastion of the managed cluster's cloud (its API is private).
+- name: Find the host that talks to the cluster
+  hosts: localhost
+  gather_facts: false
+  roles:
+    # Resolved settings (.deploy/resolved.json) and the config.json variables.
+    - role: datamonitor.platform.config
+  tasks:
+    - name: Use the first K3s server
+      ansible.builtin.add_host:
+        name: "{{ groups['k3s_servers'] | sort | first }}"
+        groups: [kube_clients]
+      when: kubernetes.engine == 'k3s'
+
+    - name: Find the managed cluster and its bastion
+      when: kubernetes.engine == 'managed'
+      block:
+        - name: Read the cluster Terraform built
+          ansible.builtin.command:
+            argv: [terraform, "-chdir={{ deployment_root }}/infra", output, -json, kubernetes_cluster]
+          register: cluster_client_terraform
+          changed_when: false
+
+        - name: Require the managed cluster in the Terraform state
+          ansible.builtin.assert:
+            quiet: true
+            that: cluster_client_terraform.stdout | from_json is mapping
+            fail_msg: No managed cluster in the Terraform state; run terraform apply with kubernetes.engine = managed.
+
+        - name: Use the GCP bastion (reached through IAP)
+          ansible.builtin.add_host:
+            name: "{{ groups['bastion'] | first }}"
+            groups: [kube_clients]
+            kube_client_cluster: "{{ cluster_client_terraform.stdout | from_json }}"
+          when: kubernetes.cloud == 'gcp'
+
+        - name: Read the Azure bastion address
+          ansible.builtin.command:
+            argv: [terraform, "-chdir={{ deployment_root }}/infra", output, -json, azure]
+          register: cluster_client_azure
+          changed_when: false
+          when: kubernetes.cloud == 'azure'
+
+        # SSH on bastion_ssh from azure_admin_cidrs; the user and key Terraform put on the VM.
+        - name: Use the Azure bastion
+          ansible.builtin.add_host:
+            name: azure-bastion
+            groups: [kube_clients]
+            ansible_host: "{{ (cluster_client_azure.stdout | from_json).bastion_public_ip }}"
+            ansible_port: "{{ (cluster_client_azure.stdout | from_json).bastion_ssh_port }}"
+            ansible_user: "{{ (cluster_client_azure.stdout | from_json).admin_user }}"
+            ansible_ssh_common_args: -o IdentitiesOnly=yes
+            kube_client_cluster: "{{ cluster_client_terraform.stdout | from_json }}"
+          when: kubernetes.cloud == 'azure'
+
+        - name: Require a bastion for the cluster
+          ansible.builtin.assert:
+            quiet: true
+            that: groups['kube_clients'] | default([]) | length == 1
+            fail_msg: "No bastion reaches the {{ kubernetes.cloud }} cluster from Ansible (EKS is not deployed to yet)."

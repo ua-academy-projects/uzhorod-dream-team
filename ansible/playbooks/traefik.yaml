@@ -1,0 +1,12 @@
+---
+# Traefik, the Ingress controller, on the cluster of config.json (kubernetes block).
+- name: Choose the cluster client
+  ansible.builtin.import_playbook: cluster-client.yaml
+
+- name: Install or check Traefik
+  hosts: kube_clients
+  become: true
+  gather_facts: false
+  roles:
+    - role: datamonitor.platform.kube_client
+    - role: datamonitor.platform.traefik

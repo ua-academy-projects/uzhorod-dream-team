@@ -1,6 +1,10 @@
 ---
-k8s_app_namespace: "{{ clouds.gcp.kubernetes.namespace }}"
-k8s_app_kubectl: [/usr/local/bin/k3s, kubectl]
+k8s_app_namespace: "{{ kubernetes.namespace }}"
+# kubectl of the cluster client (datamonitor.platform.kube_client): k3s kubectl, or the bastion's.
+k8s_app_kubectl: "{{ kube_client_kubectl }}"
+# GKE Workload Identity: the Google service account the pods act as (empty on K3s,
+# where pods use the node's identity through the metadata server).
+k8s_app_workload_identity: "{{ kube_client_cluster.workload_service_account | default('', true) }}"
 # Private scratch space for rendered manifests and secret env files on the server.
 k8s_app_work_dir: /root/datamonitor-k8s
 k8s_app_hybrid: "{{ application.app_backend == 'hybrid' }}"
@@ -18,12 +22,11 @@ k8s_app_storage:
   rabbitmq: 2Gi
   redis: 1Gi
 
-# External Secrets Operator (Helm chart through the K3s Helm controller).
-k8s_app_external_secrets:
-  repo: https://charts.external-secrets.io
-  version: "2.15.0"
-  namespace: external-secrets
-  refresh_interval: 1h
+# External Secrets Operator: chart, version and namespace pinned in config.json
+# (kubernetes.addons.external_secrets).
+k8s_app_external_secrets: "{{ kubernetes.addons.external_secrets | combine({'refresh_interval': '1h'}) }}"
+# Chart values: the same on K3s (HelmChart) and a managed cluster (helm).
+k8s_app_external_secrets_values: "{{ lookup('ansible.builtin.template', 'external-secrets-values.yaml.j2') | from_yaml }}"
 # Secrets ESO keeps in sync: one <service>-env per service (+ postgres-env for RabbitMQ/Redis).
 k8s_app_secret_services: "{{ datamonitor_image_services + (['postgres'] if k8s_app_hybrid | bool else []) }}"
 k8s_app_secret_names: "{{ k8s_app_secret_services | map('regex_replace', '$', '-env') | list }}"

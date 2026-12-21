@@ -1,0 +1,9 @@
+# Overrides of the Traefik that K3s installs (picked up by the K3s Helm controller).
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: {{ traefik_k3s_namespace }}
+spec:
+  valuesContent: |-
+    {{ traefik_k3s_values | to_nice_yaml(indent=2) | indent(4) }}

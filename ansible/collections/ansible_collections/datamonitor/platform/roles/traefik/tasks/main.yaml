@@ -1,0 +1,9 @@
+---
+- name: Require the cluster client
+  ansible.builtin.assert:
+    quiet: true
+    that: kube_client_kubectl is defined
+    fail_msg: Run datamonitor.platform.kube_client first on this host.
+
+- name: Set up Traefik for the cluster engine
+  ansible.builtin.include_tasks: "{{ kubernetes.engine }}.yaml"
