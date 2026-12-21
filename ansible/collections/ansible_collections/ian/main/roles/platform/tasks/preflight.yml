@@ -80,7 +80,7 @@
   ansible.builtin.assert:
     that:
       - (platform_repo_dir ~ '/' ~ item.values_file) is file
-      - lookup('ansible.builtin.file', platform_repo_dir ~ '/' ~ item.values_file) | ansible.builtin.from_yaml is mapping
+      - lookup('ansible.builtin.file', platform_repo_dir ~ '/' ~ item.values_file, rstrip=false) | ansible.builtin.from_yaml is mapping
     fail_msg: >-
       config.json kubernetes.helm_charts, {{ item.name }}: values_file {{ item.values_file }} must be a YAML file with a mapping
       of values, relative to {{ platform_repo_dir }}.

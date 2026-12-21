@@ -172,16 +172,26 @@
     "pod_cidr": "10.42.0.0/16",
     "service_cidr": "10.43.0.0/16",
     "helm_charts": [
-      { "name": "cert-manager", "chart": "cert-manager", "repo": "https://charts.jetstack.io", "version": "v1.19.1", "namespace": "cert-manager", "values": { "crds": { "enabled": true } } },
-      { "name": "external-secrets", "chart": "external-secrets", "repo": "https://charts.external-secrets.io", "version": "2.15.0", "namespace": "external-secrets", "values": { "installCRDs": true } },
+      { "name": "kps", "chart": "kube-prometheus-stack", "repo": "https://prometheus-community.github.io/helm-charts", "version": "96.9.1", "namespace": "monitoring", "values_file": "monitoring/values/kube-prometheus-stack.yaml" },
+      {
+        "name": "cert-manager", "chart": "cert-manager", "repo": "https://charts.jetstack.io", "version": "v1.19.1", "namespace": "cert-manager",
+        "values": { "crds": { "enabled": true }, "prometheus": { "servicemonitor": { "enabled": true } } }
+      },
+      {
+        "name": "external-secrets", "chart": "external-secrets", "repo": "https://charts.external-secrets.io", "version": "2.15.0", "namespace": "external-secrets",
+        "values": { "installCRDs": true, "metrics": { "service": { "enabled": true } }, "serviceMonitor": { "enabled": true } }
+      },
       {
         "name": "traefik", "chart": "traefik", "repo": "https://traefik.github.io/charts", "version": "43.3.0", "namespace": "traefik",
         "values": {
           "deployment": { "kind": "DaemonSet" },
           "service": { "spec": { "externalTrafficPolicy": "Local" } },
-          "ports": { "web": { "http": { "redirections": { "entryPoint": { "to": "websecure", "scheme": "https", "permanent": true } } } } }
+          "ports": { "web": { "http": { "redirections": { "entryPoint": { "to": "websecure", "scheme": "https", "permanent": true } } } } },
+          "metrics": { "prometheus": { "service": { "enabled": true }, "serviceMonitor": { "enabled": true } } }
         }
-      }
+      },
+      { "name": "loki", "chart": "loki", "repo": "https://grafana.github.io/helm-charts", "version": "7.7.0", "namespace": "monitoring", "values_file": "monitoring/values/loki.yaml", "timeout": "10m0s" },
+      { "name": "alloy", "chart": "alloy", "repo": "https://grafana.github.io/helm-charts", "version": "1.17.0", "namespace": "monitoring", "values_file": "monitoring/values/alloy.yaml" }
     ],
     "k3s": {
       "version": "v1.37.2+k3s1",

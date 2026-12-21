@@ -15,9 +15,9 @@
     release_namespace: "{{ item.namespace }}"
     create_namespace: true
     # the file of values_file, under values, under the values of the engine. item.get: item.values and item['values'] of an entry
-    # without values are the method of the dict
+    # without values are the method of the dict. rstrip=false: a block scalar at the end of the file keeps its last newline
     values: >-
-      {{ (lookup('ansible.builtin.file', platform_repo_dir ~ '/' ~ item.values_file) | ansible.builtin.from_yaml
+      {{ (lookup('ansible.builtin.file', platform_repo_dir ~ '/' ~ item.values_file, rstrip=false) | ansible.builtin.from_yaml
           if item.values_file is defined else {})
          | combine(item.get('values', {}), recursive=True)
          | combine(platform_engine_values[item.name] | default({}), recursive=True) }}
