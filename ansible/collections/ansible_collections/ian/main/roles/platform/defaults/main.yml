@@ -4,6 +4,8 @@
 # Values from config.json and the Terraform outputs are read here so they can be overridden.
 
 platform_engine: "{{ lookup('ian.main.osm_config', 'kubernetes.engine') }}"
+# the repository: the parent of the directory holding ansible.cfg. The osm chart and the values_file of the helm charts are in it
+platform_repo_dir: "{{ (ansible_config_file | dirname ~ '/..') | ansible.builtin.realpath }}"
 # cloud of the cluster
 platform_cluster_cloud: "{{ lookup('ian.main.osm_config', 'default_provider') }}"
 
@@ -25,8 +27,9 @@ platform_azure_resource_group: "{{ lookup('ian.main.osm_config', 'name') }}-rg"
 # terraform.env); empty: as your own gcloud login
 platform_gcp_admin_sa: "{{ lookup('ansible.builtin.env', 'OSM_GCP_ADMIN_SA') }}"
 
-# helm releases: config.json kubernetes.helm_charts ({name, chart, repo, version, namespace, values}), installed in this order.
-# The values are for every engine; what depends on the engine is merged over them (platform_engine_values, vars/main.yml)
+# helm releases: config.json kubernetes.helm_charts ({name, chart, repo, version, namespace, values, values_file, timeout}),
+# installed in this order. The values are for every engine: values_file (a YAML file, relative to platform_repo_dir), values over
+# it, what depends on the engine over both (platform_engine_values, vars/main.yml)
 platform_helm_charts: "{{ lookup('ian.main.osm_config', 'kubernetes.helm_charts') }}"
 
 # who may reach Traefik of a managed cluster: load_balancer.external.source_ranges with MY_IP resolved by Terraform (k3s: a
@@ -41,7 +44,7 @@ platform_manifests: >-
 
 # the osm application: the chart of the repository (charts/osm) and its values. The image tag is the appVersion of Chart.yaml
 # (bump it to roll out a new version), or image.tag here.
-platform_osm_chart_dir: "{{ (ansible_config_file | dirname ~ '/../charts/osm') | ansible.builtin.realpath }}"
+platform_osm_chart_dir: "{{ platform_repo_dir }}/charts/osm"
 platform_osm_values:
   image:
     registry: "{{ platform_gcp_region }}-docker.pkg.dev/{{ platform_gcp_project }}/osm"

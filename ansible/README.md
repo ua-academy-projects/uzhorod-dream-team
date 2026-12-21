@@ -215,8 +215,9 @@ helm and helm-diff, a kubeconfig with the address of this cluster (output `api_a
   before), either delete the PVC `osm/data-osm-rabbitmq-0` and the pod, or set the new password inside:
   `kubectl -n osm exec osm-rabbitmq-0 -- rabbitmqctl change_password osm <rabbitmq_password>`.
 - **Helm charts:** `config.json` `kubernetes.helm_charts`, a list of `{name, chart, repo, version, namespace, values}`, installed in this order
-  (`namespace` is created). Add or change an entry, then `--tags helm`. Removing an entry does not remove the release:
-  `helm uninstall <name> -n <namespace>`.
+  (`namespace` is created). Optional: `values_file`, a YAML file of values relative to the root of the repository (`values` go over it),
+  and `timeout`, how long helm waits for the release (`10m0s`; default `5m0s`). Add or change an entry, then `--tags helm`. Removing an
+  entry does not remove the release: `helm uninstall <name> -n <namespace>`.
 - **Platform** (`roles/platform/templates/manifests`, `--tags platform`): the namespace `osm`, the ClusterSecretStore with
   `external-secrets/gsm-reader`, the Cloudflare token and the ClusterIssuers, the pull secret `gar-pull`. Rendered as Jinja templates on
   the machine running ansible, applied like `kubectl apply`, in the order of `platform_manifests`. Variables in use: `platform_tls_email`,

@@ -11,6 +11,9 @@ argument_specs:
         type: str
         choices: [k3s, managed]
         description: Engine of the cluster (config.json kubernetes.engine).
+      platform_repo_dir:
+        type: path
+        description: The repository (parent of the directory of ansible.cfg), base of C(charts/osm) and of the C(values_file) of the charts.
       platform_cluster_cloud:
         type: str
         choices: [gcp, aws, azure]
@@ -31,8 +34,8 @@ argument_specs:
         type: list
         elements: dict
         description: >-
-          Helm releases, installed in this order (config.json kubernetes.helm_charts). One of them is C(traefik): the role merges
-          the values of the engine over its values.
+          Helm releases, installed in this order (config.json kubernetes.helm_charts). The values are those of C(values_file),
+          C(values) over them. One of them is C(traefik): the role merges the values of the engine over its values.
         options:
           name:
             type: str
@@ -56,7 +59,13 @@ argument_specs:
             description: Namespace of the release (created if missing).
           values:
             type: dict
-            description: Chart values.
+            description: Chart values, over those of C(values_file).
+          values_file:
+            type: str
+            description: YAML file of chart values, relative to C(platform_repo_dir) (for example C(monitoring/values/loki.yaml)).
+          timeout:
+            type: str
+            description: How long helm waits for the release (C(--timeout), a Go duration such as C(10m0s)); default C(5m0s).
       platform_traefik_source_ranges:
         type: list
         elements: str

@@ -1,0 +1,35 @@
+# kube-prometheus-stack (release kps, namespace monitoring), the same for every engine. The release name gives the names of the
+# Services (kps-grafana), keep it. Keys checked against the chart 96.9.1.
+
+# GKE and AKS do not expose them; in k3s they run inside the k3s process and need flags of their own
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeEtcd: { enabled: false }
+kubeProxy: { enabled: false }
+coreDns: { enabled: false }
+
+# no alerts here: Grafana only
+alertmanager: { enabled: false }
+
+prometheusOperator:
+  admissionWebhooks: { enabled: false }
+  tls: { enabled: false }
+
+prometheus:
+  prometheusSpec:
+    # every ServiceMonitor, not only those labelled release: kps (Traefik, cert-manager, External Secrets)
+    serviceMonitorSelectorNilUsesHelmValues: false
+    # no PVC (on GKE the disk outlives the cluster): the data are in an emptyDir, lost with the pod
+    retention: 1d
+    # 2 nodes of 2 vCPU / 8 GiB: keep the limits
+    resources:
+      requests: { cpu: 200m, memory: 512Mi }
+      limits: { memory: 1536Mi }
+
+grafana:
+  # uid loki: the dashboards of monitoring/dashboards point to it (and to uid prometheus, made by the chart)
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      url: http://loki-gateway.monitoring.svc

@@ -76,6 +76,19 @@
     fail_msg: "config.json kubernetes.helm_charts: exactly one release of the chart traefik is needed, named traefik."
     quiet: true
 
+- name: The values files of the helm charts
+  ansible.builtin.assert:
+    that:
+      - (platform_repo_dir ~ '/' ~ item.values_file) is file
+      - lookup('ansible.builtin.file', platform_repo_dir ~ '/' ~ item.values_file) | ansible.builtin.from_yaml is mapping
+    fail_msg: >-
+      config.json kubernetes.helm_charts, {{ item.name }}: values_file {{ item.values_file }} must be a YAML file with a mapping
+      of values, relative to {{ platform_repo_dir }}.
+    quiet: true
+  loop: "{{ platform_helm_charts | selectattr('values_file', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}: {{ item.values_file }}"
+
 # without the ranges the load balancer would be open to everyone
 - name: Terraform has the ingress of the managed cluster
   ansible.builtin.assert:
