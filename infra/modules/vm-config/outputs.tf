@@ -76,6 +76,12 @@ output "ansible" {
     gcp_firewall_rules          = local.gcp_firewall_rules
     service_names               = local.service_names
     gcp_load_balancer_addresses = local.gcp_load_balancer_addresses
+    ports                       = local.ports
+    kubernetes = local.kubernetes == null ? null : {
+      engine    = local.engine
+      cloud     = local.kubernetes_cloud
+      namespace = local.kubernetes.namespace
+    }
     gcp = { for key, vm in merge(local.gcp_instances, local.gcp_bastion) : key => merge(
       { for field in local.ansible_gcp_fields : field => try(vm[field], null) },
       { groups = try(vm.groups, []) }
@@ -115,4 +121,38 @@ output "azure_roles" {
 output "service_names" {
   description = "Per-service secret (and GCP service account) names, keyed by cloud and service."
   value       = local.service_names
+}
+
+output "ports" {
+  description = "Every port by name: config.json ports plus the cluster's own (kubernetes.k3s.ports)."
+  value       = local.ports
+}
+
+output "bastion_clouds" {
+  description = "Clouds that get a bastion: those with VMs, plus the cloud of a managed cluster."
+  value       = local.bastion_clouds
+}
+
+output "gcp_internal_load_balancers" {
+  description = "GCP internal load balancers: clouds.gcp.internal_load_balancers plus the K3s API one."
+  value       = local.gcp_internal_load_balancers
+}
+
+output "k3s_node_identity_config" {
+  description = "Service account and join-token secret of the K3s nodes, or null without K3s."
+  value       = local.k3s_node_identity_config
+}
+
+output "managed_cluster" {
+  description = "The managed cluster (kubernetes.engine = managed) with its words translated, or null."
+  value       = local.managed_cluster
+}
+
+output "kubernetes" {
+  description = "Engine, cloud and namespace of the cluster, for Ansible."
+  value = local.kubernetes == null ? null : {
+    engine    = local.engine
+    cloud     = local.kubernetes_cloud
+    namespace = local.kubernetes.namespace
+  }
 }

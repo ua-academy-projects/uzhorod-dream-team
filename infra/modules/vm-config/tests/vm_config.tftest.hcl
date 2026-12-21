@@ -78,3 +78,77 @@ run "network_flows_compile_for_both_clouds" {
     error_message = "A flow must become an AWS security group rule <source>_<port key>."
   }
 }
+
+run "k3s_nodes_come_from_counts" {
+  command = plan
+
+  variables {
+    configuration = merge(jsondecode(file("tests/words.json")), {
+      kubernetes = {
+        engine      = "k3s", cloud = "gcp", namespace = "app", pod_cidr = "10.42.0.0/16", service_cidr = "10.43.0.0/16"
+        node_access = { permissions = ["read_images"], secrets = [] }
+        k3s = {
+          version           = "v1.37.2+k3s1", node_account_id = "k3s-nodes"
+          servers           = { count = 3, ip_index = 40 }, workers = { count = 2, ip_index = 43, size = "large" }
+          api_load_balancer = { ip_index = 50 }
+          ports             = { k3s_api = 6443, etcd_client = 2379, etcd_peer = 2380, kubelet = 10250, flannel_vxlan = 8472 }
+        }
+      }
+    })
+  }
+
+  assert {
+    condition     = output.instances["k3s-server-3"].network_ip == "10.10.0.42" && output.instances["k3s-worker-2"].network_ip == "10.10.0.44"
+    error_message = "Each next node must take the next address after the set's ip_index."
+  }
+  assert {
+    condition     = output.instances["k3s-worker-1"].machine_type == "e2-standard-4" && output.instances["k3s-server-1"].machine_type == "e2-small"
+    error_message = "A node set's size word must apply to its nodes only."
+  }
+  assert {
+    condition     = contains(output.gcp_instances["k3s-server-1"].tags, "k3s-server-service") && output.gcp_load_balancer_addresses["k3s-api"] == "10.10.0.50"
+    error_message = "Nodes must carry their role tag and the API load balancer must get its address."
+  }
+  assert {
+    condition     = contains([for rule in output.gcp_firewall_rules : rule.name], "allow-k3s-etcd") && output.ports.k3s_api == 6443
+    error_message = "The K3s flows and ports must join the configured ones."
+  }
+  assert {
+    condition     = length(output.k3s_node_keys) == 5 && output.k3s_node_identity_config.account_id == "k3s-nodes"
+    error_message = "Every generated node shares the node identity."
+  }
+}
+
+run "managed_cluster_creates_no_vm_and_translates_pools" {
+  command = plan
+
+  variables {
+    configuration = merge(jsondecode(file("tests/words.json")), {
+      kubernetes = {
+        engine      = "managed", cloud = "gcp", namespace = "app", pod_cidr = "10.42.0.0/16", service_cidr = "10.43.0.0/16"
+        node_access = { permissions = [], secrets = [] }
+        managed = {
+          version    = "1.34"
+          node_pools = { workers = { size = "large", count = 2, disk = { size_gb = 40, type = "ssd" } } }
+        }
+      }
+    })
+  }
+
+  assert {
+    condition     = length([for key in keys(output.instances) : key if startswith(key, "k3s-")]) == 0
+    error_message = "A managed cluster must not create K3s VMs."
+  }
+  assert {
+    condition = (
+      output.managed_cluster.node_pools["workers"].machine_type == "e2-standard-4" &&
+      output.managed_cluster.node_pools["workers"].disk.type == "pd-ssd" &&
+      output.managed_cluster.node_pools["workers"].disk.size_gb == 40
+    )
+    error_message = "Pool size and disk words must become the cluster cloud's values."
+  }
+  assert {
+    condition     = contains(output.bastion_clouds, "gcp") && length(output.gcp_bastion) == 1
+    error_message = "The cloud of the managed cluster gets a bastion (its API is private)."
+  }
+}

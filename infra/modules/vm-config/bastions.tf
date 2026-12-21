@@ -32,6 +32,6 @@ locals {
   }, null)
   azure_bastion_resolved = try(merge(local.bastion_common.azure, {
     network_ip = try(cidrhost(local.configuration.clouds.azure.network.vm_subnet, local.bastion_config.azure.ip_index), "INVALID")
-    ssh_port   = local.configuration.ports.bastion_ssh
+    ssh_port   = local.ports.bastion_ssh
   }), null)
 }

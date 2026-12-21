@@ -1,11 +1,18 @@
 # Cloud-neutral network_flows -> GCP firewall rules, AWS security group rules, Azure NSG rules.
 locals {
   # Cloud-neutral network flows -> GCP firewall rules and AWS security group rules.
-  flows = [for flow in try(local.configuration.network_flows, []) : merge(flow, {
-    protocol = try(flow.protocol, "tcp")
-    requires = try(flow.requires, null)
-    clouds   = try(flow.clouds, ["gcp", "aws", "azure"])
-  })]
+  # The K3s flows (kubernetes.tf) stay in the cluster's cloud.
+  flows = concat(
+    [for flow in try(local.configuration.network_flows, []) : merge(flow, {
+      protocol = try(flow.protocol, "tcp")
+      requires = try(flow.requires, null)
+      clouds   = try(flow.clouds, ["gcp", "aws", "azure"])
+    })],
+    [for flow in local.k3s_flows : merge(flow, {
+      requires = null
+      clouds   = [local.kubernetes_cloud]
+    })]
+  )
   # "*" = every internal VM: each application VM's group tag plus internal-service.
   gcp_internal_tags = distinct(concat(flatten([for vm in values(local.gcp_instances) : [for group in vm.network_groups : "${group}-service"]]), ["internal-service"]))
   gcp_flow_rules = [for flow in local.flows : {
@@ -27,7 +34,7 @@ locals {
         key      = "${pair[0]}_${flow.requires == "self_managed_database" ? "database" : pair[2]}${length(flow.to) > 1 ? ":${pair[1]}" : ""}"
         source   = pair[0]
         target   = flow.requires == "self_managed_database" ? local.aws_database_target : pair[1]
-        port     = local.configuration.ports[pair[2]]
+        port     = local.ports[pair[2]]
         protocol = flow.protocol
       }
     ] if contains(flow.clouds, "aws") && !contains(flow.to, "*") && (flow.requires != "hybrid_backend" || local.configuration.application.app_backend == "hybrid")
@@ -40,7 +47,7 @@ locals {
     from     = flow.from
     to       = flow.to
     protocol = flow.protocol
-    ports    = [for key in flow.port_keys : local.configuration.ports[key]]
+    ports    = [for key in flow.port_keys : local.ports[key]]
     } if contains(flow.clouds, "azure") && length(setintersection(toset(flow.from), local.azure_roles)) > 0 && (
     contains(flow.to, "*") || length(setintersection(toset(flow.to), local.azure_roles)) > 0
     ) && flow.requires != "self_managed_database" && (flow.requires != "hybrid_backend" || local.configuration.application.app_backend == "hybrid")

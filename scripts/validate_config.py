@@ -42,12 +42,51 @@ def validate_cidrs(value: object, path: str = "config") -> None:
 RESERVED_HOSTS = {"gcp": (2, 2), "aws": (4, 1), "azure": (4, 1)}  # (first usable index, hosts kept at the end)
 
 
+K3S_NODE_SETS = (("server", "servers", "k3s-server", "k3s_servers"), ("worker", "workers", "k3s-worker", "k3s_workers"))
+
+
+def kubernetes_instances(config: dict) -> dict:
+    """The K3s VMs generated from kubernetes.k3s, like modules/vm-config/kubernetes.tf."""
+    kubernetes = config.get("kubernetes", {})
+    if kubernetes.get("engine") != "k3s":
+        return {}
+    access = kubernetes.get("node_access", {})
+    instances = {}
+    for kind, field, role, group in K3S_NODE_SETS:
+        spec = kubernetes["k3s"][field]
+        for index in range(spec["count"]):
+            vm = {k: v for k, v in spec.items() if k not in ("count", "ip_index")}
+            vm.update(cloud=kubernetes["cloud"], role=role, groups=[group], public_ip=False,
+                      permissions=access.get("permissions", []), secrets=access.get("secrets", []))
+            if "ip_index" in spec:
+                vm["ip_index"] = spec["ip_index"] + index
+            instances[f"k3s-{kind}-{index + 1}"] = vm
+    return instances
+
+
+def all_ports(config: dict) -> dict:
+    """config.json ports plus the cluster's own (kubernetes.k3s.ports)."""
+    kubernetes = config.get("kubernetes", {})
+    k3s_ports = kubernetes.get("k3s", {}).get("ports", {}) if kubernetes.get("engine") == "k3s" else {}
+    return {**config["ports"], **k3s_ports}
+
+
+def internal_load_balancers(config: dict) -> dict:
+    """clouds.gcp.internal_load_balancers plus the K3s API one."""
+    balancers = dict(config["clouds"].get("gcp", {}).get("internal_load_balancers", {}))
+    kubernetes = config.get("kubernetes", {})
+    if kubernetes.get("engine") == "k3s" and "api_load_balancer" in kubernetes["k3s"]:
+        balancers["k3s-api"] = {"ip_index": kubernetes["k3s"]["api_load_balancer"]["ip_index"], "port_key": "k3s_api"}
+    return balancers
+
+
 def resolve_instances(config: dict) -> dict:
-    """config.json instances with their profile expanded (instance fields win), like modules/vm-config."""
+    """Generated K3s nodes plus config.json instances with their profile expanded (instance fields win), like modules/vm-config."""
     profiles = config.get("profiles", {})
+    declared = {**kubernetes_instances(config), **config["instances"]}
     return {
         key: {**profiles.get(instance.get("profile"), {}), **{k: v for k, v in instance.items() if k != "profile"}}
-        for key, instance in config["instances"].items()
+        for key, instance in declared.items()
     }
 
 
@@ -118,8 +157,9 @@ def coherence_errors(config: dict) -> list[str]:
         if ipaddress.ip_network(database_cidr, strict=False).overlaps(ipaddress.ip_network(azure["network"]["cidr"], strict=False)):
             errors.append(f"clouds.azure.database.cidr {database_cidr} overlaps clouds.azure.network.cidr (the two networks are peered)")
     place("azure", azure_vm_subnet, clouds.get("azure", {}).get("compute", {}).get("bastion", {}).get("ip_index"), "clouds.azure.compute.bastion")
-    for name, balancer in clouds.get("gcp", {}).get("internal_load_balancers", {}).items():
-        place("gcp", gcp_cidr, balancer.get("ip_index"), f"clouds.gcp.internal_load_balancers.{name}")
+    for name, balancer in internal_load_balancers(config).items():
+        where = "kubernetes.k3s.api_load_balancer" if name == "k3s-api" and name not in clouds.get("gcp", {}).get("internal_load_balancers", {}) else f"clouds.gcp.internal_load_balancers.{name}"
+        place("gcp", gcp_cidr, balancer.get("ip_index"), where)
     for key, vm in instances.items():
         cloud = vm.get("cloud", default_cloud)
         if cloud == "gcp":
@@ -144,16 +184,89 @@ def coherence_errors(config: dict) -> list[str]:
             if vm.get("cloud", default_cloud) == "gcp" and "zone" in vm and not vm["zone"].startswith(gcp["region"] + "-"):
                 errors.append(f"instances.{key}.zone {vm['zone']!r} is not in clouds.gcp.region {gcp['region']!r}")
 
-    # 5. K3s: an etcd quorum needs an odd number of servers, and the cluster lives in GCP.
-    node_groups = set(clouds.get("gcp", {}).get("kubernetes", {}).get("node_groups", []))
-    k3s_nodes = {key: vm for key, vm in instances.items() if node_groups & set(vm.get("groups", []))}
-    servers = [key for key, vm in k3s_nodes.items() if "k3s_servers" in vm.get("groups", [])]
-    if k3s_nodes and len(servers) % 2 == 0:
-        errors.append(f"K3s needs an odd number of servers (1, 3, 5) for the etcd quorum; found {len(servers)}: {', '.join(sorted(servers))}")
-    outside = sorted(key for key, vm in k3s_nodes.items() if vm.get("cloud", default_cloud) != "gcp")
-    if outside:
-        errors.append(f"every K3s node must be in GCP (clouds.gcp.kubernetes); not in GCP: {', '.join(outside)}")
+    # 5. The cluster: K3s needs an etcd quorum and lives in GCP; a managed one needs its cloud's words.
+    errors.extend(kubernetes_errors(config))
 
+    return errors
+
+
+def kubernetes_errors(config: dict) -> list[str]:
+    errors: list[str] = []
+    kubernetes = config.get("kubernetes")
+    if not kubernetes:
+        return errors
+    clouds = config["clouds"]
+    cloud = kubernetes["cloud"]
+    if cloud not in clouds:
+        return [f"kubernetes.cloud {cloud!r} has no matching clouds entry"]
+    for service in kubernetes["node_access"]["secrets"]:
+        if service not in config["services"]:
+            errors.append(f"kubernetes.node_access.secrets names {service!r} that is not in services")
+    for name in ("pod_cidr", "service_cidr"):
+        if ipaddress.ip_network(kubernetes[name], strict=False).prefixlen > 20:
+            errors.append(f"kubernetes.{name} {kubernetes[name]} is too small for a cluster (use /20 or larger)")
+    if ipaddress.ip_network(kubernetes["pod_cidr"], strict=False).overlaps(ipaddress.ip_network(kubernetes["service_cidr"], strict=False)):
+        errors.append("kubernetes.pod_cidr overlaps kubernetes.service_cidr")
+    # Cluster ranges must not collide with any VM network the cluster talks to.
+    networks = {
+        "clouds.gcp.network.subnet.cidr": clouds.get("gcp", {}).get("network", {}).get("subnet", {}).get("cidr"),
+        "clouds.aws.network.cidr": clouds.get("aws", {}).get("network", {}).get("cidr"),
+        "clouds.azure.network.cidr": clouds.get("azure", {}).get("network", {}).get("cidr"),
+        "clouds.azure.database.cidr": clouds.get("azure", {}).get("database", {}).get("cidr"),
+    }
+    for name in ("pod_cidr", "service_cidr"):
+        for where, cidr in networks.items():
+            if cidr and ipaddress.ip_network(kubernetes[name], strict=False).overlaps(ipaddress.ip_network(cidr, strict=False)):
+                errors.append(f"kubernetes.{name} {kubernetes[name]} overlaps {where} {cidr}")
+
+    if kubernetes["engine"] == "k3s":
+        k3s = kubernetes["k3s"]
+        if cloud != "gcp":
+            errors.append(f"kubernetes.cloud must be gcp for engine k3s (join token in Secret Manager, Artifact Registry credential provider); got {cloud!r}")
+        servers = k3s["servers"]["count"]
+        if servers % 2 == 0:
+            errors.append(f"K3s needs an odd number of servers (1, 3, 5) for the etcd quorum; kubernetes.k3s.servers.count is {servers}")
+        if k3s["workers"]["count"] < 1:
+            errors.append("kubernetes.k3s.workers.count must be at least 1: the servers carry the control-plane taint")
+        clashes = sorted(set(k3s["ports"]) & set(config["ports"]))
+        if clashes:
+            errors.append(f"kubernetes.k3s.ports repeats port names of ports: {', '.join(clashes)}")
+        generated = sorted(set(kubernetes_instances(config)) & set(config["instances"]))
+        if generated:
+            errors.append(f"instances {', '.join(generated)} clash with the K3s nodes generated from kubernetes.k3s; rename them")
+        return errors
+
+    managed = kubernetes["managed"]
+    sizes = clouds[cloud].get("compute", {}).get("sizes", {})
+    disk_types = clouds[cloud].get("compute", {}).get("disk_types", {})
+    for name, pool in managed["node_pools"].items():
+        if pool["size"] not in sizes:
+            errors.append(f"kubernetes.managed.node_pools.{name}.size = {pool['size']!r} is not in clouds.{cloud}.compute.sizes (known: {', '.join(sorted(sizes))})")
+        disk_type = pool.get("disk", {}).get("type")
+        if disk_type is not None and disk_type not in disk_types:
+            errors.append(f"kubernetes.managed.node_pools.{name}.disk.type = {disk_type!r} is not in clouds.{cloud}.compute.disk_types")
+    window = managed.get("maintenance_window")
+    if cloud == "gcp" and window and len(window["days"]) * window["duration_hours"] * 32 / 7 < 48:
+        errors.append("kubernetes.managed.maintenance_window gives GKE less than 48 hours in 32 days; add days or hours")
+    if cloud == "azure" and window and 1 < len(window["days"]) < 7:
+        errors.append("kubernetes.managed.maintenance_window: AKS takes every day or exactly one day a week")
+    system_pools = [name for name, pool in managed["node_pools"].items() if pool.get("system")]
+    if cloud == "azure" and len(system_pools) != 1:
+        errors.append(f"AKS needs exactly one node pool with system: true (its default pool); found {len(system_pools)}")
+    if cloud == "azure":
+        network = clouds["azure"]["network"]
+        if "aks_subnet" not in network:
+            errors.append("AKS needs clouds.azure.network.aks_subnet")
+        else:
+            aks, vnet, vms = (ipaddress.ip_network(network[k], strict=False) for k in ("aks_subnet", "cidr", "vm_subnet"))
+            if not aks.subnet_of(vnet):
+                errors.append(f"clouds.azure.network.aks_subnet {aks} is outside clouds.azure.network.cidr {vnet}")
+            if aks.overlaps(vms):
+                errors.append(f"clouds.azure.network.aks_subnet {aks} overlaps clouds.azure.network.vm_subnet {vms}")
+    if cloud == "aws":
+        zones = {subnet["zone"] for subnet in clouds["aws"]["network"]["private_subnets"].values()}
+        if len(zones) < 2:
+            errors.append("EKS needs private subnets in at least two availability zones (clouds.aws.network.private_subnets)")
     return errors
 
 
@@ -173,8 +286,11 @@ def validate_semantics(config: dict) -> None:
         # Same default as terraform/modules/vm-config: profile name, resource_key, instance key.
         resolved[key].setdefault("role", profile or instance.get("resource_key", key))
 
+    for key, instance in kubernetes_instances(config).items():
+        resolved.setdefault(key, instance)
+
     # Cross references that JSON Schema cannot express.
-    ports = set(config["ports"])
+    ports = set(all_ports(config))
     network_groups = {"bastion"}
     for key, instance in resolved.items():
         network_groups.add(instance["role"])
@@ -188,16 +304,11 @@ def validate_semantics(config: dict) -> None:
                 fail(f"{where} names role {group!r} that no instance has")
         if "*" in flow["to"] and len(flow["to"]) > 1:
             fail(f"{where}: \"*\" must be the only target")
-    # permissions/secrets on a VM belong to the shared Kubernetes node identity.
-    node_groups = set(clouds.get("gcp", {}).get("kubernetes", {}).get("node_groups", []))
-    for key, instance in resolved.items():
-        if not (instance.get("permissions") or instance.get("secrets")):
-            continue
-        if not node_groups & set(instance.get("groups", [])):
-            fail(f"instances.{key}: permissions/secrets apply to Kubernetes nodes; set services.<name>.permissions for a service VM")
-        for service in instance.get("secrets", []):
-            if service not in config["services"]:
-                fail(f"instances.{key}.secrets names {service!r} that is not in services")
+    # permissions/secrets belong to the cluster (kubernetes.node_access), never to a hand-written VM.
+    for key, instance in config["instances"].items():
+        merged = {**profiles.get(instance.get("profile"), {}), **instance}
+        if merged.get("permissions") or merged.get("secrets"):
+            fail(f"instances.{key}: permissions/secrets apply to the cluster (kubernetes.node_access); set services.<name>.permissions for a service VM")
     for rule in clouds.get("gcp", {}).get("firewall", {}).get("rules", []):
         for allowed in rule.get("allowed", []):
             for port_key in allowed.get("port_keys", []):
@@ -206,7 +317,7 @@ def validate_semantics(config: dict) -> None:
     names = [flow["name"] for flow in config.get("network_flows", [])]
     if len(names) != len(set(names)):
         fail("network_flows names must be unique")
-    for name, balancer in clouds.get("gcp", {}).get("internal_load_balancers", {}).items():
+    for name, balancer in internal_load_balancers(config).items():
         if balancer["port_key"] not in ports:
             fail(f"clouds.gcp.internal_load_balancers.{name}.port_key={balancer['port_key']!r} is not in ports")
 

@@ -14,7 +14,7 @@ locals {
     startup                = try(vm.startup, { type = "none" })
   }) if vm.cloud == "gcp" && vm.resource_key != "bastion" }
 
-  gcp_bastion = contains(local.active_vm_clouds, "gcp") ? {
+  gcp_bastion = contains(local.bastion_clouds, "gcp") ? {
     bastion = {
       name                   = try(local.gcp.compute.bastion.name, "bastion-instance")
       auth_secret_id         = try(local.gcp.compute.bastion.auth_secret_id, null)
@@ -30,7 +30,7 @@ locals {
       data_disks             = {}
       startup = {
         type     = "bastion"
-        ssh_port = local.configuration.ports.bastion_ssh
+        ssh_port = local.ports.bastion_ssh
       }
     }
   } : {}
@@ -58,7 +58,7 @@ locals {
       public_ip    = false
       boot_disk    = local.aws_bastion_resolved.boot_disk
       data_disks   = {}
-      startup      = { type = "bastion", ssh_port = local.configuration.ports.ssh }
+      startup      = { type = "bastion", ssh_port = local.ports.ssh }
     }
   } : {}
 
@@ -76,7 +76,7 @@ locals {
     data_disks   = vm.data_disks
   } if vm.cloud == "azure" }
   # The Azure bastion: SSH on its own port from the operator addresses, then a jump to the private VMs.
-  azure_bastion = length(local.azure_instances) > 0 ? {
+  azure_bastion = contains(local.bastion_clouds, "azure") ? {
     name         = "${local.azure.name}-bastion"
     role         = "bastion"
     machine_type = local.azure_bastion_resolved.machine_type
@@ -86,7 +86,7 @@ locals {
     ssh_port     = local.azure_bastion_resolved.ssh_port
     boot_disk    = local.azure_bastion_resolved.boot_disk
   } : null
-  gcp_load_balancer_addresses = { for name, lb in try(local.configuration.clouds.gcp.internal_load_balancers, {}) :
+  gcp_load_balancer_addresses = { for name, lb in local.gcp_internal_load_balancers :
     name => try(cidrhost(local.configuration.clouds.gcp.network.subnet.cidr, lb.ip_index), "INVALID")
   }
 

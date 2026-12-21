@@ -58,8 +58,27 @@ def test_duplicate_ip_index(config):
 
 
 def test_ip_index_clashing_with_the_load_balancer(config):
-    config["instances"]["k3s-worker-1"]["ip_index"] = config["clouds"]["gcp"]["internal_load_balancers"]["k3s-api"]["ip_index"]
+    config["kubernetes"]["k3s"]["workers"]["ip_index"] = config["kubernetes"]["k3s"]["api_load_balancer"]["ip_index"]
     assert any("k3s-worker-1" in m and "already used" in m for m in errors_of(config))
+
+
+def test_k3s_nodes_take_consecutive_addresses(config):
+    nodes = validate_config.kubernetes_instances(config)
+    assert sorted(nodes) == ["k3s-server-1", "k3s-server-2", "k3s-server-3", "k3s-worker-1"]
+    assert [nodes[f"k3s-server-{n}"]["ip_index"] for n in (1, 2, 3)] == [20, 21, 22]
+    assert nodes["k3s-worker-1"]["groups"] == ["k3s_workers"] and nodes["k3s-server-1"]["role"] == "k3s-server"
+
+
+def test_next_k3s_node_clashing_with_a_vm(config):
+    config["kubernetes"]["k3s"]["workers"]["count"] = 2  # k3s-worker-2 takes ip_index 24
+    config["instances"]["fetcher"]["ip_index"] = 24
+    assert any("already used" in m for m in errors_of(config))
+
+
+def test_managed_engine_creates_no_k3s_vm(config):
+    config["kubernetes"]["engine"] = "managed"
+    assert validate_config.kubernetes_instances(config) == {}
+    assert not any(key.startswith("k3s-") for key in validate_config.resolve_instances(config))
 
 
 @pytest.mark.parametrize("index", [0, 1, 254, 255, 999])
@@ -79,19 +98,82 @@ def test_same_ip_index_in_different_clouds_is_fine(config):
 
 
 def test_even_number_of_k3s_servers(config):
-    del config["instances"]["k3s-server-3"]
+    config["kubernetes"]["k3s"]["servers"]["count"] = 2
     assert any("odd number of servers" in m for m in errors_of(config))
 
 
 def test_one_k3s_server_is_allowed(config):
-    for key in ("k3s-server-2", "k3s-server-3"):
-        del config["instances"][key]
+    config["kubernetes"]["k3s"]["servers"]["count"] = 1
     assert errors_of(config) == []
 
 
-def test_k3s_nodes_stay_in_gcp(config):
-    config["instances"]["k3s-worker-1"]["cloud"] = "aws"
-    assert any("must be in GCP" in m and "k3s-worker-1" in m for m in errors_of(config))
+def test_k3s_needs_a_worker(config):
+    config["kubernetes"]["k3s"]["workers"]["count"] = 0
+    assert any("workers.count must be at least 1" in m for m in errors_of(config))
+
+
+def test_k3s_stays_in_gcp(config):
+    config["kubernetes"]["cloud"] = "aws"
+    assert any("must be gcp for engine k3s" in m for m in errors_of(config))
+
+
+def test_hand_written_vm_cannot_take_a_k3s_node_name(config):
+    config["instances"]["k3s-worker-1"] = {"ip_index": 40}
+    assert any("clash with the K3s nodes" in m for m in errors_of(config))
+
+
+def test_k3s_port_names_must_not_repeat_ports(config):
+    config["ports"]["kubelet"] = 10250
+    assert any("repeats port names" in m for m in errors_of(config))
+
+
+def test_pod_cidr_must_not_overlap_a_vm_network(config):
+    config["kubernetes"]["pod_cidr"] = "10.10.0.0/16"
+    assert any("kubernetes.pod_cidr" in m and "overlaps clouds.gcp.network.subnet.cidr" in m for m in errors_of(config))
+
+
+def test_pod_and_service_ranges_must_differ(config):
+    config["kubernetes"]["service_cidr"] = config["kubernetes"]["pod_cidr"]
+    assert any("overlaps kubernetes.service_cidr" in m for m in errors_of(config))
+
+
+def test_managed_pool_words_come_from_the_clusters_cloud(config):
+    config["kubernetes"].update(engine="managed", cloud="azure")
+    config["kubernetes"]["managed"]["node_pools"]["workers"]["size"] = "huge"
+    assert any("node_pools.workers.size" in m and "clouds.azure.compute.sizes" in m for m in errors_of(config))
+
+
+def test_aks_needs_exactly_one_system_pool(config):
+    config["kubernetes"].update(engine="managed", cloud="azure")
+    config["kubernetes"]["managed"]["node_pools"]["system"]["system"] = False
+    assert any("exactly one node pool with system: true" in m for m in errors_of(config))
+
+
+def test_aks_subnet_must_not_overlap_the_vms(config):
+    config["kubernetes"].update(engine="managed", cloud="azure")
+    config["clouds"]["azure"]["network"]["aks_subnet"] = config["clouds"]["azure"]["network"]["vm_subnet"]
+    assert any("aks_subnet" in m and "overlaps" in m for m in errors_of(config))
+
+
+def test_aks_takes_the_example_pools(config):
+    config["kubernetes"].update(engine="managed", cloud="azure")
+    assert errors_of(config) == []
+
+
+def test_gke_needs_48_hours_of_maintenance(config):
+    config["kubernetes"].update(engine="managed", cloud="gcp")
+    config["kubernetes"]["managed"]["maintenance_window"]["days"] = ["sat"]
+    assert any("48 hours" in m for m in errors_of(config))
+
+
+def test_gke_takes_the_same_pools(config):
+    config["kubernetes"].update(engine="managed", cloud="gcp")
+    assert errors_of(config) == []
+
+
+def test_eks_needs_two_zones(config):
+    config["kubernetes"].update(engine="managed", cloud="aws")
+    assert any("EKS needs private subnets in at least two" in m for m in errors_of(config))
 
 
 def test_bastion_name_is_reserved(config):
@@ -113,9 +195,8 @@ def test_service_vm_cannot_carry_permissions(config):
 
 
 def test_node_secrets_must_name_services(config):
-    config["profiles"]["k3s-worker"]["secrets"] = ["unknown"]
-    with pytest.raises(SystemExit):
-        validate_config.validate_semantics(config)
+    config["kubernetes"]["node_access"]["secrets"] = ["unknown"]
+    assert any("node_access.secrets names 'unknown'" in m for m in errors_of(config))
 
 
 def test_bastion_words_merge_with_cloud_settings(config):

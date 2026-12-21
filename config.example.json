@@ -9,12 +9,7 @@
     "redis": 6379,
     "http": 80,
     "https": 443,
-    "ui": 8080,
-    "k3s_api": 6443,
-    "etcd_client": 2379,
-    "etcd_peer": 2380,
-    "kubelet": 10250,
-    "flannel_vxlan": 8472
+    "ui": 8080
   },
   "deployment": {"app_dir": "/opt/datamonitor"},
   "application": {
@@ -36,68 +31,63 @@
     {"name": "history-fetcher", "from": ["history"], "to": ["fetcher"], "port_keys": ["fetcher"]},
     {"name": "app-postgres", "from": ["fetcher", "history"], "to": ["postgres"], "port_keys": ["postgres"], "requires": "self_managed_database"},
     {"name": "app-rabbitmq", "from": ["fetcher", "history"], "to": ["postgres"], "port_keys": ["rabbitmq"], "requires": "hybrid_backend"},
-    {"name": "ui-redis", "from": ["ui"], "to": ["postgres"], "port_keys": ["redis"], "requires": "hybrid_backend"},
-    {"name": "k3s-api", "from": ["k3s-server", "k3s-worker", "bastion"], "to": ["k3s-server"], "port_keys": ["k3s_api"]},
-    {"name": "k3s-etcd", "from": ["k3s-server"], "to": ["k3s-server"], "port_keys": ["etcd_client", "etcd_peer"]},
-    {"name": "k3s-kubelet", "from": ["k3s-server", "k3s-worker"], "to": ["k3s-server", "k3s-worker"], "port_keys": ["kubelet"]},
-    {
-      "name": "k3s-flannel",
-      "from": ["k3s-server", "k3s-worker"],
-      "to": ["k3s-server", "k3s-worker"],
-      "protocol": "udp",
-      "port_keys": ["flannel_vxlan"]
-    }
+    {"name": "ui-redis", "from": ["ui"], "to": ["postgres"], "port_keys": ["redis"], "requires": "hybrid_backend"}
   ],
   "bastion": {"size": "micro", "os": "ubuntu-24.04", "boot_disk": {"size_gb": 10, "type": "standard"}},
-  "profiles": {
-    "k3s-server": {
-      "permissions": ["read_images", "connect_database", "write_logs", "write_metrics"],
-      "secrets": ["fetcher", "history", "ui", "postgres"],
-      "groups": ["k3s_servers"],
-      "public_ip": false
-    },
-    "k3s-worker": {
-      "permissions": ["read_images", "connect_database", "write_logs", "write_metrics"],
-      "secrets": ["fetcher", "history", "ui", "postgres"],
-      "groups": ["k3s_workers"],
-      "public_ip": false
-    }
-  },
   "instances": {
     "fetcher": {"ip_index": 12},
     "postgres": {"ip_index": 13},
     "history": {"ip_index": 14},
-    "ui": {
-      "startup": {"type": "none", "ip_https": true},
-      "public_ip": true,
-      "static_public_ip": true,
-      "ip_index": 15
-    },
+    "ui": {"startup": {"type": "none", "ip_https": true}, "public_ip": true, "static_public_ip": true, "ip_index": 15},
     "aws-fetcher": {"cloud": "aws", "resource_key": "fetcher"},
     "aws-history": {"cloud": "aws", "resource_key": "history"},
     "aws-postgres": {"cloud": "aws", "resource_key": "postgres"},
     "azure-fetcher": {"cloud": "azure", "resource_key": "fetcher", "ip_index": 12},
-    "aws-ui": {
-      "cloud": "aws",
-      "resource_key": "ui",
-      "subnet": "public-a",
-      "public_ip": true,
-      "startup": {"type": "none", "ip_https": true}
+    "aws-ui": {"cloud": "aws", "resource_key": "ui", "subnet": "public-a", "public_ip": true, "startup": {"type": "none", "ip_https": true}}
+  },
+  "kubernetes": {
+    "engine": "k3s",
+    "cloud": "gcp",
+    "namespace": "datamonitor",
+    "pod_cidr": "10.42.0.0/16",
+    "service_cidr": "10.43.0.0/16",
+    "node_access": {
+      "permissions": ["read_images", "connect_database", "write_logs", "write_metrics"],
+      "secrets": ["fetcher", "history", "ui", "postgres"]
     },
-    "k3s-server-1": {"profile": "k3s-server", "ip_index": 20},
-    "k3s-server-2": {"profile": "k3s-server", "ip_index": 21},
-    "k3s-server-3": {"profile": "k3s-server", "ip_index": 22},
-    "k3s-worker-1": {"profile": "k3s-worker", "ip_index": 23}
+    "k3s": {
+      "version": "v1.37.2+k3s1",
+      "servers": {"count": 3, "ip_index": 20},
+      "workers": {"count": 1, "ip_index": 23},
+      "api_load_balancer": {"ip_index": 30},
+      "ports": {"k3s_api": 6443, "etcd_client": 2379, "etcd_peer": 2380, "kubelet": 10250, "flannel_vxlan": 8472},
+      "node_account_id": "datamonitor-k3s-node",
+      "token_secret_id": "datamonitor-k3s-token"
+    },
+    "managed": {
+      "version": "1.34",
+      "deletion_protection": false,
+      "maintenance_window": {"days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], "start_utc": "02:00", "duration_hours": 4},
+      "node_pools": {
+        "system": {"size": "medium", "count": 1, "system": true, "disk": {"size_gb": 30}},
+        "workers": {"size": "medium", "count": 1, "disk": {"size_gb": 30, "type": "balanced"}}
+      }
+    },
+    "addons": {
+      "external_secrets": {
+        "repo": "https://charts.external-secrets.io",
+        "chart": "external-secrets",
+        "version": "2.15.0",
+        "namespace": "external-secrets"
+      },
+      "traefik": {"repo": "https://traefik.github.io/charts", "chart": "traefik", "version": "43.3.0", "namespace": "traefik"}
+    }
   },
   "clouds": {
     "gcp": {
       "project_id": "my-gcp-project-id",
       "region": "europe-west4",
       "zone": "europe-west4-a",
-      "kubernetes": {"node_account_id": "datamonitor-k3s-node", "node_groups": ["k3s_servers", "k3s_workers"], "namespace": "datamonitor", "token_secret_id": "datamonitor-k3s-token"},
-      "internal_load_balancers": {
-        "k3s-api": {"ip_index": 30, "port_key": "k3s_api", "backend_group": "k3s_servers", "target_tag": "k3s-server-service"}
-      },
       "network": {
         "name": "analyzer-vpc",
         "subnet": {"name": "analyzer-subnet", "cidr": "10.10.0.0/24", "region": "europe-west4"},
@@ -130,11 +120,7 @@
           "public_ip": false,
           "attach_service_account": true
         },
-        "bastion": {
-          "name": "bastion-instance",
-          "ip_index": 11,
-          "auth_secret_id": "datamonitor-tailscale-auth"
-        }
+        "bastion": {"name": "bastion-instance", "ip_index": 11, "auth_secret_id": "datamonitor-tailscale-auth"}
       },
       "cloud_sql": {
         "instance_name": "datamonitor-small",
@@ -202,7 +188,7 @@
       "subscription_id": "00000000-0000-0000-0000-000000000000",
       "region": "swedencentral",
       "name": "datamonitor",
-      "network": {"cidr": "10.30.0.0/16", "vm_subnet": "10.30.1.0/24"},
+      "network": {"cidr": "10.30.0.0/16", "vm_subnet": "10.30.1.0/24", "aks_subnet": "10.30.2.0/24"},
       "compute": {
         "sizes": {"micro": "Standard_B2ats_v2", "small": "Standard_B2als_v2", "medium": "Standard_B2as_v2"},
         "images": {"ubuntu-24.04": {"publisher": "Canonical", "offer": "ubuntu-24_04-lts", "sku": "server"}},
@@ -210,7 +196,15 @@
         "defaults": {"size": "small", "os": "ubuntu-24.04", "boot_disk": {"size_gb": 30, "type": "standard"}},
         "bastion": {"ip_index": 10, "boot_disk": {"size_gb": 30, "type": "standard"}}
       },
-      "database": {"provider": "flexible_server", "name": "history", "size": "micro", "version": "18", "storage_gb": 32, "region": "northeurope", "cidr": "10.31.0.0/24"},
+      "database": {
+        "provider": "flexible_server",
+        "name": "history",
+        "size": "micro",
+        "version": "18",
+        "storage_gb": 32,
+        "region": "northeurope",
+        "cidr": "10.31.0.0/24"
+      },
       "application_resources": true
     }
   }

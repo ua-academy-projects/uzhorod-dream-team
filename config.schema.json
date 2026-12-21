@@ -50,6 +50,7 @@
     "profiles": { "type": "object", "description": "Reusable VM settings; an instance names one with \"profile\" and overrides any field.",
       "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
       "additionalProperties": { "allOf": [{ "$ref": "#/$defs/instance" }, { "not": { "required": ["profile"] } }] } },
+    "kubernetes": { "$ref": "#/$defs/kubernetes" },
     "instances": { "type": "object", "minProperties": 1, "propertyNames": { "pattern": "^[a-z][a-z0-9_-]*$" }, "additionalProperties": { "$ref": "#/$defs/instance" } },
     "clouds": {
       "type": "object", "minProperties": 1, "additionalProperties": false,
@@ -64,7 +65,8 @@
         "subscription_id": { "type": "string", "pattern": "^[0-9a-f-]{36}$" }, "region": { "type": "string" }, "zone": { "type": "string" },
         "name": { "type": "string", "pattern": "^[a-z][a-z0-9]{2,20}$" },
         "network": { "type": "object", "additionalProperties": false, "required": ["cidr", "vm_subnet"], "properties": {
-          "cidr": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$" }, "vm_subnet": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$" } } },
+          "cidr": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$" }, "vm_subnet": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$" },
+          "aks_subnet": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$", "description": "AKS node subnet (used only with kubernetes.engine managed in Azure)." } } },
         "compute": { "type": "object", "additionalProperties": false, "required": ["sizes", "images", "disk_types", "defaults", "bastion"], "properties": {
           "sizes": { "type": "object", "additionalProperties": { "type": "string" } },
           "images": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["publisher", "offer", "sku"],
@@ -145,18 +147,102 @@
         "cloud_sql": { "$ref": "#/$defs/cloudSql" }, "database": { "$ref": "#/$defs/database" }, "dns": { "$ref": "#/$defs/gcpDns" },
         "registry": { "type": "object", "additionalProperties": false, "required": ["repository_id"], "properties": { "repository_id": { "type": "string", "minLength": 1 } } },
         "application_resources": { "type": "boolean" }, "bootstrap": { "$ref": "#/$defs/bootstrap" },
-        "kubernetes": { "$ref": "#/$defs/gcpKubernetes" },
         "internal_load_balancers": { "type": "object", "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,40}$" }, "additionalProperties": { "$ref": "#/$defs/gcpInternalLoadBalancer" } }
       }
     },
-    "gcpKubernetes": {
+    "kubernetes": {
       "type": "object", "additionalProperties": false,
-      "required": ["node_account_id", "node_groups", "namespace"],
+      "description": "The cluster. engine k3s: VMs generated from kubernetes.k3s (GCP only). engine managed: GKE, AKS or EKS in kubernetes.cloud, no VMs.",
+      "required": ["engine", "cloud", "namespace", "pod_cidr", "service_cidr", "node_access", "addons"],
+      "allOf": [
+        { "if": { "properties": { "engine": { "const": "k3s" } } }, "then": { "required": ["k3s"] } },
+        { "if": { "properties": { "engine": { "const": "managed" } } }, "then": { "required": ["managed"] } }
+      ],
       "properties": {
-        "node_account_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{4,28}[a-z0-9]$" },
-        "node_groups": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" } },
+        "engine": { "enum": ["k3s", "managed"] },
+        "cloud": { "enum": ["gcp", "aws", "azure"], "description": "Cloud that holds the cluster (and its bastion)." },
         "namespace": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" },
-        "token_secret_id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,255}$", "description": "Secret Manager secret holding the K3s cluster join token (filled by the k3s role on its first run)." }
+        "pod_cidr": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$", "description": "Pod addresses: K3s cluster-cidr, GKE secondary range, AKS overlay (EKS pods use VPC addresses)." },
+        "service_cidr": { "type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$" },
+        "node_access": {
+          "type": "object", "additionalProperties": false, "required": ["permissions", "secrets"],
+          "description": "What the workloads may use: one K3s node identity, or one workload identity on a managed cluster.",
+          "properties": {
+            "permissions": { "$ref": "#/$defs/permissions" },
+            "secrets": { "type": "array", "uniqueItems": true, "items": { "type": "string" }, "description": "Services whose secret the cluster reads." }
+          }
+        },
+        "k3s": { "$ref": "#/$defs/k3s" },
+        "managed": { "$ref": "#/$defs/managedCluster" },
+        "addons": {
+          "type": "object", "additionalProperties": false, "required": ["external_secrets", "traefik"],
+          "description": "Helm charts installed on every cluster, versions pinned.",
+          "properties": { "external_secrets": { "$ref": "#/$defs/helmChart" }, "traefik": { "$ref": "#/$defs/helmChart" } }
+        }
+      }
+    },
+    "k3s": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "servers", "workers", "ports", "node_account_id"],
+      "properties": {
+        "version": { "type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+\\+k3s[0-9]+$" },
+        "servers": { "$ref": "#/$defs/k3sNodes", "description": "Control-plane VMs k3s-server-1..count (embedded etcd: an odd count)." },
+        "workers": { "$ref": "#/$defs/k3sNodes", "description": "Worker VMs k3s-worker-1..count." },
+        "api_load_balancer": { "type": "object", "additionalProperties": false, "required": ["ip_index"], "properties": { "ip_index": { "$ref": "#/$defs/ipIndex" } }, "description": "Internal load balancer in front of the API servers." },
+        "ports": {
+          "type": "object", "additionalProperties": false,
+          "required": ["k3s_api", "etcd_client", "etcd_peer", "kubelet", "flannel_vxlan"],
+          "properties": { "k3s_api": { "$ref": "#/$defs/port" }, "etcd_client": { "$ref": "#/$defs/port" }, "etcd_peer": { "$ref": "#/$defs/port" }, "kubelet": { "$ref": "#/$defs/port" }, "flannel_vxlan": { "$ref": "#/$defs/port" } }
+        },
+        "node_account_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{4,28}[a-z0-9]$", "description": "GCP service account shared by the nodes." },
+        "token_secret_id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,255}$", "description": "Secret Manager secret holding the cluster join token (filled by the k3s role on its first run)." }
+      }
+    },
+    "k3sNodes": {
+      "type": "object", "additionalProperties": false, "required": ["count"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 0, "maximum": 9 },
+        "ip_index": { "$ref": "#/$defs/ipIndex", "description": "Address of the first node; the next nodes take the following ones." },
+        "size": { "$ref": "#/$defs/word" }, "os": { "type": "string" }, "boot_disk": { "$ref": "#/$defs/disk" }
+      }
+    },
+    "managedCluster": {
+      "type": "object", "additionalProperties": false, "required": ["version", "node_pools"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{2,20}$", "description": "Cluster name; default the cloud's name (AWS, Azure), else datamonitor." },
+        "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$", "description": "Kubernetes minor version; the cloud picks and upgrades the patch." },
+        "deletion_protection": { "type": "boolean" },
+        "maintenance_window": {
+          "type": "object", "additionalProperties": false, "required": ["days", "start_utc", "duration_hours"],
+          "description": "When the cloud may upgrade the cluster. GKE wants at least 48 hours of windows in 32 days; AKS takes every day or one day a week.",
+          "properties": {
+            "days": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] } },
+            "start_utc": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+            "duration_hours": { "type": "integer", "minimum": 4, "maximum": 24 }
+          }
+        },
+        "node_pools": {
+          "type": "object", "minProperties": 1, "propertyNames": { "pattern": "^[a-z][a-z0-9]{0,11}$" },
+          "description": "Node pools, each its own resource. AKS needs exactly one with system: true (its default pool, which also runs workloads).",
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["size", "count"],
+            "properties": {
+              "size": { "$ref": "#/$defs/word" },
+              "count": { "type": "integer", "minimum": 1, "maximum": 10 },
+              "system": { "type": "boolean" },
+              "zones": { "type": "array", "uniqueItems": true, "items": { "type": "string" }, "description": "Zones of the pool; default the cloud's zone (GCP), no zone (Azure), the private subnets (AWS)." },
+              "disk": { "$ref": "#/$defs/disk" }
+            }
+          }
+        }
+      }
+    },
+    "helmChart": {
+      "type": "object", "additionalProperties": false, "required": ["repo", "chart", "version", "namespace"],
+      "properties": {
+        "repo": { "type": "string", "pattern": "^https://" }, "chart": { "type": "string" },
+        "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "namespace": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" }
       }
     },
     "gcpInternalLoadBalancer": {

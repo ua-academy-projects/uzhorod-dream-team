@@ -5,7 +5,8 @@ locals {
   # Expand VM profiles: profile fields first, instance fields override.
   # role is the VM's one identity: its network group (firewall flows, security
   # groups) and its GCP tags. It defaults to the profile name, else the resource key.
-  declared_instances = { for key, vm in local.configuration.instances : key => merge(
+  # K3s nodes come from the kubernetes block (kubernetes.tf); a hand-written instance of the same name wins.
+  declared_instances = { for key, vm in merge(local.k3s_instances, local.configuration.instances) : key => merge(
     try(local.configuration.profiles[vm.profile], {}),
     { for field, value in vm : field => value if field != "profile" },
     { role = coalesce(try(vm.role, null), try(local.configuration.profiles[vm.profile].role, null), try(vm.profile, null), try(vm.resource_key, null), key) }
@@ -82,17 +83,22 @@ locals {
 
   active_vm_clouds   = toset([for vm in values(local.placements) : vm.cloud if vm.resource_key != "bastion"])
   intercloud_enabled = try(local.configuration.intercloud.enabled, false) && length(local.active_vm_clouds) > 1
+  # A cloud gets a bastion when it holds VMs or the managed cluster (its API is private).
+  bastion_clouds = setunion(local.active_vm_clouds, local.managed_cluster == null ? toset([]) : toset([local.managed_cluster.cloud]))
 
-  # K3s nodes get one dedicated service account (see clouds.gcp.kubernetes).
-  gcp_kubernetes = try(local.gcp.kubernetes, null)
-  k3s_node_keys = local.gcp_kubernetes == null ? toset([]) : toset([
-    for vm in values(local.instances) : vm.resource_key
-    if vm.cloud == "gcp" && length(setintersection(toset(try(vm.groups, [])), toset(local.gcp_kubernetes.node_groups))) > 0
+  # K3s nodes on GCP share one dedicated service account (kubernetes.k3s.node_account_id).
+  k3s_node_keys = toset([
+    for key, vm in local.instances : vm.resource_key
+    if vm.cloud == "gcp" && contains(keys(local.k3s_instances), key)
   ])
   k3s_node_identity = length(local.k3s_node_keys) > 0 && local.gcp_application_resources
   # The nodes share one identity: it gets every permission and secret any node declares.
   k3s_node_access = {
     permissions = toset(flatten([for vm in values(local.instances) : try(vm.permissions, []) if contains(local.k3s_node_keys, vm.resource_key)]))
     secrets     = toset(flatten([for vm in values(local.instances) : try(vm.secrets, []) if contains(local.k3s_node_keys, vm.resource_key)]))
+  }
+  k3s_node_identity_config = local.k3s == null ? null : {
+    account_id      = local.k3s.node_account_id
+    token_secret_id = try(local.k3s.token_secret_id, "datamonitor-k3s-token")
   }
 }
