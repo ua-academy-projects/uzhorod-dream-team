@@ -1,7 +1,7 @@
 # Kubernetes on GCP, AWS or Azure
 
 A cluster for the `osm` apps, `kubernetes.engine` in `config.json`: `k3s`, an HA cluster of 3 control planes (embedded etcd) and 3 workers
-on private VMs, or `managed`, GKE (GCP only for now).
+on private VMs, or `managed`: GKE in GCP, AKS in Azure.
 
 - **Terraform** builds the infrastructure: VPC, NAT, VMs, load balancers, database, Cloudflare DNS, Tailscale and monitoring.
   One state for everything, the secrets too (GCP Secret Manager, for a cluster in any cloud) and the access of the cluster to them.
@@ -13,16 +13,16 @@ on private VMs, or `managed`, GKE (GCP only for now).
 ```
 internet ──> external LB (80/443, source_ranges) ──> Traefik (DaemonSet) ──> osm apps ──> database; secrets from GCP Secret Manager
 you ──> Tailscale ──> bastion (subnet router) ──> private k8s API   k3s: internal LB 10.10.0.100:6443, also the VMs
-                                                                    managed: private endpoint of GKE, port 443
+                                                                    managed: private endpoint of GKE or AKS, port 443
 ```
 
-| | `k3s` | `managed` (GKE) |
+| | `k3s` | `managed` (GKE, AKS) |
 |---|---|---|
-| Nodes | VMs of `instances`, installed by Ansible, never upgraded by it | `kubernetes.managed.node_pools`; GKE repairs and upgrades them in the maintenance window |
-| External LB | Terraform | GKE, for the Service of Traefik, on a static IP of Terraform |
-| Traefik | a chart of `kubernetes.helm_charts`, behind ServiceLB of k3s | the same chart, behind the load balancer of GKE |
-| Workload Identity provider | Ansible, with the public keys of the cluster | Terraform, GCP reads the keys at the issuer of GKE |
-| Clouds | GCP, AWS, Azure | GCP |
+| Nodes | VMs of `instances`, installed by Ansible, never upgraded by it | `kubernetes.managed.node_pools`; the cloud upgrades them in the maintenance window |
+| External LB | Terraform | the cloud, for the Service of Traefik, on a static IP of Terraform |
+| Traefik | a chart of `kubernetes.helm_charts`, behind ServiceLB of k3s | the same chart, behind that load balancer |
+| Workload Identity provider | Ansible, with the public keys of the cluster | Terraform, GCP reads the keys at the public issuer of the cluster |
+| Clouds | GCP, AWS, Azure | GCP, Azure |
 
 Only the bastion has a public IP. No service account key exists anywhere:
 
@@ -32,7 +32,7 @@ Only the bastion has a public IP. No service account key exists anywhere:
 | Secrets (Secret Manager) | External Secrets (ServiceAccount `external-secrets/gsm-reader`) |
 
 GCP trusts those ServiceAccounts through Workload Identity Federation: it verifies their tokens with the public keys of the cluster
-(k3s: Ansible uploads them; GKE: its issuer is public), so the API of the cluster stays private. In GCP too: the service account of a
+(k3s: Ansible uploads them; GKE and AKS: their issuer is public), so the API of the cluster stays private. In GCP too: the service account of a
 node has no access to the secrets or the images, since on k3s every pod can take its token from the metadata server.
 
 ## Requirements
@@ -40,7 +40,7 @@ node has no access to the secrets or the images, since on k3s every pod can take
 | What | Notes |
 |---|---|
 | Terraform >= 1.8 | |
-| gcloud, jq, kubectl | `az` for Azure, `aws` for AWS; managed: `gcloud components install gke-gcloud-auth-plugin` |
+| gcloud, jq, kubectl | `az` for Azure, `aws` for AWS; GKE: `gcloud components install gke-gcloud-auth-plugin`; AKS: `kubelogin` (`az aks install-cli`) |
 | helm, helm-diff >= 3.14.0 | both engines: Ansible installs the charts from your machine ([how](ansible/README.md#setup-one-time)) |
 | ansible-core >= 2.18 | in a venv, with `ansible/requirements.txt` |
 | Tailscale client | on your machine, both engines: the API of the cluster is private |
@@ -57,10 +57,10 @@ node has no access to the secrets or the images, since on k3s every pod can take
 | Key | Meaning |
 |---|---|
 | `default_provider` | cloud of the cluster: `gcp`, `aws` or `azure` |
-| `kubernetes.engine` | `k3s` or `managed` (only with `default_provider: gcp`) |
+| `kubernetes.engine` | `k3s` or `managed` (with `default_provider: gcp` or `azure`) |
 | `kubernetes.kubeconfig` | where Ansible writes the kubeconfig on your machine |
 | `kubernetes.pod_cidr`, `service_cidr` | ranges of the pods and the services, both engines; fixed once the cluster exists |
-| `kubernetes.managed` | managed only: `version` (`auto`: the cloud upgrades), `maintenance_window` (`days`, `start_utc`, `duration_hours` from 4 to 24; `null`: whenever the cloud decides), `deletion_protection`, `node_pools` (name: up to 12 lowercase letters and digits; `size` from `e2-standard-2` up, `zones`, `nodes_per_zone`, `disk_size_gb`, optional `disk_type`, else `defaults.disk_type`). The control plane is regional |
+| `kubernetes.managed` | managed only: `version` (`auto`: the cloud upgrades), `maintenance_window` (`days`, `start_utc`, `duration_hours` from 4 to 24; `null`: whenever the cloud decides), `deletion_protection`, `node_pools` (name: up to 12 lowercase letters and digits; `size`, `zones`, `nodes_per_zone`, `disk_size_gb`, `disk_type`). GKE: `size` from `e2-standard-2` up, `disk_type` optional, else `defaults.disk_type`. AKS: a pool named `workers`, no B series, no `disk_type`, `days` one or all seven. The control plane is regional |
 | `iam.roles` | project roles of the VMs of `instances` only. The nodes of a managed cluster have their own account, made by Terraform |
 | `providers.gcp.project_id`, `region`, `zones` | GCP project of the secrets, images and bucket; where a GCP cluster is created |
 | `providers.azure.subscription_id` | subscription of an Azure cluster |
@@ -83,7 +83,7 @@ From zero, in this order. Steps marked with a cloud are for a cluster there only
 # 1. Log in (the bootstrap, Terraform and the ansible inventory use these)
 gcloud auth login
 gcloud auth application-default login
-#    Azure: az login          AWS: aws configure / aws sso login
+#    Azure: az login (once per subscription: "AWS and Azure" below)          AWS: aws configure / aws sso login
 
 # 2. Project, billing, APIs, bucket, the terraform@ service account and its roles; writes terraform.env.
 #    For a new project or one without billing: cp bootstrap/bootstrap.env.example bootstrap/bootstrap.env and fill it in.
@@ -127,7 +127,8 @@ gcloud projects remove-iam-policy-binding <project> \
 
 - **One cluster at a time.** The root module has one state and one cluster: an `apply` with another `default_provider` or
   `kubernetes.engine` destroys the previous cluster. Before leaving a managed cluster do step 1 of [Teardown](#teardown).
-- **Managed is GKE only.** `terraform plan` refuses `engine: managed` in AWS or Azure.
+- **Managed is GKE or AKS.** `terraform plan` refuses `engine: managed` in AWS.
+- **AKS has one administrator:** whoever runs `terraform apply`. Another user running it would take the role over.
 - **One database.** `db-url` holds its address (Cloud SQL, RDS or the private endpoint of Azure, in `managed_db.cloud`). With
   `managed_db.enabled: false` it is empty: `osm-history` stays in `CreateContainerConfigError`.
 - **A database in another cloud** goes through two bastions: the private subnet of the cluster routes its range to the bastion of the
@@ -194,6 +195,9 @@ When the trust fails (`kubectl -n osm describe externalsecret gar-pull`):
 | Switch staging / prod certificate | `tls.issuer`, then `--tags osm` |
 | Ops Agent config | `--tags monitoring` |
 | Lost kubeconfig | `--tags kubeconfig` |
+| Another `managed_db.cloud` | a new empty database, nothing is copied: `terraform apply`, `ansible-playbook ian.main.site`, then the next row |
+| New database or password on a running cluster | the secret is read once an hour and the pods do not read it again: `kubectl -n osm annotate externalsecret osm-history-db force-sync=$(date +%s) --overwrite`, then `kubectl -n osm rollout restart daemonset/osm-history` |
+| Look into the database | over Tailscale: `PGPASSWORD="$(terraform output -raw managed_db_password)" psql "postgresql://history@$(terraform output -json managed_db \| jq -r .host):5432/history?sslmode=require"` |
 | New or changed secret | `config.json` `secrets` (`cluster: true` when the cluster reads it), its value in `module "secrets"` of `main.tf` or by hand, `terraform apply`, then an `ExternalSecret` in `charts/osm` (or the platform) |
 | Cluster rebuilt | `ansible-playbook ian.main.site`. k3s: its new keys go to the provider (`--tags wif` alone does that); managed: GCP reads them at the issuer |
 | Another `kubernetes.engine` or `default_provider` | leaving a managed cluster: step 1 of [Teardown](#teardown) first. `terraform apply` makes a new Workload Identity pool and moves the access to it; right after it `ansible-playbook ian.main.site` (on a running cluster `--tags wif,platform` is enough): until then the cluster cannot read the secrets or renew `gar-pull` |
@@ -209,11 +213,11 @@ source terraform.env
 terraform destroy
 ```
 
-A managed cluster, in this order: GKE only tries to remove the load balancer of a Service with the cluster, and it keeps the disks.
+A managed cluster, in this order: its load balancer is made by the cloud, not by Terraform, and GKE keeps the disks of the cluster.
 Steps 1 and 3 also go before and after an `apply` that replaces the cluster (another `kubernetes.engine` or `default_provider`).
 
 ```bash
-# 1. Over Tailscale: the Service of Traefik goes, and GKE removes its load balancer and firewall rules
+# 1. Over Tailscale: the Service of Traefik goes, and the cloud removes its load balancer and lets go of the static IP
 export KUBECONFIG=~/.kube/osm-gcp.yaml        # kubernetes.kubeconfig
 helm -n traefik uninstall traefik --wait
 kubectl get svc -A | grep LoadBalancer        # nothing
@@ -222,10 +226,16 @@ kubectl get svc -A | grep LoadBalancer        # nothing
 source terraform.env
 terraform destroy
 
-# 3. The disks of the PVCs (RabbitMQ) are left: look at the list, then delete those of this cluster
+# 3. GKE only: the disks of the PVCs (RabbitMQ) are left: look at the list, then delete those of this cluster. In AKS they are in the
+#    resource group of the nodes (MC_...) and go with it: `az group list -o table` shows neither it nor <name>-rg
 gcloud compute disks list --project=<project> --filter='name~^pvc-'
 gcloud compute disks delete <disk> --zone=<zone> --project=<project>
 ```
+
+If it stops with `database "history" is being accessed by other users` (Cloud SQL), close your clients and run it again. If an earlier
+`apply` was cut off, some resources may be in the cloud but not in the state: `terraform destroy` does not see them, compare with the
+console. A route table of Azure that is `in use`: `az network vnet subnet update -g <name>-rg --vnet-name <name>-vpc -n private-subnet
+--remove routeTable`.
 
 With `managed_db.deletion_protection: true` set it to `false` and `terraform apply` first. The bucket and the `terraform@` service
 account are bootstrap resources and stay. The secrets are deleted with the rest, and so is the Workload Identity pool with its
@@ -256,8 +266,8 @@ gcloud iam workload-identity-pools delete <name>-clusters --location=global --pr
 
 ## AWS and Azure
 
-With `"default_provider": "aws"` or `"azure"` the cluster is built there: network, NAT gateway, load balancers, VMs and, in AWS, the
-database (RDS). The state stays in GCS, the secrets in GCP Secret Manager, the images in Artifact Registry. For AWS
+With `"default_provider": "aws"` or `"azure"` the cluster is built there: network, NAT gateway, then VMs and load balancers (k3s) or AKS.
+The database is in `managed_db.cloud`: RDS or Azure Database for PostgreSQL. The state stays in GCS, the secrets in GCP Secret Manager, the images in Artifact Registry. For AWS
 `bootstrap/bootstrap.sh` also creates the IAM role that Terraform assumes. A role created by an earlier version still has a policy
 for AWS Secrets Manager, which is no longer used:
 
@@ -265,10 +275,20 @@ for AWS Secrets Manager, which is no longer used:
 aws iam detach-role-policy --role-name <name>-terraform --policy-arn arn:aws:iam::aws:policy/SecretsManagerReadWrite
 ```
 
+Azure has no bootstrap. Once per subscription, by hand:
+
+- the role `Owner`: Terraform gives roles to AKS and to its administrator;
+- `az provider register -n Microsoft.ContainerService` and `-n Microsoft.ManagedIdentity`: azurerm does not register them;
+- quota for the family of the nodes (`large` = `Standard_D2as_v5`, DASv5): `az vm list-usage -l <region> -o table`.
+
+A quota is not capacity: if the database fails with `RegionalAllocationFailed`, take another size in `providers.azure.db_sizes` (in
+`southafricanorth` `B_Standard_B2ats_v2` was there when `B1ms` and `B2s` were not), another `managed_db.az` or another cloud.
+
 ## What has been tested
 
 | Path | State |
 |---|---|
-| managed, GCP (GKE) | deployed, `ansible-playbook ian.main.site` ran on the live cluster, the site answers over https (2026-12-16) |
+| managed, GCP (GKE) | live: the whole playbook, the site over https, the database in GCP and in Azure, moving it back (2026-12-20) |
+| managed, Azure (AKS) | live: the whole playbook, the site over https, the database in Azure and in GCP, `terraform destroy` (2026-12-20) |
 | k3s, GCP | deployed and tested before the role `k3s` was split in `k3s` and `platform`; since then only `terraform plan`, `--syntax-check` and `ansible-lint` |
 | k3s, AWS and Azure | not tested |

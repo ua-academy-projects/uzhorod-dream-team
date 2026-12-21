@@ -61,7 +61,7 @@ tailnet the VMs and the k8s API are reachable by their private addresses: `ssh u
   bastion, so the VPC needs no route back and the firewall rule "bastion → nodes" (`kubernetes.k3s.bastion_ports`: 22, 6443) decides what is reachable.
 - **Your machine:** `sudo tailscale up --accept-routes` (Linux; the apps accept routes in their settings), before the first full run: the role
   `platform` needs it for both engines. Then `ip route get <address of the API>` goes through `tailscale0` (`api_address` may be a name: `getent hosts` gives its address). GKE lets in only the address of the
-  bastion (authorized networks), and the bastion source-NATs the tailnet to it.
+  bastion (authorized networks), AKS its security group, and the bastion source-NATs the tailnet to it. The database is reached the same way (port 5432).
 - VM to VM between clouds is not routed, with one exception: a database in another cloud than the cluster. Then the private subnet of
   the cluster sends the database range to its bastion (route of `modules/routes`), both bastions accept the routes of each other
   (`bastion_tailscale_accept_routes`), the bastion of the database source-NATs into its VPC, and the policy has a grant from the VPC of
