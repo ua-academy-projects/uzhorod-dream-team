@@ -3,7 +3,8 @@ locals {
   # VM resolution lives in modules/vm-config (also used by terraform/resolve for Ansible).
   infrastructure = merge(local.configuration, { instances = module.vm_config.declared_instances })
   application = {
-    ports       = local.configuration.ports
+    # config.json ports plus the cluster's own (kubernetes.k3s.ports).
+    ports       = module.vm_config.ports
     application = local.configuration.application
   }
   # One service registry drives registries, secrets, IAM and database clients.
@@ -27,8 +28,13 @@ locals {
   gcp_cidr_end    = local.gcp_cidr_start + pow(2, 32 - tonumber(split("/", local.gcp_subnet_cidr)[1])) - 1
   aws_cidr_end    = local.aws_cidr_start + pow(2, 32 - tonumber(split("/", local.aws_vpc_cidr)[1])) - 1
 
-  instances             = module.vm_config.instances
-  gcp_kubernetes        = try(local.infrastructure.clouds.gcp.kubernetes, null)
+  instances                = module.vm_config.instances
+  k3s_node_identity_config = module.vm_config.k3s_node_identity_config
+  managed_cluster          = module.vm_config.managed_cluster
+  managed_cloud            = try(local.managed_cluster.cloud, null)
+  kubernetes_alerts_enabled = (local.managed_cluster != null && local.monitoring.enabled
+  && try(local.monitoring.kubernetes.enabled, false) && local.monitoring.notification.enabled)
+  bastion_clouds        = module.vm_config.bastion_clouds
   k3s_node_keys         = module.vm_config.k3s_node_keys
   k3s_node_identity     = module.vm_config.k3s_node_identity
   active_vm_clouds      = module.vm_config.active_vm_clouds
@@ -39,7 +45,7 @@ locals {
 
   # Internal TCP load balancers, e.g. one stable address in front of the K3s API servers.
   gcp_load_balancers = contains(local.active_vm_clouds, "gcp") ? {
-    for name, lb in try(local.infrastructure.clouds.gcp.internal_load_balancers, {}) : name => {
+    for name, lb in module.vm_config.gcp_internal_load_balancers : name => {
       address       = module.vm_config.gcp_load_balancer_addresses[name]
       port          = local.application.ports[lb.port_key]
       backend_group = lb.backend_group
@@ -52,8 +58,9 @@ locals {
   # Azure: one VM resource group per deployment; global names get a stable suffix.
   azure_config    = try(local.infrastructure.clouds.azure, null)
   azure_instances = module.vm_config.azure_instances
-  azure_enabled   = local.azure_config != null && length(local.azure_instances) > 0
-  azure_suffix    = local.azure_config == null ? "" : substr(sha1(local.azure_config.subscription_id), 0, 6)
+  # Azure is in use with VMs there or the managed cluster there (both get the bastion).
+  azure_enabled = local.azure_config != null && contains(local.bastion_clouds, "azure")
+  azure_suffix  = local.azure_config == null ? "" : substr(sha1(local.azure_config.subscription_id), 0, 6)
   azure_placement = local.azure_enabled ? {
     name                = local.azure_config.name
     suffix              = local.azure_suffix
@@ -63,8 +70,8 @@ locals {
 
   gcp_application_resources = try(local.infrastructure.clouds.gcp.application_resources, false)
   aws_application_resources = try(local.infrastructure.clouds.aws.application_resources, false)
-  gcp_network_enabled       = length(local.gcp_instances) > 0 || local.gcp_application_resources || try(local.infrastructure.clouds.gcp.cloud_sql.managed, false)
-  aws_network_enabled       = length(local.aws_instances) > 0 || try(local.infrastructure.clouds.aws.database.provider == "rds", false)
+  gcp_network_enabled       = length(local.gcp_instances) > 0 || local.gcp_application_resources || try(local.infrastructure.clouds.gcp.cloud_sql.managed, false) || try(local.managed_cluster.cloud == "gcp", false)
+  aws_network_enabled       = length(local.aws_instances) > 0 || try(local.infrastructure.clouds.aws.database.provider == "rds", false) || try(local.managed_cluster.cloud == "aws", false)
 
   gcp_config = merge(local.application, local.infrastructure.clouds.gcp, {
     secret_manager = merge({ for key, value in try(local.infrastructure.clouds.gcp.secret_manager, {}) : key => value if key != "service_naming" }, { services = local.gcp_secret_services })

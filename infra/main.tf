@@ -4,10 +4,15 @@ module "vm_config" {
 }
 
 module "network" {
-  source     = "./modules/network"
-  gcp_config = local.gcp_network_enabled ? local.gcp_config : null
+  source = "./modules/network"
+  # GKE and AKS need room in the network: secondary ranges, a node subnet.
+  gcp_config = local.gcp_network_enabled ? merge(local.gcp_config, {
+    kubernetes_ranges = local.managed_cloud == "gcp" ? { pods = local.managed_cluster.pod_cidr, services = local.managed_cluster.service_cidr } : null
+  }) : null
   aws_config = local.aws_network_enabled ? local.aws_config : null
-  azure      = local.azure_enabled ? local.azure_config : null
+  azure = local.azure_enabled ? merge(local.azure_config, {
+    aks_subnet = local.managed_cloud == "azure" ? local.azure_config.network.aks_subnet : null
+  }) : null
 }
 
 module "firewall" {
@@ -42,7 +47,7 @@ module "compute" {
   gcp_config                    = local.gcp_network_enabled ? local.gcp_config : null
   aws_config                    = local.aws_config
   gcp_subnet_id                 = module.network.gcp_subnet_id
-  gcp_service_accounts          = merge(module.secrets.gcp_service_account_emails, { for key in local.k3s_node_keys : key => module.gcp_kubernetes_nodes[0].email if local.k3s_node_identity })
+  gcp_service_accounts          = merge(module.secrets.gcp_service_account_emails, { for key in local.k3s_node_keys : key => module.k3s_node_identity[0].email if local.k3s_node_identity })
   gcp_router_enabled            = local.intercloud_enabled
   aws_instances                 = local.aws_instances
   aws_images                    = local.aws_config.compute.images
@@ -147,7 +152,7 @@ module "database" {
 
 module "access" {
   source = "./modules/access"
-  gcp = contains(local.active_vm_clouds, "gcp") ? {
+  gcp = contains(local.bastion_clouds, "gcp") ? {
     project_id   = local.gcp_config.project_id
     zone         = local.gcp_config.zone
     bastion_name = module.compute.gcp_bastion_name
@@ -187,6 +192,32 @@ module "monitoring" {
   } : null
 }
 
+# Alerts on the managed cluster, grouped by namespace and container (monitoring.json kubernetes).
+module "kubernetes_monitoring" {
+  source = "./modules/kubernetes-monitoring"
+  count  = local.kubernetes_alerts_enabled ? 1 : 0
+  cluster = {
+    name = module.kubernetes_cluster.cluster.name
+    # The application's namespace and those of the add-ons (Traefik, External Secrets).
+    namespaces = distinct(concat([local.managed_cluster.namespace], [for addon in values(try(local.configuration.kubernetes.addons, {})) : addon.namespace]))
+  }
+  alerts = local.monitoring.kubernetes
+  gcp = local.managed_cloud == "gcp" ? {
+    project_id            = local.infrastructure.clouds.gcp.project_id
+    notification_channels = compact([module.monitoring.gcp_notification_channel])
+  } : null
+  azure = local.managed_cloud == "azure" ? {
+    resource_group_name = module.network.azure.resource_group_name
+    location            = module.network.azure.location
+    cluster_id          = module.kubernetes_cluster.azure_cluster_id
+    workspace_id        = module.kubernetes_cluster.azure_log_analytics_workspace_id
+    email               = local.monitoring.notification.email
+  } : null
+  aws = local.managed_cloud == "aws" ? {
+    email = local.monitoring.notification.email
+  } : null
+}
+
 module "gcp_load_balancers" {
   count  = length(local.gcp_load_balancers) > 0 ? 1 : 0
   source = "./modules/load-balancer"
@@ -203,16 +234,46 @@ module "gcp_load_balancers" {
   }) if contains(keys(local.gcp_instances), key) }
 }
 
-module "gcp_kubernetes_nodes" {
+# The K3s nodes' shared service account and join-token secret (GCP only).
+module "k3s_node_identity" {
   count  = local.k3s_node_identity ? 1 : 0
-  source = "./modules/kubernetes-nodes"
+  source = "./modules/k3s-node-identity"
 
   project_id      = local.infrastructure.clouds.gcp.project_id
-  account_id      = local.gcp_kubernetes.node_account_id
-  token_secret_id = try(local.gcp_kubernetes.token_secret_id, "datamonitor-k3s-token")
+  account_id      = local.k3s_node_identity_config.account_id
+  token_secret_id = local.k3s_node_identity_config.token_secret_id
   repository      = module.registry.gcp_repository
   permissions     = module.vm_config.k3s_node_access.permissions
   secret_ids = toset([
     for service in module.vm_config.k3s_node_access.secrets : module.secrets.gcp_env_secret_ids[service]
   ])
+}
+
+# The managed cluster (kubernetes.engine = managed): GKE, AKS or EKS, in kubernetes.cloud.
+module "kubernetes_cluster" {
+  source = "./modules/kubernetes-cluster"
+  gcp = local.managed_cloud == "gcp" ? {
+    cluster     = local.managed_cluster
+    project_id  = local.infrastructure.clouds.gcp.project_id
+    zone        = local.infrastructure.clouds.gcp.zone
+    network_id  = module.network.gcp_network_id
+    subnet_id   = module.network.gcp_subnet_id
+    subnet_cidr = local.infrastructure.clouds.gcp.network.subnet.cidr
+    range_names = module.network.gcp_kubernetes_range_names
+    repository  = module.registry.gcp_repository
+    secret_ids  = module.secrets.gcp_env_secret_ids
+  } : null
+  azure = local.managed_cloud == "azure" ? {
+    cluster             = local.managed_cluster
+    location            = module.network.azure.location
+    resource_group_name = module.network.azure.resource_group_name
+    subnet_id           = module.network.azure.aks_subnet_id
+    registry_id         = module.registry.azure_id
+  } : null
+  aws = local.managed_cloud == "aws" ? {
+    cluster    = local.managed_cluster
+    subnet_ids = [for key in keys(local.aws_config.network.private_subnets) : module.network.aws_subnet_ids[key]]
+    # The AWS bastion exists only with AWS VMs (compute/aws).
+    bastion = { enabled = length(local.aws_instances) > 0, security_group_id = module.firewall.aws_bastion_security_group_id }
+  } : null
 }

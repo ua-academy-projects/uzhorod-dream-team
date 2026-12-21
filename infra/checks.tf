@@ -36,7 +36,7 @@ resource "terraform_data" "configuration" {
     }
     precondition {
       condition     = alltrue([for vm in values(local.gcp_instances) : !vm.attach_service_account || (local.gcp_application_resources && (contains(keys(local.gcp_secret_services), vm.resource_key) || contains(local.k3s_node_keys, vm.resource_key)))])
-      error_message = "A GCP VM requesting a service account must be in the top-level services map (or be a K3s node from clouds.gcp.kubernetes.node_groups) and application_resources=true. Set attach_service_account=false for a standalone VM."
+      error_message = "A GCP VM requesting a service account must be in the top-level services map (or be a K3s node from kubernetes.k3s) and application_resources=true. Set attach_service_account=false for a standalone VM."
     }
     precondition {
       condition     = !try(local.infrastructure.clouds.gcp.cloud_sql.managed, false) || local.gcp_application_resources

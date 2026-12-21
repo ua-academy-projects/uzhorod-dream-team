@@ -14,7 +14,7 @@ module "compute" {
   gcp_config                    = local.gcp_network_enabled ? local.gcp_config : null
   aws_config                    = local.aws_config
   gcp_subnet_id                 = module.network.gcp_subnet_id
-  gcp_service_accounts          = merge(module.secrets.gcp_service_account_emails, { for key in local.k3s_node_keys : key => module.gcp_kubernetes_nodes[0].email if local.k3s_node_identity })
+  gcp_service_accounts          = merge(module.secrets.gcp_service_account_emails, { for key in local.k3s_node_keys : key => module.k3s_node_identity[0].email if local.k3s_node_identity })
   gcp_router_enabled            = local.intercloud_enabled
   aws_instances                 = local.aws_instances
   aws_images                    = local.aws_config.compute.images

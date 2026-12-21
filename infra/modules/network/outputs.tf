@@ -8,6 +8,11 @@ output "gcp_subnet_id" {
   value       = try(module.gcp[0].subnet_id, null)
 }
 
+output "gcp_kubernetes_range_names" {
+  description = "Names of the GKE pod and service secondary ranges, or null."
+  value       = try(module.gcp[0].kubernetes_range_names, null)
+}
+
 output "aws_vpc_id" {
   description = "AWS VPC ID, or null."
   value       = try(module.aws[0].vpc_id, null)
@@ -37,5 +42,6 @@ output "azure" {
     vnet_id             = module.azure[0].vnet_id
     vm_subnet_id        = module.azure[0].vm_subnet_id
     vnet_name           = module.azure[0].vnet_name
+    aks_subnet_id       = module.azure[0].aks_subnet_id
   }
 }

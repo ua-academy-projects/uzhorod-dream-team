@@ -63,3 +63,8 @@ output "azure" {
     database_secret   = module.database.azure_admin_password_secret
   } : null
 }
+
+output "kubernetes_cluster" {
+  description = "The managed cluster (cloud, name, location, private endpoint), or null with K3s."
+  value       = module.kubernetes_cluster.cluster
+}

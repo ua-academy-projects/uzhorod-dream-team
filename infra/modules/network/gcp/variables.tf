@@ -16,6 +16,11 @@ variable "config" {
         enabled = optional(bool, true)
       })
     })
+    # Secondary ranges of a GKE cluster (kubernetes.pod_cidr / service_cidr), or null.
+    kubernetes_ranges = optional(object({
+      pods     = string
+      services = string
+    }))
   })
   validation {
     condition     = can(cidrnetmask(var.config.network.subnet.cidr))

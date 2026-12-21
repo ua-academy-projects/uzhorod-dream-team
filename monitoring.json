@@ -351,6 +351,16 @@
       "enabled": true,
       "columns": 48
     },
+    "kubernetes": {
+      "enabled": true,
+      "window_minutes": 15,
+      "cpu_limit_percent": 95,
+      "memory_limit_percent": 90,
+      "node_cpu_percent": 90,
+      "node_memory_percent": 90,
+      "restarts": 3,
+      "documentation": "Managed cluster alert, grouped by namespace and container (not pod). kubectl -n <namespace> get pods; kubectl -n <namespace> describe pod <pod>; kubectl -n <namespace> logs <pod> --previous. CPU at the limit: raise the limit or the replicas; restarts: read the previous logs and the events."
+    },
     "aws": {
       "enabled": false,
       "email": "",

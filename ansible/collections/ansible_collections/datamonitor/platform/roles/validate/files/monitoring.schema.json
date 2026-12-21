@@ -497,37 +497,144 @@
           ],
           "additionalProperties": false
         },
+        "kubernetes": {
+          "type": "object",
+          "description": "Alerts on the managed cluster (GKE, AKS, EKS), grouped by namespace and container; K3s has none.",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "window_minutes": {
+              "enum": [
+                5,
+                15,
+                30,
+                60
+              ]
+            },
+            "cpu_limit_percent": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100
+            },
+            "memory_limit_percent": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100
+            },
+            "node_cpu_percent": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100
+            },
+            "node_memory_percent": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100
+            },
+            "restarts": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "documentation": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "enabled",
+            "window_minutes",
+            "cpu_limit_percent",
+            "memory_limit_percent",
+            "node_cpu_percent",
+            "node_memory_percent",
+            "restarts",
+            "documentation"
+          ],
+          "additionalProperties": false
+        },
         "aws": {
           "type": "object",
           "properties": {
-            "enabled": { "type": "boolean" },
-            "email": { "type": "string" },
-            "cpu_threshold": { "type": "number", "minimum": 0, "maximum": 100 }
+            "enabled": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": "string"
+            },
+            "cpu_threshold": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            }
           },
-          "required": ["enabled", "email", "cpu_threshold"],
+          "required": [
+            "enabled",
+            "email",
+            "cpu_threshold"
+          ],
           "additionalProperties": false
         },
         "gcp": {
           "type": "object",
           "properties": {
-            "uptime_host": { "type": ["string", "null"] }
+            "uptime_host": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
-          "required": ["uptime_host"],
+          "required": [
+            "uptime_host"
+          ],
           "additionalProperties": false
         },
         "http_errors": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["enabled", "metric_name", "log_name", "threshold", "window", "auto_close", "alert_name", "documentation"],
+          "required": [
+            "enabled",
+            "metric_name",
+            "log_name",
+            "threshold",
+            "window",
+            "auto_close",
+            "alert_name",
+            "documentation"
+          ],
           "properties": {
-            "enabled": { "type": "boolean" },
-            "metric_name": { "type": "string", "pattern": "^[A-Za-z0-9_/.-]{1,100}$" },
-            "log_name": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
-            "threshold": { "type": "integer", "minimum": 0 },
-            "window": { "type": "string", "pattern": "^[1-9][0-9]*s$" },
-            "auto_close": { "type": "string", "pattern": "^[1-9][0-9]*s$" },
-            "alert_name": { "type": "string", "minLength": 1 },
-            "documentation": { "type": "string", "minLength": 1 }
+            "enabled": {
+              "type": "boolean"
+            },
+            "metric_name": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_/.-]{1,100}$"
+            },
+            "log_name": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+$"
+            },
+            "threshold": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "window": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*s$"
+            },
+            "auto_close": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*s$"
+            },
+            "alert_name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "documentation": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         }
       },

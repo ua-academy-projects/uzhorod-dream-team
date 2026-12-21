@@ -8,6 +8,15 @@ resource "google_compute_subnetwork" "analyzer" {
   ip_cidr_range = local.config.subnet.cidr
   region        = local.config.subnet.region
   network       = google_compute_network.analyzer.id
+
+  # VPC-native GKE: pods and services get their own ranges on the node subnet.
+  dynamic "secondary_ip_range" {
+    for_each = local.kubernetes_ranges
+    content {
+      range_name    = secondary_ip_range.value.name
+      ip_cidr_range = secondary_ip_range.value.cidr
+    }
+  }
 }
 resource "google_compute_router" "analyzer" {
   count = local.config.nat.enabled ? 1 : 0

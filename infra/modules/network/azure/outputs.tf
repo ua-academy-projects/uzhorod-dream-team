@@ -18,3 +18,7 @@ output "vm_subnet_id" {
   description = "VM subnet ID."
   value       = azurerm_subnet.vms.id
 }
+output "aks_subnet_id" {
+  description = "AKS node subnet ID, or null."
+  value       = try(azurerm_subnet.aks[0].id, null)
+}

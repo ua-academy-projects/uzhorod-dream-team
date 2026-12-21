@@ -93,3 +93,6 @@ terraform.rc
 
 # Temporary native Terraform mock scenarios (fixtures live in /tmp).
 /infra/.checks/
+
+# Test configurations written by scripts/test_configs.py.
+/infra/tests/generated/

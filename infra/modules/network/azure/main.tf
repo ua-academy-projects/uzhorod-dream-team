@@ -19,3 +19,13 @@ resource "azurerm_subnet" "vms" {
   address_prefixes                = [var.vm_subnet]
   default_outbound_access_enabled = true
 }
+
+# AKS nodes. With Azure CNI overlay the pods take addresses from kubernetes.pod_cidr,
+# not from this subnet, so a small subnet is enough.
+resource "azurerm_subnet" "aks" {
+  count                = var.aks_subnet == null ? 0 : 1
+  name                 = "aks"
+  resource_group_name  = azurerm_resource_group.main.name
+  virtual_network_name = azurerm_virtual_network.main.name
+  address_prefixes     = [var.aks_subnet]
+}

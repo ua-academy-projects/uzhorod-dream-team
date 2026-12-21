@@ -16,6 +16,8 @@ variable "azure" {
     name    = string
     region  = string
     network = object({ cidr = string, vm_subnet = string })
+    # The AKS node subnet when AKS runs here (clouds.azure.network.aks_subnet), else null.
+    aks_subnet = optional(string)
   })
   default = null
 }
