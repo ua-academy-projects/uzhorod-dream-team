@@ -3,6 +3,10 @@
 k3s_external_secrets_provider:
   gcp:
     gcpsm: {}
+  aws:
+    aws:
+      service: SecretsManager
+      region: "{{ config_json.clouds.aws.location.regions[config_json.region] | default('') }}"
   azure:
     azurekv:
       authType: ManagedIdentity

@@ -67,4 +67,4 @@ runcmd:
   - ssh-keygen -y -f /etc/ssh/ssh_host_ed25519_key > /etc/ssh/ssh_host_ed25519_key.pub
   - systemctl restart ssh.socket
   - curl -fsSL https://tailscale.com/install.sh | sh
-  - /usr/local/sbin/${prefix}-secret ${tailscale_secret} | tailscale up --auth-key=file:/dev/stdin --hostname=${hostname} --advertise-tags=tag:${prefix}-router --advertise-routes=${private_subnet} --accept-routes
+  - /usr/local/sbin/${prefix}-secret ${tailscale_secret} | tailscale up --auth-key=file:/dev/stdin --hostname=${hostname} --advertise-tags=tag:${prefix}-router --advertise-routes=${routes} --accept-routes

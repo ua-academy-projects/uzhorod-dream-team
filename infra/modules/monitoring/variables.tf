@@ -1,29 +1,25 @@
 variable "config" {
-  description = "infra/config.json as a whole; this module uses prefix, default_cloud, tls.domain and monitoring"
+  description = "infra/config.json as a whole; this module uses prefix, default_cloud, vms.instances, kubernetes.managed and monitoring: the Kubernetes nodes (CPU, RAM, disk) and pods, k3s or managed, in the cloud's own monitoring (GCP for now)"
   type = object({
     prefix        = string
     default_cloud = string
-    tls           = object({ domain = string })
+    vms = object({
+      instances = map(object({
+        cloud      = optional(string)
+        kubernetes = optional(string)
+      }))
+    })
+    kubernetes = optional(object({ managed = bool }))
 
     monitoring = object({
       email = string
 
       alerts = object({
-        disk_percent        = object({ severity = string, threshold = number, minutes = number })
-        error_rate_percent  = object({ severity = string, threshold = number, minutes = number })
-        latency_p95_seconds = object({ severity = string, threshold = number, minutes = number })
-        no_snapshots        = object({ severity = string, minutes = number })
+        cpu_percent      = object({ severity = string, threshold = number, minutes = number })
+        memory_percent   = object({ severity = string, threshold = number, minutes = number })
+        disk_percent     = object({ severity = string, threshold = number, minutes = number })
+        pods_not_running = object({ severity = string, minutes = number })
       })
     })
   })
-
-  validation {
-    condition     = var.config.tls.domain != ""
-    error_message = "config.json: tls.domain is empty, and the uptime check needs the site's address."
-  }
-
-  validation {
-    condition     = alltrue([for alert in values(var.config.monitoring.alerts) : contains(["CRITICAL", "ERROR", "WARNING"], alert.severity)])
-    error_message = "config.json: monitoring.alerts: severity is one of CRITICAL, ERROR, WARNING."
-  }
 }

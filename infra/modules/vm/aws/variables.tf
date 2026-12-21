@@ -32,8 +32,9 @@ variable "region" {
 variable "network" {
   description = "clouds.aws.network: the subnets' ranges"
   type = object({
-    subnet_cidr   = string
-    public_subnet = string
+    subnet_cidr     = string
+    public_subnet   = string
+    database_subnet = string
   })
 }
 

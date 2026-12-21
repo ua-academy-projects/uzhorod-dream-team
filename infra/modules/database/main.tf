@@ -26,9 +26,9 @@ module "aws" {
   network = {
     network_id          = var.networks.aws.network_id
     database_subnet_ids = var.networks.aws.database_subnet_ids
-    vm_firewall         = var.firewall.aws.vm
+    subnet_cidr         = var.config.clouds.aws.network.subnet_cidr
   }
-  zone = local.tables.location.zones[var.config.zone]
+  zone     = local.tables.location.zones[var.config.zone]
   size     = local.tables.database.sizes[var.config.database.managed.size] # "small" -> "db.t4g.micro"
   password = var.password
 }

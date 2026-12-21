@@ -1,4 +1,4 @@
-{{- $generator := ternary "ACRAccessToken" "GCRAccessToken" (eq .Values.cloud "azure") }}
+{{- $generator := get (dict "gcp" "GCRAccessToken" "aws" "ECRAuthorizationToken" "azure" "ACRAccessToken") .Values.cloud }}
 apiVersion: generators.external-secrets.io/v1alpha1
 kind: {{ $generator }}
 metadata:
@@ -9,6 +9,8 @@ spec:
   registry: {{ .Values.registry_host }}
   auth:
     managedIdentity: {}
+{{- else if eq .Values.cloud "aws" }}
+  region: {{ .Values.region }}
 {{- else }}
   projectID: {{ .Values.project }}
   auth: {}

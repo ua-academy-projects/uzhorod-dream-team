@@ -8,6 +8,12 @@
     - citybikes.infra.config
     - citybikes.infra.config_validate
     - citybikes.infra.ssh_config
+  tasks:
+    - name: A k3s cluster in the configuration
+      ansible.builtin.assert:
+        that: not config_json.kubernetes.managed
+        fail_msg: "kubernetes.managed is true: the cluster is the cloud's, run citybikes.infra.managed"
+        quiet: true
 
 - name: The control plane, one node after the other (control-1 starts the cluster, the others join it)
   hosts: control_plane
@@ -38,14 +44,12 @@
     - citybikes.infra.config
     - citybikes.infra.k3s_kubeconfig
 
-- name: The managed cluster (its kubeconfig and Traefik), External Secrets, cert-manager and CityBikes, by Helm from this computer (through Tailscale)
+- name: External Secrets, cert-manager and CityBikes, by Helm from this computer (through Tailscale)
   hosts: localhost
   gather_facts: false
   environment:
     K8S_AUTH_KUBECONFIG: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/{{ config_json.prefix }}.yaml"
   roles:
-    - role: citybikes.infra.managed_cluster
-      when: config_json.kubernetes.managed
     - citybikes.infra.k3s_external_secrets
     - citybikes.infra.k3s_cert_manager
     - citybikes.infra.k3s_citybikes_deploy

@@ -4,17 +4,15 @@ version: 1.0.0
 readme: README.rst
 authors:
   - Bohdan Podkolzin
-description: Deploys CityBikes History on GCP (the VMs made by infra/envs/dev), its secrets and its database.
+description: The k3s cluster of CityBikes and the app in it, in GCP or Azure (the VMs made by infra/envs/dev), and their secrets.
 license:
   - MIT
-tags: [gcp, docker, deployment]
+tags: [gcp, aws, azure, k3s]
 
 dependencies:
-  google.cloud: ">=1.4.0"      
-  ansible.utils: ">=4.0.0"   
-  ansible.posix: ">=1.5.0"   
-  community.docker: ">=3.10.0" 
-  community.postgresql: ">=3.4.0"
+  google.cloud: ">=1.4.0"
+  ansible.utils: ">=4.0.0"
+  kubernetes.core: ">=6.5.0"
 build_ignore:
   - tests
   - "*.tar.gz"

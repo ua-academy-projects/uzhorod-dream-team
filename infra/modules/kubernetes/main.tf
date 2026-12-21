@@ -35,6 +35,19 @@ module "gcp" {
   firewall   = try(var.firewall.gcp.vm, [])
 }
 
+module "aws" {
+  source = "./aws"
+  count  = contains(local.clouds, "aws") ? 1 : 0
+
+  config         = var.config
+  network_id     = var.networks.aws.network_id
+  vpc_cidr       = var.config.clouds.aws.network.vpc_cidr
+  subnet_ids     = var.networks.aws.database_subnet_ids
+  node_subnet_id = var.networks.aws.subnet_id
+  nodes          = { for name, node in local.nodes : name => node if node.cloud == "aws" }
+  secret_ids     = lookup(var.secrets, "aws", {})
+}
+
 module "azure" {
   source = "./azure"
   count  = contains(local.clouds, "azure") ? 1 : 0

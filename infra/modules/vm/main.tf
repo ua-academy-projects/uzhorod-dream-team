@@ -27,7 +27,7 @@ locals {
         os          = vm.os
         permissions = vm.permissions
         kubernetes  = vm.kubernetes
-        secrets = distinct(concat(vm.secrets, name == local.postgres_vm ? ["db-password"] : []))
+        secrets     = distinct(concat(vm.secrets, name == local.postgres_vm ? ["db-password"] : []))
       }
     },
     {
@@ -76,10 +76,10 @@ module "gcp" {
   subnet_cidr = local.clouds.gcp.network.subnet_cidr
   network_id  = var.networks.gcp.network_id
   subnet_id   = var.networks.gcp.subnet_id
-  firewall   = concat(var.firewall.gcp[each.value.bastion ? "bastion" : "vm"], each.value.kubernetes != null ? var.firewall.gcp.k3s : [])
-  secret_ids = { for secret in each.value.secrets : secret => var.secrets.gcp[secret] }
-  peer_cidrs = local.peers.gcp
-  ssh_key    = local.ssh_key
+  firewall    = concat(var.firewall.gcp[each.value.bastion ? "bastion" : "vm"], each.value.kubernetes != null ? var.firewall.gcp.k3s : [])
+  secret_ids  = { for secret in each.value.secrets : secret => var.secrets.gcp[secret] }
+  peer_cidrs  = local.peers.gcp
+  ssh_key     = local.ssh_key
 }
 
 module "aws" {

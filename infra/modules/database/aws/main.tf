@@ -18,12 +18,11 @@ resource "aws_security_group" "pg" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "pg_from_vms" {
-  count                        = length(var.network.vm_firewall)
-  security_group_id            = aws_security_group.pg.id
-  referenced_security_group_id = var.network.vm_firewall[count.index]
-  ip_protocol                  = "tcp"
-  from_port                    = 5432
-  to_port                      = 5432
+  security_group_id = aws_security_group.pg.id
+  cidr_ipv4         = var.network.subnet_cidr
+  ip_protocol       = "tcp"
+  from_port         = 5432
+  to_port           = 5432
 }
 
 resource "aws_db_instance" "pg" {

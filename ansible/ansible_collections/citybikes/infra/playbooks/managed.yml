@@ -1,0 +1,21 @@
+---
+
+- name: Validate the configuration (config.json)
+  hosts: localhost
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - citybikes.infra.config
+    - citybikes.infra.config_validate
+
+- name: The managed cluster
+  hosts: localhost
+  gather_facts: false
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/{{ config_json.prefix }}.yaml"
+  roles:
+    - citybikes.infra.managed_kubeconfig
+    - citybikes.infra.traefik
+    - citybikes.infra.k3s_external_secrets
+    - citybikes.infra.k3s_cert_manager
+    - citybikes.infra.k3s_citybikes_deploy

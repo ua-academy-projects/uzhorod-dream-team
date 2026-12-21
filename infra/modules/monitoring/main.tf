@@ -1,6 +1,12 @@
+locals {
+  managed = try(var.config.kubernetes.managed, false)
+  clouds  = distinct([for vm in values(var.config.vms.instances) : coalesce(vm.cloud, var.config.default_cloud) if vm.kubernetes != null])
+}
+
 module "gcp" {
   source = "./gcp"
-  count  = var.config.default_cloud == "gcp" ? 1 : 0
+  count  = contains(local.clouds, "gcp") ? 1 : 0
 
-  config = var.config
+  config  = var.config
+  managed = local.managed
 }

@@ -2,6 +2,7 @@ prefix: citybikes
 cloud: gcp
 project: ""
 tenant: ""
+region: ""
 registry_host: ""
 registry: ""
 images: {}

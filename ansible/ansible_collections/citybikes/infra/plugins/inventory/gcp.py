@@ -172,13 +172,14 @@ class InventoryModule(BaseInventoryPlugin):
         config = read_json(config_file)
         project = read_json(credentials_file)["project_id"]
 
+        before = set(self.inventory.hosts)
         self._list_vms(project, credentials_file)
+        found = set(self.inventory.hosts) - before
         self.inventory.set_variable("all", "citybikes_config_file", config_file)
         expected = self.inventory.groups["all"].get_vars().get("citybikes_vms_expected", [])
         self.inventory.set_variable("all", "citybikes_vms_expected", sorted(set(expected) | set(expected_vms(config))))
 
-
-        self._describe_vms(config, os.path.join(os.path.dirname(os.path.dirname(config_file)), ".ssh_known_hosts"))
+        self._describe_vms(config, found, os.path.join(os.path.dirname(os.path.dirname(config_file)), ".ssh_known_hosts"))
 
     def _list_vms(self, project, credentials_file):
         """google.cloud.gcp_compute adds the hosts, from its settings in a temporary file (as plugin "auto" calls it)."""
@@ -190,14 +191,15 @@ class InventoryModule(BaseInventoryPlugin):
             settings.flush()
             gcp_compute.parse(self.inventory, self.loader, settings.name, cache=False)
 
-    def _describe_vms(self, config, known_hosts):
-        """Groups, settings and connection of every VM that config.json puts in GCP and that exists there."""
+    def _describe_vms(self, config, found, known_hosts):
+        """Groups, settings and connection of every VM that config.json puts in GCP and that exists there
+        (found: the hosts gcp_compute just added; the other clouds' plugins add theirs to the same inventory)."""
         ours = [name for name in config["vms"]["instances"] if vm_settings(config, name)["cloud"] == CLOUD]
         if CLOUD in clouds_in_use(config):
             ours.append("bastion")
 
         host_of = {}
-        for host in self.inventory.hosts:
+        for host in sorted(found):
             vm = self.inventory.get_host(host).get_vars().get("vm")
             if vm in ours:
                 host_of[vm] = host

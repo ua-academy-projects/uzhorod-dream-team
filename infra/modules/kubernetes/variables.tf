@@ -31,16 +31,16 @@ variable "config" {
   }
 
   validation {
-    condition     = !try(var.config.kubernetes.managed, false) || alltrue([for vm in values(var.config.vms.instances) : vm.kubernetes == null || contains(["gcp", "azure"], coalesce(vm.cloud, var.config.default_cloud))])
-    error_message = "config.json: managed Kubernetes is GKE or AKS (for now): the workers must be in gcp or azure."
+    condition     = !try(var.config.kubernetes.managed, false) || alltrue([for vm in values(var.config.vms.instances) : vm.kubernetes == null || contains(["gcp", "aws", "azure"], coalesce(vm.cloud, var.config.default_cloud))])
+    error_message = "config.json: managed Kubernetes is GKE, EKS or AKS: the workers must be in gcp, aws or azure."
   }
 
   validation {
     condition = !try(var.config.kubernetes.managed, false) || alltrue([
       for vm in values(var.config.vms.instances) :
-      vm.kubernetes != "worker" || can(cidrhost(var.config.clouds[coalesce(vm.cloud, var.config.default_cloud)].network.pods_cidr, 0)) && can(cidrhost(var.config.clouds[coalesce(vm.cloud, var.config.default_cloud)].network.services_cidr, 0))
+      vm.kubernetes != "worker" || coalesce(vm.cloud, var.config.default_cloud) == "aws" || can(cidrhost(var.config.clouds[coalesce(vm.cloud, var.config.default_cloud)].network.pods_cidr, 0)) && can(cidrhost(var.config.clouds[coalesce(vm.cloud, var.config.default_cloud)].network.services_cidr, 0))
     ])
-    error_message = "config.json: managed Kubernetes needs clouds.<cloud>.network.pods_cidr and services_cidr."
+    error_message = "config.json: GKE and AKS need clouds.<cloud>.network.pods_cidr and services_cidr (EKS gives the pods the subnet's addresses)."
   }
 
   validation {

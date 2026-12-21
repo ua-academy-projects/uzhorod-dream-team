@@ -22,5 +22,5 @@ config_validate_checks:
     ok: "{{ config_json.kubernetes.managed | default(false) or config_validate_k3s_nodes | length == 0 or config_validate_control_plane | length % 2 == 1 }}"
   - msg: 'all VMs with "kubernetes" in one cloud'
     ok: "{{ config_validate_k3s_clouds | length <= 1 }}"
-  - msg: 'kubernetes.managed needs kubernetes.traefik_version (GKE and AKS have no Traefik of their own)'
+  - msg: 'kubernetes.managed needs kubernetes.traefik_version (GKE, EKS and AKS have no Traefik of their own)'
     ok: "{{ not (config_json.kubernetes.managed | default(false)) or 'traefik_version' in config_json.kubernetes }}"

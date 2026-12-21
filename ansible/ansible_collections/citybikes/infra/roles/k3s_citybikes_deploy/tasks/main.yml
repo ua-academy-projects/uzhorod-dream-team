@@ -6,7 +6,14 @@
   register: k3s_citybikes_deploy_db
   when: k3s_citybikes_deploy_cloud == 'gcp'
 
-- name: CityBikes chart deploy
+- name: The address of RDS
+  citybikes.infra.aws_rds_instance:
+    name: "{{ config_json.prefix }}-pg"
+    region: "{{ k3s_citybikes_deploy_region }}"
+  register: k3s_citybikes_deploy_rds
+  when: k3s_citybikes_deploy_cloud == 'aws'
+
+- name: CityBikes
   kubernetes.core.helm:
     name: citybikes
     chart_ref: "{{ k3s_citybikes_deploy_chart }}"

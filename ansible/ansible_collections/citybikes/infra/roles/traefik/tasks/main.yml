@@ -1,0 +1,14 @@
+---
+
+- name: Traefik, the ingress (k3s has it built in, a managed cluster has not); only behind the Cloudflare tunnel, so no load balancer
+  kubernetes.core.helm:
+    name: traefik
+    chart_repo_url: https://traefik.github.io/charts
+    chart_ref: traefik
+    chart_version: "{{ config_json.kubernetes.traefik_version }}"
+    release_namespace: kube-system
+    wait: true
+    values:
+      service:
+        spec:
+          type: ClusterIP

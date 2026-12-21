@@ -19,6 +19,18 @@ module "gcp" {
   control_plane    = { for name in local.control_plane : name => var.instances[name].id }
 }
 
+module "aws" {
+  source = "./aws"
+  count  = local.cloud == "aws" ? 1 : 0
+
+  config           = var.config
+  subnet_cidr      = local.clouds.aws.network.subnet_cidr
+  network_id       = var.networks.aws.network_id
+  subnet_id        = var.networks.aws.subnet_id
+  api_nlb_ip_index = var.config.kubernetes.api_nlb_ip_index
+  control_plane    = { for name in local.control_plane : name => var.instances[name].id }
+}
+
 module "azure" {
   source = "./azure"
   count  = local.cloud == "azure" ? 1 : 0

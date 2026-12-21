@@ -1,3 +1,5 @@
+data "google_client_config" "current" {}
+
 locals {
   roles = merge([
     for name, node in var.nodes : {
@@ -9,8 +11,6 @@ locals {
   ]...)
 }
 
-data "google_client_config" "current" {}
-
 resource "google_container_cluster" "k8s" {
   name       = var.config.prefix
   location   = var.zone
@@ -21,6 +21,10 @@ resource "google_container_cluster" "k8s" {
   initial_node_count       = 1
   deletion_protection      = false
 
+  release_channel {
+    channel = "REGULAR"
+  }
+
   ip_allocation_policy {
     cluster_ipv4_cidr_block  = var.network.pods_cidr
     services_ipv4_cidr_block = var.network.services_cidr
@@ -29,6 +33,14 @@ resource "google_container_cluster" "k8s" {
   private_cluster_config {
     enable_private_nodes    = true
     enable_private_endpoint = true
+  }
+
+  monitoring_config {
+    enable_components = ["SYSTEM_COMPONENTS"]
+
+    managed_prometheus {
+      enabled = false
+    }
   }
 
   master_authorized_networks_config {
@@ -78,4 +90,3 @@ resource "google_container_node_pool" "node" {
 
   depends_on = [google_project_iam_member.node, google_secret_manager_secret_iam_member.node]
 }
-

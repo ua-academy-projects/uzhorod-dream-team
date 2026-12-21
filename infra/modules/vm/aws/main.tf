@@ -11,6 +11,7 @@ locals {
     host_key_secret  = "${var.config.prefix}-ssh-host-key"
     region           = var.region
     private_subnet   = var.network.subnet_cidr
+    routes           = join(",", [var.network.subnet_cidr, var.network.database_subnet])
     tailscale_secret = "${var.config.prefix}-tailscale-auth-key"
     hostname         = "${var.config.prefix}-bastion-aws"
     user             = var.config.ssh.user
@@ -85,8 +86,9 @@ resource "aws_instance" "vm" {
   }
 
   metadata_options {
-    http_endpoint = "enabled"
-    http_tokens   = "required"
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 2
   }
 
   tags        = merge(local.tags, { Name = local.name })

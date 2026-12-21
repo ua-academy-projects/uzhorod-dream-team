@@ -30,3 +30,8 @@ variable "ssh_allowed_cidrs" {
   description = "Who may SSH to the bastion"
   type        = list(string)
 }
+
+variable "k3s" {
+  description = "The k3s cluster is in AWS: its nodes get one more security group (the API, etcd, kubelet, flannel)"
+  type        = bool
+}

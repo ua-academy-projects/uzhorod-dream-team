@@ -66,3 +66,29 @@ resource "aws_vpc_security_group_egress_rule" "all" {
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }
+
+resource "aws_security_group" "k3s" {
+  count       = var.k3s ? 1 : 0
+  name        = "${local.name}-k3s"
+  description = "The k3s nodes: the API (also from its load balancer), etcd, kubelet and flannel between them"
+  vpc_id      = var.network_id
+  tags        = merge(local.tags, { Name = "${local.name}-k3s" })
+}
+
+resource "aws_vpc_security_group_ingress_rule" "k3s" {
+  for_each          = var.k3s ? { api = [6443, 6443], etcd = [2379, 2380], kubelet = [10250, 10250] } : {}
+  security_group_id = aws_security_group.k3s[0].id
+  cidr_ipv4         = var.subnet_cidr
+  ip_protocol       = "tcp"
+  from_port         = each.value[0]
+  to_port           = each.value[1]
+}
+
+resource "aws_vpc_security_group_ingress_rule" "k3s_flannel" {
+  count             = var.k3s ? 1 : 0
+  security_group_id = aws_security_group.k3s[0].id
+  cidr_ipv4         = var.subnet_cidr
+  ip_protocol       = "udp"
+  from_port         = 8472
+  to_port           = 8472
+}

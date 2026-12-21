@@ -15,11 +15,11 @@ variable "config" {
 }
 
 variable "network" {
-  description = "Where the database lives and who may reach it (modules/network): our VPC, two private subnets in two zones, the VMs' security group"
+  description = "Where the database lives and who may reach it (modules/network): our VPC, two private subnets in two zones, the VMs' subnet (VMs, EKS nodes and pods)"
   type = object({
     network_id          = string
     database_subnet_ids = list(string)
-    vm_firewall         = list(string)
+    subnet_cidr         = string
   })
 }
 

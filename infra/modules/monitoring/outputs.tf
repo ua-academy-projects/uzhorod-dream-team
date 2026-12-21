@@ -1,4 +1,4 @@
 output "dashboard_url" {
-  description = "The CityBikes overview dashboard in the cloud's console"
+  description = "The cluster's dashboard in the cloud's console (null without one)"
   value       = one(module.gcp[*].dashboard_url)
 }

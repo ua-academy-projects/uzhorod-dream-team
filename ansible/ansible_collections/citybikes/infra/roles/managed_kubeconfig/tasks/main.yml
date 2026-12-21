@@ -1,0 +1,56 @@
+---
+
+- name: A managed cluster in the configuration
+  ansible.builtin.assert:
+    that: config_json.kubernetes.managed
+    fail_msg: "kubernetes.managed is false: the cluster is k3s, run citybikes.infra.k3s"
+    quiet: true
+
+- name: The folder ~/.kube
+  ansible.builtin.file:
+    path: "{{ managed_kubeconfig_file | dirname }}"
+    state: directory
+    mode: "0700"
+
+- name: Kubeconfig of GKE (its private API, through the bastion's Tailscale)
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - container
+      - clusters
+      - get-credentials
+      - "{{ config_json.prefix }}"
+      - --zone={{ config_json.clouds.gcp.location.zones[config_json.zone] }}
+      - --project={{ (lookup('ansible.builtin.file', lookup('ansible.builtin.env', 'GOOGLE_APPLICATION_CREDENTIALS')) | from_json).project_id }}
+      - --internal-ip
+  environment:
+    KUBECONFIG: "{{ managed_kubeconfig_file }}"
+  changed_when: false
+  when: citybikes_kubernetes_cloud == 'gcp'
+
+- name: Kubeconfig of EKS (its private API, through the bastion's Tailscale)
+  ansible.builtin.command:
+    argv:
+      - aws
+      - eks
+      - update-kubeconfig
+      - --name={{ config_json.prefix }}
+      - --region={{ config_json.clouds.aws.location.regions[config_json.region] }}
+      - --kubeconfig={{ managed_kubeconfig_file }}
+      - --alias={{ config_json.prefix }}
+      - --profile={{ lookup('ansible.builtin.env', 'AWS_PROFILE') }}
+  changed_when: false
+  when: citybikes_kubernetes_cloud == 'aws'
+
+- name: Kubeconfig of AKS (its private API, through the bastion's Tailscale)
+  ansible.builtin.command:
+    argv:
+      - az
+      - aks
+      - get-credentials
+      - --resource-group={{ config_json.prefix }}
+      - --name={{ config_json.prefix }}
+      - --file={{ managed_kubeconfig_file }}
+      - --overwrite-existing
+  changed_when: false
+  when: citybikes_kubernetes_cloud == 'azure'

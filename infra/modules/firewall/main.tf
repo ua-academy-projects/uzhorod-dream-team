@@ -34,6 +34,7 @@ module "aws" {
   peer_cidrs        = local.peers.aws
   internal_ports    = local.internal_ports
   ssh_allowed_cidrs = var.ssh_allowed_cidrs
+  k3s               = contains(local.k3s_clouds, "aws")
 }
 
 module "azure" {
