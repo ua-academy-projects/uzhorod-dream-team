@@ -68,18 +68,52 @@ database look absent, and the plan proposes to create it. Terraform wants
 `ALWAYS`, so an intentional stop (`NEVER`) always shows as a change; stopping
 does not require removing anything from Terraform.
 
-## K3s on GCP
+## Kubernetes
 
-Three K3s servers (`k3s_servers`, embedded etcd, control-plane taint) and workers
-(`k3s_workers`) are ordinary VMs in `config.json`; the bastion stays the only
-entry point.
+`kubernetes.engine` in `config.json` chooses K3s on GCP VMs or a managed cluster
+(GKE, AKS, EKS). The same targets work for both:
 
 ```bash
-make k3s              # install/upgrade K3s (join token from Secret Manager)
-make deploy-k8s       # deploy the release to the datamonitor namespace
+make k3s              # K3s only: install/upgrade K3s (join token from Secret Manager)
+make traefik          # the Ingress controller (K3s: check the bundled one; managed: pinned chart)
+make deploy-k8s       # deploy the release to the kubernetes.namespace (K3s or GKE)
 ```
 
-- **API load balancer.** `clouds.gcp.internal_load_balancers.k3s-api` puts an
+kubectl and helm run on one host: the first K3s server, or for a managed cluster
+the bastion of its cloud (the API has no public address). `playbooks/cluster-client.yaml`
+picks it; the role `kube_client` installs pinned kubectl and helm there (checksums
+verified) and writes a kubeconfig made on your machine with your own login: GKE a
+one-hour `gcloud auth print-access-token`, AKS `az aks get-credentials --admin`.
+Nothing long-lived is stored on the bastion, and nothing changes on K3s.
+
+### Managed cluster
+
+```bash
+make tf-plan TF_ARGS='-var azure_admin_cidrs=["<your-ip>/32"]'   # review: cluster, pools, identities, alerts
+```
+
+- **GKE**: zonal, private nodes and endpoint (the subnet, i.e. the bastion, is the
+  only authorized network), Dataplane V2, Workload Identity. The application's
+  pods and External Secrets act as `<name>-workload`, which holds the
+  `node_access` permissions and secrets. Nodes run as `<name>-gke-node`.
+- **AKS**: private API with a public name (`private_cluster_public_fqdn_enabled`,
+  no private DNS zone to manage), Azure CNI overlay with Cilium, user-assigned
+  identities (control plane; kubelet with `AcrPull`), Container Insights into the
+  `<name>-aks-logs` workspace. The Azure free trial has 4 vCPUs per region, and the
+  bastion and `azure-fetcher` use them: stop or remove VMs before adding pools.
+- **EKS**: private endpoint, Container Insights add-on. Terraform builds it; the
+  Ansible playbooks stop with a message there (no AWS bastion path yet).
+- The application itself (`deploy-k8s`) runs on K3s or GKE: its images, secrets
+  and Cloud SQL are in GCP. On AKS and EKS `make traefik` installs the Ingress
+  controller only.
+
+### K3s
+
+`kubernetes.k3s.servers.count` servers (`k3s_servers`, embedded etcd,
+control-plane taint) and `workers.count` workers (`k3s_workers`) are generated
+VMs; the bastion stays the only entry point.
+
+- **API load balancer.** `kubernetes.k3s.api_load_balancer` puts an
   internal TCP load balancer at `10.10.0.30:6443` in front of the servers.
   Workers, the bastion and `kubectl` use it; servers join the first server
   directly, because a passthrough load balancer answers a backend's own requests
@@ -93,7 +127,8 @@ make deploy-k8s       # deploy the release to the datamonitor namespace
   credential provider `auth-provider-gcp` (built once from a pinned commit into
   `.deploy/bin/`), so there is no pull secret to refresh.
 - **Secrets.** The External Secrets Operator is installed by the K3s Helm
-  controller (a `HelmChart` resource, chart version pinned in the `k8s_app` role).
+  controller (a `HelmChart` resource; on GKE by helm), chart version pinned in
+  `kubernetes.addons.external_secrets`.
   A `ClusterSecretStore` reads Secret Manager as the node service account, and one
   `ExternalSecret` per service turns its `.env` into `<service>-env` and re-syncs
   it every hour. Workloads restart only when a secret really changed.

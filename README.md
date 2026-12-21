@@ -41,7 +41,7 @@ make setup                               # once per machine
 cp config.example.json config.json       # then edit; see docs/CONFIGURATION.md
 make test && make tf-validate            # offline checks
 make tf-plan                             # review, then apply the saved plan yourself
-make deploy                              # GCP VMs (or deploy-aws, or k3s + deploy-k8s)
+make deploy                              # GCP VMs (or deploy-aws, or k3s/traefik + deploy-k8s)
 ```
 
 | Guide | Covers |

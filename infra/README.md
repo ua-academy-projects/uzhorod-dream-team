@@ -29,12 +29,13 @@ and for `resolve/`.
 
 Each concern used by more than one cloud is a dispatcher with one child per
 cloud: `network`, `firewall`, `compute`, `access`, `secrets`, `registry`,
-`database`, `dns`, `monitoring`. The root passes each dispatcher `gcp = {...}`,
+`database`, `dns`, `monitoring`, `kubernetes-cluster` (GKE/AKS/EKS),
+`kubernetes-monitoring` (its alerts). The root passes each dispatcher `gcp = {...}`,
 `aws = {...}`, `azure = {...}`, or `null` where that cloud needs nothing; the
 calls to the children are static, Terraform never selects a provider by string.
 A new cloud therefore adds a child and one input, not new blocks in `main.tf`.
 
-Modules used by one cloud only are flat: `kubernetes-nodes` and
+Modules used by one cloud only are flat: `k3s-node-identity` and
 `load-balancer` (GCP) and `intercloud-routes` (routes through the bastions).
 
 `monitoring/gcp` splits its resources by topic: services, IAM, uptime, alerts,

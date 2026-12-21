@@ -25,7 +25,9 @@ the schema cannot express: every size/os/disk word exists in the VM's cloud,
 every `ip_index` fits its subnet and is used once (VMs, bastion, load
 balancers), firewall `port_keys` exist in `ports`, the GCP zones belong to the
 region, K3s has an odd number of servers, all in GCP, and no VM is called
-`bastion`. `infra/checks.tf` adds only what needs Terraform at plan time
+`bastion`. For `kubernetes` it also checks the pod/service ranges against every
+network, the pool words of the cluster's cloud and each provider's own rules
+(GKE maintenance time, one AKS system pool and its subnet, two EKS subnets). `infra/checks.tf` adds only what needs Terraform at plan time
 (CIDR overlap between clouds, AWS subnet zones, the AWS account guard, ...).
 Ansible checks only `monitoring.json` and the operator settings.
 
@@ -38,7 +40,8 @@ Ansible checks only `monitoring.json` and the operator settings.
 | `services` | One entry per application service: its secret, service account and `permissions`. |
 | `defaults` | `defaults.cloud`: the cloud of a VM without its own `cloud`. |
 | `instances` | Every VM in every cloud, by key. |
-| `profiles` | Settings shared by repeated VMs (`"profile": "k3s-server"`). |
+| `profiles` | Optional: settings shared by repeated hand-written VMs (`"profile": "..."`). |
+| `kubernetes` | The cluster: engine (`k3s` or `managed`), its cloud, namespace, ranges, node access and add-on charts. |
 | `bastion` | Size, OS and boot disk shared by the bastion of every cloud in use. |
 | `network_flows` | Service-to-service traffic, written once for all clouds. |
 | `intercloud` | Private routing between clouds through the bastions (Tailscale). |
@@ -136,8 +139,48 @@ default to `datamonitor-<service>-env` (secret) and `datamonitor-<service>`
 `clouds.gcp.secret_manager.service_naming`. On AWS a service's secret is
 `<clouds.aws.name>/<service>/env`.
 
-The K3s nodes share one identity whose `permissions` and `secrets` (services
-whose secrets pods need) come from the `k3s-server`/`k3s-worker` profiles.
+The cluster's pods share one identity whose `permissions` and `secrets`
+(services whose secrets pods need) are `kubernetes.node_access`: the K3s node
+service account, or on GKE the workload service account (Workload Identity).
+Hand-written VMs get no permissions or secrets of their own; services do.
+
+### Kubernetes
+
+```json
+"kubernetes": {
+  "engine": "k3s", "cloud": "gcp", "namespace": "datamonitor",
+  "pod_cidr": "10.42.0.0/16", "service_cidr": "10.43.0.0/16",
+  "node_access": { "permissions": ["read_images", "connect_database", "write_logs", "write_metrics"], "secrets": ["fetcher", "history", "ui", "postgres"] },
+  "k3s": { "version": "v1.37.2+k3s1", "servers": { "count": 3, "ip_index": 20 }, "workers": { "count": 1, "ip_index": 23 },
+           "api_load_balancer": { "ip_index": 30 }, "ports": { "k3s_api": 6443, "...": 0 } },
+  "managed": { "version": "1.34", "maintenance_window": { "days": ["SU"], "start_utc": "02:00", "duration_hours": 4 },
+               "node_pools": { "system": { "size": "medium", "count": 1, "system": true, "disk": { "size_gb": 30 } },
+                               "workers": { "size": "medium", "count": 1, "disk": { "size_gb": 30, "type": "balanced" } } } },
+  "addons": { "external_secrets": { "repo": "...", "chart": "external-secrets", "version": "2.15.0", "namespace": "external-secrets" },
+              "traefik": { "repo": "https://traefik.github.io/charts", "chart": "traefik", "version": "43.3.0", "namespace": "traefik" } }
+}
+```
+
+`engine` chooses one of the two blocks; the other may stay in the file.
+
+- **`k3s`** (GCP only): `servers.count` (odd) and `workers.count` become VMs
+  `k3s-server-N` and `k3s-worker-N` at `ip_index` + N - 1, so nothing about the
+  nodes is written in `instances`. Their ports and the flows between them, the
+  internal load balancer of the API (`api_load_balancer.ip_index`) and the node
+  identity are derived from this block.
+- **`managed`**: GKE, AKS or EKS in `cloud`, private API, no default node pool:
+  every entry of `node_pools` is its own pool. `size` and `disk.type` are the
+  same words as for VMs (`clouds.<cloud>.compute.sizes`, `disk_types`); set
+  `disk.size_gb` (the default is 30 GB, regional SSD quota is small). AKS needs
+  exactly one `"system": true` pool and `clouds.azure.network.aks_subnet`; EKS
+  needs two private subnets in different zones. GKE asks for at least 48 hours
+  of maintenance in 32 days, so give several `days` (AKS: all seven or one).
+  `deletion_protection` guards the GKE cluster. Terraform reaches the API only
+  from the cloud's network: Ansible goes through the bastion.
+- **`addons`**: pinned charts. External Secrets syncs the service secrets;
+  Traefik is the Ingress controller (K3s brings its own).
+
+Changing `engine` replaces the cluster: plan it, deploy the application again.
 
 ### Databases
 
@@ -189,6 +232,7 @@ What differs per person stays out of `config.json`:
 | `agent` | The Ops Agent, log writing and its full metrics/logging configuration |
 | `aws` | AWS monitoring: switch, e-mail, CPU threshold |
 | `gcp` | `uptime_host`, to override the UI address |
+| `kubernetes` | Managed-cluster alerts: switch, window, CPU/memory-of-limit, node CPU/memory percentages, restarts, documentation |
 
 - `metrics.<name>.threshold` is in the metric's units after `scale` (CPU `1`,
   agent disk/memory `100`): `vm_cpu.threshold: 0.7` is 70%. Update `alert_name`
@@ -210,6 +254,14 @@ What differs per person stays out of `config.json`:
   `agent.config.logging.service.pipelines.default_pipeline.receivers`.
   `agent.config` becomes the Ops Agent YAML as is
   ([syntax](https://docs.cloud.google.com/monitoring/agent/ops-agent/configuration)).
+
+- `kubernetes` alerts exist only for a managed cluster and are grouped by
+  namespace and container (or for all nodes), never by pod name: pod names
+  change on every rollout. GKE uses the built-in `kubernetes.io/*` metrics, AKS
+  its platform metrics plus a Container Insights log query for restarts, EKS the
+  CloudWatch Container Insights add-on. A value must stay above its threshold
+  for `window_minutes` (default 15) before the e-mail is sent. K3s VMs are
+  covered by the VM metrics above.
 
 Terraform applies resources, IAM and policies; `agent.config` is applied by
 Ansible (`make deploy` or `ansible/playbooks/monitoring.yaml`). To enable logs,
