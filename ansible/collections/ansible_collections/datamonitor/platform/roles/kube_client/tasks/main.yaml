@@ -12,15 +12,14 @@
       ansible.builtin.assert:
         quiet: true
         that:
-          - kube_client_cloud in ['gcp', 'azure']
+          - kube_client_cloud in ['gcp', 'azure', 'aws']
           - kube_client_cluster.name | default('') | length > 0
         fail_msg: >-
-          Ansible reaches GKE and AKS through their bastion. EKS is built by Terraform but not deployed to yet;
-          and the cluster must exist (terraform apply, then terraform output kubernetes_cluster).
+          The managed cluster must exist (terraform apply, then terraform output kubernetes_cluster).
 
     - name: Look for the cloud CLI on the controller
       ansible.builtin.command:
-        argv: [sh, -c, 'command -v "$1"', sh, "{{ {'gcp': 'gcloud', 'azure': 'az'}[kube_client_cloud] }}"]
+        argv: [sh, -c, 'command -v "$1"', sh, "{{ {'gcp': 'gcloud', 'azure': 'az', 'aws': 'aws'}[kube_client_cloud] }}"]
       delegate_to: localhost
       become: false
       run_once: true
@@ -34,8 +33,9 @@
         quiet: true
         that: kube_client_cli.rc == 0
         fail_msg: >-
-          Install {{ {'gcp': 'gcloud', 'azure': 'the Azure CLI (az)'}[kube_client_cloud] }} on this machine and log in
-          ({{ {'gcp': 'gcloud auth login', 'azure': 'az login'}[kube_client_cloud] }}): the kubeconfig is made with your own login.
+          Install {{ {'gcp': 'gcloud', 'azure': 'the Azure CLI (az)', 'aws': 'the AWS CLI (aws)'}[kube_client_cloud] }} on this
+          machine and log in ({{ {'gcp': 'gcloud auth login', 'azure': 'az login', 'aws': 'aws login'}[kube_client_cloud] }}):
+          the kubeconfig is made with your own login.
 
     - name: Install the pinned kubectl and helm
       ansible.builtin.include_tasks: binaries.yaml

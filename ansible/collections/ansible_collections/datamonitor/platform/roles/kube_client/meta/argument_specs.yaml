@@ -6,7 +6,7 @@ argument_specs:
     description:
       - K3s - the first server's own kubectl (k3s kubectl); charts go through the K3s Helm controller.
       - Managed - pinned kubectl and helm on the bastion, and a kubeconfig made on the controller with the operator's
-        cloud login (GKE - a short-lived access token, AKS - the admin credentials).
+        cloud login (GKE and EKS - a short-lived token, AKS - the admin credentials).
       - Sets kube_client_kubectl and kube_client_helm (argv prefixes) for the roles that follow.
     options:
       kube_client_engine:

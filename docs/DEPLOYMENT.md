@@ -83,7 +83,8 @@ kubectl and helm run on one host: the first K3s server, or for a managed cluster
 the bastion of its cloud (the API has no public address). `playbooks/cluster-client.yaml`
 picks it; the role `kube_client` installs pinned kubectl and helm there (checksums
 verified) and writes a kubeconfig made on your machine with your own login: GKE a
-one-hour `gcloud auth print-access-token`, AKS `az aks get-credentials --admin`.
+one-hour `gcloud auth print-access-token`, AKS `az aks get-credentials --admin`,
+EKS a 15-minute `aws eks get-token` (made again on every run).
 Nothing long-lived is stored on the bastion, and nothing changes on K3s.
 
 ### Managed cluster
@@ -109,8 +110,12 @@ make tf-plan TF_ARGS='-var azure_admin_cidrs=["<your-ip>/32"]'   # review: clust
   AKS advises against burstable B-series for the system pool, and B-series
   capacity in `swedencentral` ran out during the test (`AllocationFailed`).
   Changes need an Azure login with MFA.
-- **EKS**: private endpoint, Container Insights add-on. Terraform builds it; the
-  Ansible playbooks stop with a message there (no AWS bastion path yet).
+- **EKS**: private endpoint, Container Insights add-on, access entries (the AWS
+  login that ran Terraform is the cluster admin). It needs private subnets in two
+  availability zones. Ansible reaches it from the AWS bastion through Session
+  Manager, so start that bastion first (`make start-aws`). An AWS account on the
+  Free plan launches only Free Tier types (`t3.medium` is refused, the node group
+  hangs in `CREATING`), so `medium` on AWS is `c7i-flex.large` (2 vCPU, 4 GiB).
 - The application itself (`deploy-k8s`) runs on K3s or GKE: its images, secrets
   and Cloud SQL are in GCP. On AKS and EKS `make traefik` installs the Ingress
   controller only.

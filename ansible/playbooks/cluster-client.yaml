@@ -56,8 +56,33 @@
             kube_client_cluster: "{{ cluster_client_terraform.stdout | from_json }}"
           when: kubernetes.cloud == 'azure'
 
+        - name: Find the running AWS bastion
+          ansible.builtin.command:
+            argv: [aws, ec2, describe-instances, --region, "{{ clouds.aws.region }}", --output, text,
+                   --filters, "Name=tag:Name,Values={{ clouds.aws.name }}-bastion", "Name=instance-state-name,Values=running",
+                   --query, "Reservations[].Instances[].InstanceId"]
+          register: cluster_client_aws
+          changed_when: false
+          when: kubernetes.cloud == 'aws'
+
+        # Session Manager, like the AWS inventory: no SSH port, no public address.
+        - name: Use the AWS bastion
+          ansible.builtin.add_host:
+            name: "{{ cluster_client_aws.stdout.split() | first }}"
+            groups: [kube_clients]
+            ansible_connection: amazon.aws.aws_ssm
+            # The Session Manager user: ~ (Ansible's remote tmp) is its home, not the local user's.
+            ansible_user: ssm-user
+            ansible_aws_ssm_region: "{{ clouds.aws.region }}"
+            ansible_aws_ssm_bucket_name: "{{ clouds.aws.ansible.ssm.bucket_name }}"
+            ansible_aws_ssm_bucket_sse_mode: AES256
+            kube_client_cluster: "{{ cluster_client_terraform.stdout | from_json }}"
+          when: kubernetes.cloud == 'aws' and cluster_client_aws.stdout.split() | length > 0
+
         - name: Require a bastion for the cluster
           ansible.builtin.assert:
             quiet: true
             that: groups['kube_clients'] | default([]) | length == 1
-            fail_msg: "No bastion reaches the {{ kubernetes.cloud }} cluster from Ansible (EKS is not deployed to yet)."
+            fail_msg: >-
+              No running bastion reaches the {{ kubernetes.cloud }} cluster
+              (the AWS one exists with AWS VMs: start it with make start-aws).
