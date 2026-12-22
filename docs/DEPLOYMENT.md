@@ -103,8 +103,12 @@ make tf-plan TF_ARGS='-var azure_admin_cidrs=["<your-ip>/32"]'   # review: clust
 - **AKS**: private API with a public name (`private_cluster_public_fqdn_enabled`,
   no private DNS zone to manage), Azure CNI overlay with Cilium, user-assigned
   identities (control plane; kubelet with `AcrPull`), Container Insights into the
-  `<name>-aks-logs` workspace. The Azure free trial has 4 vCPUs per region, and the
-  bastion and `azure-fetcher` use them: stop or remove VMs before adding pools.
+  `<name>-aks-logs` workspace. The Azure free trial has 4 vCPUs per region and
+  deallocated VMs still count: the bastion (2) plus one 2-vCPU node fill it, so
+  `azure-fetcher` has to go while AKS runs. `medium` on Azure is `Standard_D2s_v5`:
+  AKS advises against burstable B-series for the system pool, and B-series
+  capacity in `swedencentral` ran out during the test (`AllocationFailed`).
+  Changes need an Azure login with MFA.
 - **EKS**: private endpoint, Container Insights add-on. Terraform builds it; the
   Ansible playbooks stop with a message there (no AWS bastion path yet).
 - The application itself (`deploy-k8s`) runs on K3s or GKE: its images, secrets

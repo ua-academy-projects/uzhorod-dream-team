@@ -17,12 +17,14 @@ locals {
       threshold   = var.alerts.node_memory_percent
       dimensions  = {}
     }
-    # Pods of our namespaces stuck Pending or Failed for the whole window, split by namespace.
+    # Pods of our namespaces Pending or Failed for (almost) the whole window, split
+    # by namespace: this metric takes only Total or Average, and an average above
+    # 0.9 pods means one stayed there, not a pod that was Pending during a rollout.
     pods_not_running = {
       title       = "pods not running"
       metric      = "kube_pod_status_phase"
-      aggregation = "Minimum"
-      threshold   = 0
+      aggregation = "Average"
+      threshold   = 0.9
       dimensions  = { phase = ["Pending", "Failed"], namespace = var.cluster.namespaces }
     }
   }

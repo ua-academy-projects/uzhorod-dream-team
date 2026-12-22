@@ -74,6 +74,10 @@ resource "azurerm_kubernetes_cluster" "main" {
     zones                       = local.system_pool.zones
     temporary_name_for_rotation = "rotation"
     node_labels                 = { pool = local.system_pool_name }
+    # AKS's own default, written out so a plan shows no change.
+    upgrade_settings {
+      max_surge = "10%"
+    }
   }
 
   identity {
@@ -130,4 +134,7 @@ resource "azurerm_kubernetes_cluster_node_pool" "pool" {
   vnet_subnet_id        = var.subnet_id
   zones                 = each.value.zones
   node_labels           = { pool = each.key }
+  upgrade_settings {
+    max_surge = "10%"
+  }
 }
