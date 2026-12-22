@@ -34,3 +34,30 @@ variable "database_instance" {
   type        = string
   default     = null
 }
+
+variable "networks" {
+  description = "Output networks of the network module (Azure: the resource group and its region)"
+  type        = any
+}
+
+variable "managed_cloud" {
+  description = "The cloud of the managed cluster, null for k3s: the layers of monitoring.cloud are made there only"
+  type        = string
+  default     = null
+}
+
+variable "cluster" {
+  description = "The managed cluster: { id, name, location } (null for k3s)"
+  type        = object({ id = string, name = string, location = string })
+  default     = null
+}
+
+variable "dashboards" {
+  description = "config.json monitoring.cloud.dashboards: our dashboard of the cluster in its cloud"
+  type        = bool
+}
+
+variable "container_metrics" {
+  description = "config.json monitoring.cloud.container_metrics"
+  type        = bool
+}

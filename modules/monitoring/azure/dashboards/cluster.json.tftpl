@@ -1,0 +1,128 @@
+{
+  "lenses": {
+    "0": {
+      "order": 0,
+      "parts": {
+        "0": {
+          "position": {
+            "x": 0,
+            "y": 0,
+            "colSpan": 6,
+            "rowSpan": 4
+          },
+          "metadata": {
+            "type": "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart",
+            "inputs": [
+              {
+                "name": "queryInputs",
+                "value": {
+                  "timespan": {
+                    "duration": "PT1H"
+                  },
+                  "id": "${cluster_id}",
+                  "chartType": 0,
+                  "metrics": [
+                    {
+                      "name": "node_cpu_usage_percentage",
+                      "resourceId": "${cluster_id}"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "1": {
+          "position": {
+            "x": 6,
+            "y": 0,
+            "colSpan": 6,
+            "rowSpan": 4
+          },
+          "metadata": {
+            "type": "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart",
+            "inputs": [
+              {
+                "name": "queryInputs",
+                "value": {
+                  "timespan": {
+                    "duration": "PT1H"
+                  },
+                  "id": "${cluster_id}",
+                  "chartType": 0,
+                  "metrics": [
+                    {
+                      "name": "node_memory_working_set_percentage",
+                      "resourceId": "${cluster_id}"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "2": {
+          "position": {
+            "x": 0,
+            "y": 4,
+            "colSpan": 6,
+            "rowSpan": 4
+          },
+          "metadata": {
+            "type": "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart",
+            "inputs": [
+              {
+                "name": "queryInputs",
+                "value": {
+                  "timespan": {
+                    "duration": "PT1H"
+                  },
+                  "id": "${cluster_id}",
+                  "chartType": 0,
+                  "metrics": [
+                    {
+                      "name": "kube_pod_status_ready",
+                      "resourceId": "${cluster_id}"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "3": {
+          "position": {
+            "x": 6,
+            "y": 4,
+            "colSpan": 6,
+            "rowSpan": 4
+          },
+          "metadata": {
+            "type": "Extension/Microsoft_Azure_Monitoring/PartType/MetricsChartPart",
+            "inputs": [
+              {
+                "name": "queryInputs",
+                "value": {
+                  "timespan": {
+                    "duration": "PT1H"
+                  },
+                  "id": "${cluster_id}",
+                  "chartType": 0,
+                  "metrics": [
+                    {
+                      "name": "kube_pod_status_phase",
+                      "resourceId": "${cluster_id}"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "metadata": {
+    "model": {}
+  }
+}

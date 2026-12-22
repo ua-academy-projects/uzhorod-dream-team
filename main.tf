@@ -557,6 +557,14 @@ module "monitoring" {
   })
   database_enabled  = local.db.enabled && local.db_cloud == "gcp"
   database_instance = module.database.instance_name
+
+  # monitoring.cloud: the metrics of the containers and our dashboard, about the cluster only, a managed one (k3s has no metrics
+  # of the cloud); a wrong key: the check in outputs.tf
+  networks          = module.network.networks
+  managed_cloud     = local.managed_cloud
+  cluster           = local.managed ? { for k in ["id", "name", "location"] : k => module.kubernetes.cluster[k] } : null
+  dashboards        = try(local.config.monitoring.cloud.dashboards == true, false)
+  container_metrics = try(local.config.monitoring.cloud.container_metrics == true, false)
 }
 
 # the GCP alerts were the module itself (with count) before it had a submodule per cloud

@@ -1,5 +1,6 @@
 output "cluster" {
   value = {
+    id                   = google_container_cluster.main.id
     name                 = google_container_cluster.main.name
     location             = google_container_cluster.main.location
     api_address          = google_container_cluster.main.private_cluster_config[0].private_endpoint

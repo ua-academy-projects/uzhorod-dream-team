@@ -71,3 +71,8 @@ variable "node_pools" {
 variable "secure_boot" {
   type = bool
 }
+
+variable "container_metrics" {
+  description = "config.json monitoring.cloud.container_metrics: Azure Monitor managed Prometheus on the cluster"
+  type        = bool
+}

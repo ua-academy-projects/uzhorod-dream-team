@@ -108,3 +108,26 @@ resource "google_monitoring_alert_policy" "cloudsql_disk" {
     mime_type = "text/markdown"
   }
 }
+
+# Our dashboard of the cluster (config.json monitoring.cloud.dashboards, a GKE cluster only): restarts, CPU and memory of the
+# containers of the application, the use of the nodes, from the free system metrics; with container_metrics also the ready
+# containers (kube state, PromQL). The ready-made dashboards of GKE are in the console anyway.
+resource "google_monitoring_dashboard" "cluster" {
+  count = var.dashboard ? 1 : 0
+
+  project = var.project_id
+  dashboard_json = templatefile("${path.module}/dashboards/osm.json.tftpl", {
+    name              = var.name
+    cluster           = var.cluster.name
+    location          = var.cluster.location
+    namespace         = var.namespace
+    container_metrics = var.container_metrics
+  })
+
+  lifecycle {
+    precondition {
+      condition     = !var.dashboard || var.cluster != null
+      error_message = "The dashboard needs the GKE cluster."
+    }
+  }
+}

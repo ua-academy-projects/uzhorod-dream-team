@@ -53,4 +53,5 @@ module "azure" {
   deletion_protection = var.settings.deletion_protection
   node_pools          = var.node_pools
   secure_boot         = var.secure_boot
+  container_metrics   = var.container_metrics
 }

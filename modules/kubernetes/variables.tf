@@ -99,6 +99,6 @@ variable "aws" {
 }
 
 variable "container_metrics" {
-  description = "config.json monitoring.cloud.container_metrics: the paid metrics of the containers in the cloud of the cluster (GKE: kube state and cAdvisor/Kubelet with Managed Service for Prometheus)"
+  description = "config.json monitoring.cloud.container_metrics: the paid metrics of the containers in the cloud of the cluster (GKE: kube state and cAdvisor/Kubelet with Managed Service for Prometheus; AKS: managed Prometheus)"
   type        = bool
 }

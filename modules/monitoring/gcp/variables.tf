@@ -41,3 +41,27 @@ variable "frontend_metric" {
   type        = string
   default     = "osm_frontend_requests"
 }
+
+variable "dashboard" {
+  description = "Our dashboard of the GKE cluster (config.json monitoring.cloud.dashboards with a managed cluster in GCP)"
+  type        = bool
+  default     = false
+}
+
+variable "cluster" {
+  description = "The GKE cluster of the dashboard: { name, location } (null without one)"
+  type        = object({ name = string, location = string })
+  default     = null
+}
+
+variable "container_metrics" {
+  description = "config.json monitoring.cloud.container_metrics: the kube state metrics exist, so the dashboard shows them too"
+  type        = bool
+  default     = false
+}
+
+variable "namespace" {
+  description = "Namespace of the application (charts/osm; the same name in main.tf and the ansible role platform)"
+  type        = string
+  default     = "osm"
+}

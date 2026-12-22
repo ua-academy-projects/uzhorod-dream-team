@@ -35,6 +35,14 @@ resource "azurerm_kubernetes_cluster" "main" {
 
   oidc_issuer_enabled = true # Workload Identity Federation with GCP
 
+  # config.json monitoring.cloud.container_metrics: Azure Monitor managed Prometheus (ama-metrics in kube-system). Where the
+  # metrics go (workspace, data collection rule and its association) is modules/monitoring/azure. Changed in place
+  dynamic "monitor_metrics" {
+    for_each = var.container_metrics ? [true] : []
+
+    content {}
+  }
+
   # Entra ID only: no certificates or tokens in a kubeconfig. Who gets in: the roles on the resource group (modules/iam)
   local_account_disabled = true
   azure_active_directory_role_based_access_control {

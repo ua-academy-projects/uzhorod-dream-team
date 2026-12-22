@@ -234,7 +234,7 @@
       "nginx_5xx_share": { "enabled": true, "threshold": 0.05, "duration_s": 300 },
       "cloudsql_disk": { "enabled": true, "threshold": 0.85, "duration_s": 300 }
     },
-    "cloud": { "container_metrics": true, "dashboards": false }
+    "cloud": { "container_metrics": true, "dashboards": true }
   },
   "managed_db": {
     "enabled": true,
