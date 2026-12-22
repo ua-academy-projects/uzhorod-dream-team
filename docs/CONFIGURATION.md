@@ -153,7 +153,7 @@ Hand-written VMs get no permissions or secrets of their own; services do.
   "node_access": { "permissions": ["read_images", "connect_database", "write_logs", "write_metrics"], "secrets": ["fetcher", "history", "ui", "postgres"] },
   "k3s": { "version": "v1.37.2+k3s1", "servers": { "count": 3, "ip_index": 20 }, "workers": { "count": 1, "ip_index": 23 },
            "api_load_balancer": { "ip_index": 30 }, "ports": { "k3s_api": 6443, "...": 0 } },
-  "managed": { "version": "1.34", "maintenance_window": { "days": ["SU"], "start_utc": "02:00", "duration_hours": 4 },
+  "managed": { "version": "1.34", "control_plane_cidr": "172.16.0.0/28", "maintenance_window": { "days": ["SU"], "start_utc": "02:00", "duration_hours": 4 },
                "node_pools": { "system": { "size": "medium", "count": 1, "system": true, "disk": { "size_gb": 30 } },
                                "workers": { "size": "medium", "count": 1, "disk": { "size_gb": 30, "type": "balanced" } } } },
   "addons": { "external_secrets": { "repo": "...", "chart": "external-secrets", "version": "2.15.0", "namespace": "external-secrets" },
@@ -175,7 +175,8 @@ Hand-written VMs get no permissions or secrets of their own; services do.
   exactly one `"system": true` pool and `clouds.azure.network.aks_subnet`; EKS
   needs two private subnets in different zones. GKE asks for at least 48 hours
   of maintenance in 32 days, so give several `days` (AKS: all seven or one).
-  `deletion_protection` guards the GKE cluster. Terraform reaches the API only
+  `deletion_protection` guards the GKE cluster; `control_plane_cidr` is the
+  private /28 of the GKE control plane (free of every other range). Terraform reaches the API only
   from the cloud's network: Ansible goes through the bastion.
 - **`addons`**: pinned charts. External Secrets syncs the service secrets;
   Traefik is the Ingress controller (K3s brings its own).

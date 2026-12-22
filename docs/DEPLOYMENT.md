@@ -96,6 +96,10 @@ make tf-plan TF_ARGS='-var azure_admin_cidrs=["<your-ip>/32"]'   # review: clust
   only authorized network), Dataplane V2, Workload Identity. The application's
   pods and External Secrets act as `<name>-workload`, which holds the
   `node_access` permissions and secrets. Nodes run as `<name>-gke-node`.
+  GKE's own pods (Dataplane V2, DNS, logging, metadata server) request about
+  700m of the 940m CPU an `e2-medium` offers, so plan at least three medium nodes
+  (the example: one system, two workers) or larger sizes. A control-plane /28
+  (`kubernetes.managed.control_plane_cidr`) is required and must be free.
 - **AKS**: private API with a public name (`private_cluster_public_fqdn_enabled`,
   no private DNS zone to manage), Azure CNI overlay with Cilium, user-assigned
   identities (control plane; kubelet with `AcrPull`), Container Insights into the
