@@ -16,3 +16,5 @@
   checks the AWS credentials in the preflight; the inventory leaves out the nodes of EKS (tag `node_pool`).
 - EKS: the role `platform` installs the AWS Load Balancer Controller (`platform_aws_lbc_version`) right before Traefik and has the
   values of Traefik for it (`templates/traefik/aws.yaml.j2`: an NLB with the Elastic IP of Terraform).
+- Inventory: AWS hosts carry only `ec2_tags` (`use_deprecated_tags: false`, no deprecation warning on every run); `awscrt` in
+  `requirements.txt` for the credentials of `aws login`.

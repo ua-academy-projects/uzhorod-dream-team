@@ -21,12 +21,12 @@ description:
     the bastion of their own cloud."
   - "Groups: C(gcp), C(aws), C(azure), and by the C(role) label / tag: C(bastions) (C(bastion)), C(k3s_control_plane)
     (C(k3s-control-plane)) and C(k3s_worker) (C(k3s-worker-node))."
-  - "Host variables of the cloud plugins with a reserved name (C(name), C(tags) of Azure and AWS) are renamed C(<cloud>_<name>)
-    (C(azure_tags))."
+  - "Host variables of the cloud plugins with a reserved name (C(name), C(tags) of Azure) are renamed C(<cloud>_<name>)
+    (C(azure_tags)). The tags of AWS are C(ec2_tags) only: the deprecated C(tags) of C(amazon.aws.aws_ec2) is turned off."
   - "Azure: only the resource group C(<name>-rg) of Terraform is read. C(azure.azcollection) needs its whole Azure SDK
     (its C(requirements.txt)) in the Python of Ansible: the venv of C(ansible/README.md)."
 requirements:
-  - "The Python packages of the plugins in use: C(google-auth) and C(requests) (GCP), C(boto3) (AWS), the C(requirements.txt) of
+  - "The Python packages of the plugins in use: C(google-auth) and C(requests) (GCP), C(boto3) (AWS; C(awscrt) too for the credentials of C(aws login)), the C(requirements.txt) of
     C(azure.azcollection) (Azure). Credentials: C(gcloud auth application-default login), AWS credentials, C(az login)."
 options:
   plugin:
@@ -144,8 +144,10 @@ class InventoryModule(BaseInventoryPlugin):
             # nodes of EKS are not ours to configure (modules/kubernetes/aws tags them node_pool)
             "exclude_filters": [{"tag-key": "node_pool"}],
             "hostnames": ["tag:Name"],
+            # only ec2_tags: the host variable tags is deprecated (a warning on every run) and a reserved name
+            "use_deprecated_tags": False,
         }
-        return self._with_common(options, "aws", compose, "(tags | default({}))", user, key)
+        return self._with_common(options, "aws", compose, "(ec2_tags | default({}))", user, key)
 
     def _azure_options(self, cfg, user, key):
         p = cfg["providers"]["azure"]

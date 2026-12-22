@@ -3,7 +3,7 @@
 # see `ansible-doc -t inventory ian.main.multicloud`.
 #
 #   GCP: gcloud auth application-default login
-#   AWS: any credentials boto3 understands, for example AWS_PROFILE=<profile>
+#   AWS: any credentials boto3 understands, for example aws login (needs awscrt of requirements.txt) or AWS_PROFILE=<profile>
 #   Azure: az login (or the AZURE_* variables of a service principal); the Azure SDK of azure.azcollection in the venv (README)
 #   SSH: the private key of config.json ssh.public_key; with a passphrase, load it first (ssh-add)
 #

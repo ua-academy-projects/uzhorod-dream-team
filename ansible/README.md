@@ -28,7 +28,7 @@ What a VM needs to be seen:
 | group `bastions` | label `role` = `bastion` | tag `role`, same value | tag `role`, same value |
 | group `k3s_control_plane` | label `role` = `k3s-control-plane` | tag `role`, same value | tag `role`, same value |
 | group `k3s_worker` | label `role` = `k3s-worker-node` | tag `role`, same value | tag `role`, same value |
-| credentials | application default credentials | boto3 (`AWS_PROFILE`, environment) | `az login` (or `AZURE_*` variables) |
+| credentials | application default credentials | boto3 (`aws login`, `AWS_PROFILE`, environment) | `az login` (or `AZURE_*` variables) |
 
 The plugins of the clouds need their Python packages in the Python of Ansible: `google-auth`, `requests` (GCP), `boto3` (AWS), the whole
 `requirements.txt` of `azure.azcollection` (Azure: it imports all its SDK at once, and a single missing package stops it). The venv below has
@@ -37,7 +37,8 @@ names in Ansible: the inventory renames them `<cloud>_name`, `<cloud>_tags` (`az
 left out: GKE looks after them.
 
 Host names must be unique across clouds (the bastions are `bastion-gcp` and `bastion-aws`). AWS credentials from `aws login` also need
-`awscrt`, or use a profile with `credential_process`.
+`awscrt` (in `requirements.txt`): without it the plugin of AWS fails, the inventory is empty and every playbook stops at "Inventory is not
+empty"; `ansible-inventory --graph -vvv` names the missing package. The tags of AWS hosts are `ec2_tags`.
 
 ## Access
 

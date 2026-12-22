@@ -8,5 +8,7 @@ requests==2.34.2
 # amazon.aws (inventory aws_ec2)
 boto3==1.44.23
 botocore==1.44.23
+# the extra crt of this botocore: the credentials of `aws login` (without it the inventory of AWS is empty)
+awscrt==0.38.0
 # kubernetes.core (role platform: the manifests, from this machine)
 kubernetes==37.0.3
