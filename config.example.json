@@ -163,7 +163,7 @@
       },
       "web_cidrs": ["0.0.0.0/0"],
       "compute": {
-        "sizes": {"micro": "t3.micro", "small": "t3.small", "medium": "t3.medium"},
+        "sizes": {"micro": "t3.micro", "small": "t3.small", "medium": "c7i-flex.large"},
         "images": {
           "ubuntu-24.04": {
             "owner_id": "099720109477",

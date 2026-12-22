@@ -21,6 +21,8 @@ hostnames:
 compose:
   ansible_host: instance_id
   ansible_connection: "'amazon.aws.aws_ssm'"
+  # Session Manager logs in as ssm-user: Ansible's ~/.ansible/tmp must be its home.
+  ansible_user: "'ssm-user'"
   ansible_aws_ssm_region: {{ ("'" ~ clouds.aws.region ~ "'") | to_json }}
   ansible_aws_ssm_bucket_name: {{ ("'" ~ clouds.aws.ansible.ssm.bucket_name ~ "'") | to_json }}
   ansible_aws_ssm_bucket_sse_mode: "'AES256'"
