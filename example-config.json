@@ -61,7 +61,7 @@
         "micro": "t3.micro",
         "small": "t3.small",
         "medium": "t3.medium",
-        "large": "t3.large"
+        "large": "m7i-flex.large"
       },
       "disk_types": {
         "balanced": "gp3"

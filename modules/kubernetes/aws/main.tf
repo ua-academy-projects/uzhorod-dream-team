@@ -191,15 +191,15 @@ resource "aws_eks_addon" "coredns" {
   depends_on = [aws_eks_node_group.pool]
 }
 
-# Disks for the PVCs, with a default StorageClass: EKS has none since 1.30. AWS_REGION: the controller does not reach IMDS
-# (hop limit 1). The volumes carry the tag of the project, so none is left over unseen after a destroy
+# Disks for the PVCs, with a default StorageClass: EKS has none since 1.30. The controller does not reach IMDS (hop limit 1),
+# but needs no region from here: EKS sets AWS_REGION in the add-on itself, a second one in controller.env fails its creation.
+# The volumes carry the tag of the project, so none is left over unseen after a destroy
 resource "aws_eks_addon" "ebs_csi" {
   cluster_name = aws_eks_cluster.main.name
   addon_name   = "aws-ebs-csi-driver"
   configuration_values = jsonencode({
     defaultStorageClass = { enabled = true }
     controller = {
-      env             = [{ name = "AWS_REGION", value = var.region }]
       extraVolumeTags = { project = var.name }
     }
   })
