@@ -94,10 +94,11 @@ words like the other clouds.
 
 Trial subscription limits: 4 vCPU per region, B-series VMs are not offered in
 `westeurope` (VMs are in `swedencentral`), and PostgreSQL cannot be created in
-`swedencentral` (the database is in `northeurope`). Register the resource
-providers once: `az provider register --namespace Microsoft.Compute` (and
-`Network`, `KeyVault`, `DBforPostgreSQL`, `ContainerRegistry`, `Storage`,
-`ManagedIdentity`). Connect with
+`swedencentral` (the database is in `northeurope`). The resource providers the
+deployment uses (VMs, network, Key Vault, PostgreSQL, registry, AKS, Log
+Analytics, alerts) are listed in `providers.tf` and registered by Terraform when
+missing. Changes need an Azure login with MFA (`az login` with
+`--claims-challenge` when Azure asks for it). Connect with
 `ssh -J datamonitor@<bastion_public_ip>:<ports.bastion_ssh> datamonitor@<private_ip>`
 (values in `terraform output azure`).
 

@@ -14,9 +14,15 @@ provider "aws" {
 
 provider "azurerm" {
   subscription_id = try(local.infrastructure.clouds.azure.subscription_id, null)
-  # Providers this deployment needs are registered once (see README); do not
-  # register every provider namespace on the subscription.
+  # Register only what this deployment uses (missing ones are registered, the
+  # rest left alone), not every provider namespace on the subscription.
   resource_provider_registrations = "none"
+  resource_providers_to_register = [
+    "Microsoft.Compute", "Microsoft.Network", "Microsoft.KeyVault", "Microsoft.DBforPostgreSQL",
+    "Microsoft.ContainerRegistry", "Microsoft.Storage", "Microsoft.ManagedIdentity",
+    # AKS, its Container Insights workspace and the cluster alerts.
+    "Microsoft.ContainerService", "Microsoft.OperationalInsights", "Microsoft.OperationsManagement", "Microsoft.Insights",
+  ]
   features {
     key_vault {
       # A destroyed vault is purged, so the same name can be created again.
