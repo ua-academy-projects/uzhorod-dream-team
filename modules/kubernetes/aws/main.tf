@@ -143,13 +143,14 @@ resource "aws_launch_template" "pool" {
     }
   }
 
-  # the default tags of the provider do not reach what the node group launches
+  # the default tags of the provider do not reach what the node group launches. node_pool marks a node of EKS: the inventory
+  # (ian.main.multicloud) leaves such VMs out, as it does the nodes of GKE
   dynamic "tag_specifications" {
     for_each = toset(["instance", "volume"])
 
     content {
       resource_type = tag_specifications.key
-      tags          = { Name = "${var.name}-${each.key}", project = var.name }
+      tags          = { Name = "${var.name}-${each.key}", project = var.name, node_pool = each.key }
     }
   }
 }

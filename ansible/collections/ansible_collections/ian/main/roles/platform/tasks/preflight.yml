@@ -63,6 +63,25 @@
       `getent hosts {{ platform_api_address }}` must give a private IP: a router with protection against DNS rebinding drops such
       answers, then use another resolver or a line in /etc/hosts.
 
+# EKS: every call of kubectl and helm signs a token with the AWS CLI, so expired credentials would only show as an error of the API
+- name: AWS credentials
+  ansible.builtin.command:
+    argv: [aws, sts, get-caller-identity, --output, text]
+  register: platform_aws_identity
+  changed_when: false
+  failed_when: false
+  when: platform_engine == 'managed' and platform_cluster_cloud == 'aws'
+
+- name: The AWS credentials are valid
+  ansible.builtin.assert:
+    that: platform_aws_identity.rc == 0
+    fail_msg: >-
+      aws sts get-caller-identity fails
+      ({{ (platform_aws_identity.stderr | default('') or platform_aws_identity.msg | default('')) | trim }}):
+      the kubeconfig of EKS signs its tokens with your AWS credentials, `aws login` or AWS_PROFILE (Setup in ansible/README.md).
+    quiet: true
+  when: platform_engine == 'managed' and platform_cluster_cloud == 'aws'
+
 - name: The API lets us in
   kubernetes.core.k8s_info:
     kubeconfig: "{{ platform_kubeconfig }}"

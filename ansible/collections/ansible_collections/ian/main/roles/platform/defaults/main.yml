@@ -26,6 +26,9 @@ platform_azure_resource_group: "{{ lookup('ian.main.osm_config', 'name') }}-rg"
 # gcloud and the kubeconfig of GKE act as this service account (terraform@ of bootstrap/bootstrap.sh, $OSM_GCP_ADMIN_SA of
 # terraform.env); empty: as your own gcloud login
 platform_gcp_admin_sa: "{{ lookup('ansible.builtin.env', 'OSM_GCP_ADMIN_SA') }}"
+# EKS: the kubeconfig takes its tokens as this role (<name>-terraform of bootstrap/bootstrap.sh, $TF_VAR_aws_role_arn of
+# terraform.env), assumed with your AWS credentials; empty: as those credentials themselves. Either way the one of terraform apply
+platform_aws_role_arn: "{{ lookup('ansible.builtin.env', 'TF_VAR_aws_role_arn') }}"
 
 # helm releases: config.json kubernetes.helm_charts ({name, chart, repo, version, namespace, values, values_file, timeout}),
 # installed in this order. The values are for every engine: values_file (a YAML file, relative to platform_repo_dir), values over

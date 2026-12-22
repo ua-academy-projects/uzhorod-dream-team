@@ -120,13 +120,13 @@ argument_specs:
         type: int
         description: Seconds between the attempts.
   kubeconfig:
-    short_description: Write the kubeconfig of a managed cluster (GKE, AKS) on the machine running ansible
+    short_description: Write the kubeconfig of a managed cluster (GKE, AKS, EKS) on the machine running ansible
     description:
-      - Needs the CLI of the cloud and its kubectl plugin, C(gcloud) and C(gke-gcloud-auth-plugin) or C(az) and C(kubelogin).
+      - Needs the CLI of the cloud and its kubectl plugin, C(gcloud) and C(gke-gcloud-auth-plugin), C(az) and C(kubelogin), or C(aws).
     options:
       platform_cluster_cloud:
         type: str
-        choices: [gcp, azure]
+        choices: [gcp, azure, aws]
         description: Cloud of the managed cluster (config.json default_provider).
       platform_managed_cluster:
         type: dict
@@ -167,3 +167,8 @@ argument_specs:
         description: >-
           Service account gcloud and the kubeconfig impersonate (terraform@, roles/container.admin; $OSM_GCP_ADMIN_SA of terraform.env).
           Empty: your own gcloud login.
+      platform_aws_role_arn:
+        type: str
+        description: >-
+          EKS: role the kubeconfig takes its tokens as (<name>-terraform, $TF_VAR_aws_role_arn of terraform.env), the one the access
+          entry of the cluster is for. Empty: your own AWS credentials.

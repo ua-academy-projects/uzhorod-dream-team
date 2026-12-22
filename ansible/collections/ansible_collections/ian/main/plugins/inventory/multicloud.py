@@ -15,7 +15,7 @@ description:
   - The clouds in use are C(default_provider) plus every C(cloud) set on an instance or on the bastion and C(managed_db.cloud)
     (when enabled); the C(clouds) option overrides that.
   - Only running VMs of this project are seen (GCP label C(project=<name>), AWS and Azure tag C(project=<name>)). All are set by Terraform.
-    The nodes of GKE (label C(goog-gke-node)) are left out.
+    The nodes of GKE (label C(goog-gke-node)) and of EKS (tag C(node_pool), set by Terraform) are left out.
   - "Host names are VM names (AWS: the C(Name) tag) and must be unique across clouds. Every host gets C(cloud), C(private_ip),
     C(public_ip), C(instance_id), C(zone) and the connection variables. VMs without a public IP get a C(ProxyCommand) through
     the bastion of their own cloud."
@@ -141,6 +141,8 @@ class InventoryModule(BaseInventoryPlugin):
         options = {
             "regions": [p["region"]],
             "filters": {"instance-state-name": "running", "tag:project": cfg["name"]},
+            # nodes of EKS are not ours to configure (modules/kubernetes/aws tags them node_pool)
+            "exclude_filters": [{"tag-key": "node_pool"}],
             "hostnames": ["tag:Name"],
         }
         return self._with_common(options, "aws", compose, "(tags | default({}))", user, key)

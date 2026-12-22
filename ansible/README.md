@@ -116,6 +116,7 @@ curl -fL --output-dir "$D" --remote-name-all \
 helm plugin install "$D/diff-$V-linux-amd64.tgz" --keyring helm-diff.gpg
 #    managed also, GKE: gcloud components install gke-gcloud-auth-plugin
 #                  AKS: kubelogin (https://github.com/Azure/kubelogin), `az aks install-cli` installs it
+#                  EKS: the AWS CLI v2 (`aws`), logged in (`aws login` or AWS_PROFILE)
 
 # 3. Credentials for the inventory
 gcloud auth application-default login      # Azure: az login
@@ -195,6 +196,9 @@ helm and helm-diff, a kubeconfig with the address of this cluster (output `api_a
   with your gcloud login.
 - **Kubeconfig of AKS** (same file and tag): `az aks get-credentials --public-fqdn`, then `kubelogin convert-kubeconfig -l azurecli`: tokens of
   your own `az login`, which must be the user that ran `terraform apply` (only that user gets the role of the administrator).
+- **Kubeconfig of EKS** (same file and tag): `aws eks update-kubeconfig --role-arn $TF_VAR_aws_role_arn`: `aws eks get-token` signs every
+  call as the role `<name>-terraform`, assumed with your AWS credentials; the access entry of the cluster is that of whoever ran
+  `terraform apply`. The preflight checks those credentials (`aws sts get-caller-identity`).
 - **Pull secret (every cloud):** `templates/manifests/60-gar-pull.yaml.j2`: External Secrets turns a token of the ServiceAccount `osm/gar-puller` into a
   GCP access token (generator `GCRAccessToken`) and keeps the Secret `osm/gar-pull`, renewed every 30 minutes; the DaemonSets of
   `charts/osm` name it in `imagePullSecrets`.
