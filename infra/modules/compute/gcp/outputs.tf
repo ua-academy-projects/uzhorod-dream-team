@@ -3,7 +3,8 @@ output "public_ips" {
   value = {
     for key, vm in google_compute_instance.instances :
     key => vm.network_interface[0].access_config[0].nat_ip
-    if local.instances[key].public_ip
+    # try: a VM leaving the config is still in state until it is destroyed (refresh, plan).
+    if try(local.instances[key].public_ip, false)
   }
 }
 
