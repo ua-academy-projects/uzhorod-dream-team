@@ -29,12 +29,24 @@ resource "aws_route_table" "public" {
   tags = { Name = "${var.name}-public" }
 }
 
+# Every route of a table is in-line: the provider cannot mix in-line routes with aws_route on one table (each apply would remove
+# the routes of the other kind). A database in another cloud: the private subnets send it to the bastion (Tailscale subnet
+# router, source_dest_check off)
 resource "aws_route_table" "private" {
   vpc_id = var.vpc_id
 
   route {
     cidr_block     = "0.0.0.0/0"
     nat_gateway_id = aws_nat_gateway.nat.id
+  }
+
+  dynamic "route" {
+    for_each = toset(var.forward_cidrs)
+
+    content {
+      cidr_block           = route.key
+      network_interface_id = var.forward_nic_id
+    }
   }
 
   tags = { Name = "${var.name}-private" }
@@ -54,11 +66,12 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
-# A database in another cloud: the private subnets send it to the bastion (Tailscale subnet router, source_dest_check off)
-resource "aws_route" "forward" {
-  for_each = toset(var.forward_cidrs)
+# The routes to a remote database were aws_route.forward: now in-line in aws_route_table.private. Forgotten, not destroyed: the
+# route stays in AWS and the table takes it over
+removed {
+  from = aws_route.forward
 
-  route_table_id         = aws_route_table.private.id
-  destination_cidr_block = each.key
-  network_interface_id   = var.forward_nic_id
+  lifecycle {
+    destroy = false
+  }
 }

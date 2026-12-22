@@ -3,5 +3,5 @@
 output "private_subnet_ids" {
   value = { for zone, a in aws_route_table_association.private : zone => a.subnet_id }
 
-  depends_on = [aws_route.forward]
+  depends_on = [aws_route_table.private]
 }
