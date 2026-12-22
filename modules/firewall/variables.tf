@@ -7,13 +7,13 @@ variable "name" {
 }
 
 variable "managed" {
-  description = "GCP: a managed cluster (GKE creates the rules of its nodes and load balancers itself), no rules for k3s nodes"
+  description = "A managed cluster, in any cloud: GCP and AWS leave out the rules for k3s nodes (GKE and EKS create those of their nodes themselves)"
   type        = bool
   default     = false
 }
 
 variable "managed_cloud" {
-  description = "The cloud of the managed cluster, null for k3s. Azure: one NSG is on both subnets and ends with a deny, so AKS needs rules of its own there instead of those of k3s"
+  description = "The cloud of the managed cluster, null for k3s. Azure: one NSG is on both subnets and ends with a deny, so AKS needs rules of its own there instead of those of k3s. AWS: the security group of the API of EKS"
   type        = string
   default     = null
 }

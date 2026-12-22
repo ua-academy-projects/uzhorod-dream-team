@@ -9,5 +9,7 @@ output "network" {
         for key, s in local.subnets : s.zone => aws_subnet.subnet[key].id if s.kind == kind
       }
     }
+    # EKS: the Elastic IP of the ingress; name = its allocation id, the one the annotation of the NLB takes (null without EKS)
+    ingress = one([for ip in aws_eip.ingress : { name = ip.allocation_id, address = ip.public_ip }])
   }
 }

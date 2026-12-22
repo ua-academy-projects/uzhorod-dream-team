@@ -15,6 +15,10 @@ variable "gcp_region" {
   type = string
 }
 
+variable "aws_region" {
+  type = string
+}
+
 variable "networks" {
   description = "Output networks of the network module"
   type        = any
@@ -63,7 +67,7 @@ variable "pod_cidr" {
 }
 
 variable "service_cidr" {
-  description = "Azure: range of the services"
+  description = "Azure, AWS: range of the services"
   type        = string
 }
 
@@ -73,6 +77,23 @@ variable "azure" {
     subnet_id    = string
     node_asg_ids = list(string)
     identity     = object({ id = string, tenant_id = string })
+  })
+  default = null
+}
+
+variable "aws" {
+  description = "AWS: the zones of providers.aws.zones, and what the cluster takes from the other modules, each ready to use: the private subnets (zone => id) with their NAT gateway, the security groups of the API (with its rule) and of the nodes, the roles with their policies. null in another cloud"
+  type = object({
+    zones                  = list(string)
+    subnet_ids             = map(string)
+    api_security_group_id  = string
+    node_security_group_id = string
+    roles = object({
+      cluster = string
+      node    = string
+      ebs_csi = string
+      lbc     = string
+    })
   })
   default = null
 }

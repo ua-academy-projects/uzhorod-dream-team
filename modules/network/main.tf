@@ -18,6 +18,7 @@ module "aws" {
   cidr    = var.aws.cidr
   zones   = values(var.aws.zones)
   subnets = var.aws.subnets
+  managed = var.managed_cloud == "aws"
 }
 
 module "azure" {

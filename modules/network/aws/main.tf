@@ -43,3 +43,13 @@ resource "aws_subnet" "subnet" {
 
   tags = { Name = each.value.name, tier = each.value.kind }
 }
+
+# The address of the ingress of EKS: the NLB of the Service of Traefik takes it (ansible role platform, AWS Load Balancer
+# Controller). Here, not in modules/kubernetes, as the public IP of AKS. One address: the NLB lives in one public subnet
+resource "aws_eip" "ingress" {
+  count = var.managed ? 1 : 0
+
+  domain = "vpc"
+
+  tags = { Name = "${var.name}-eks-ingress" }
+}

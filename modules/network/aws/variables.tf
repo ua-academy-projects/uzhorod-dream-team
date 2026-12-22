@@ -16,3 +16,9 @@ variable "subnets" {
   description = "Kind => { name, cidr }; every kind gets a subnet per zone"
   type        = map(object({ name = string, cidr = string }))
 }
+
+variable "managed" {
+  description = "The managed cluster (EKS) is in this network"
+  type        = bool
+  default     = false
+}

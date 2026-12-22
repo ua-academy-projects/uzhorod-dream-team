@@ -27,6 +27,8 @@ module "aws" {
   name                  = var.name
   vpc_id                = var.networks.aws != null ? var.networks.aws.id : null
   vpc_cidr              = var.networks.aws != null ? var.networks.aws.cidr : null
+  managed               = var.managed
+  eks                   = var.managed_cloud == "aws"
   forward_cidrs         = try(var.database.forward.cloud, "") == "aws" ? var.database.forward.cidrs : []
   database_port         = var.database.port
   bastion_cidrs         = var.bastion_cidrs

@@ -7,7 +7,7 @@ locals {
   default_cloud = local.config.default_provider
   # the cluster (nodes, load balancers) lives in the default cloud; the database may be in another one (managed_db.cloud)
   cluster_cloud = local.default_cloud
-  # engine: k3s on the VMs of `instances`, or managed (GKE, AKS: node pools of kubernetes.managed)
+  # engine: k3s on the VMs of `instances`, or managed (GKE, AKS, EKS: node pools of kubernetes.managed)
   kubernetes = local.config.kubernetes
   managed    = local.kubernetes.engine == "managed"
   # the cloud of a managed cluster, null for k3s: what the modules create for it, they create in this cloud only
@@ -325,6 +325,7 @@ module "kubernetes" {
   name       = local.name
   project_id = local.gcp.project_id
   gcp_region = local.gcp.region
+  aws_region = local.aws.region
   networks   = module.network.networks
   settings = local.managed ? {
     # one([...]), not a conditional: its null would keep the type of the incomplete object
@@ -345,6 +346,15 @@ module "kubernetes" {
     node_asg_ids = [module.firewall.application_security_groups[local.node_tag]]
     identity     = module.iam.cluster_identity
   } : null
+
+  # one([...]), not a conditional: without EKS eks_roles is a null of another object type, which a conditional cannot convert
+  aws = one([for cloud in [local.managed_cloud] : {
+    zones                  = values(local.aws.zones)
+    subnet_ids             = module.routes.aws_private_subnet_ids
+    api_security_group_id  = module.firewall.aws_api_security_group_id
+    node_security_group_id = module.firewall.security_groups[local.node_tag]
+    roles                  = module.iam.eks_roles
+  } if cloud == "aws"])
 }
 
 # The load balancers of k3s. A managed cluster has none here: its API has an address of its own, the one of the ingress is

@@ -25,3 +25,9 @@ variable "ssh_user" {
 variable "public_key_path" {
   type = string
 }
+
+variable "managed" {
+  description = "The managed cluster (EKS) is in AWS: the roles of the cluster, its nodes and its add-ons"
+  type        = bool
+  default     = false
+}

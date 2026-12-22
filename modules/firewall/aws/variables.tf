@@ -1,3 +1,15 @@
+variable "managed" {
+  description = "A managed cluster (in any cloud): no rules for k3s nodes"
+  type        = bool
+  default     = false
+}
+
+variable "eks" {
+  description = "The managed cluster (EKS) is in this VPC: the security group of its API"
+  type        = bool
+  default     = false
+}
+
 variable "name" {
   type = string
 }

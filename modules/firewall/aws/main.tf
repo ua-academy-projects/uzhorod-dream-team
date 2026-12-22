@@ -2,6 +2,10 @@
 #   bastion: ssh from bastion_from, Tailscale
 #   node:    from the bastion (ssh, API), the cluster to itself, the load balancers from the VPC
 #   ingress: the clients of the external load balancer (it keeps their address)
+#   <name>-api (EKS): on the control plane, the API from the bastion (and the tailnet: the bastion source-NATs it)
+# A managed cluster (EKS here, or one in another cloud) gets no rules of k3s nodes: EKS opens the control plane to its nodes
+# itself (cluster security group), the AWS Load Balancer Controller opens the pods to its NLB. The node group stays: the
+# nodes of EKS reach the database and the bastion with it.
 # Ports in config.json are "N" or "N-M".
 
 locals {
@@ -25,7 +29,7 @@ locals {
 }
 
 resource "aws_security_group" "role" {
-  for_each = toset([var.bastion_tag, var.node_tag, var.ingress_tag])
+  for_each = toset(var.managed ? [var.bastion_tag, var.node_tag] : [var.bastion_tag, var.node_tag, var.ingress_tag])
 
   name        = each.key
   description = "${var.name}: ${each.key}"
@@ -62,7 +66,7 @@ resource "aws_vpc_security_group_ingress_rule" "bastion_tailscale" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "node" {
-  for_each = local.node_rules
+  for_each = var.managed ? {} : local.node_rules
 
   security_group_id            = aws_security_group.role[var.node_tag].id
   ip_protocol                  = each.value.protocol
@@ -73,6 +77,8 @@ resource "aws_vpc_security_group_ingress_rule" "node" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "node_icmp" {
+  count = var.managed ? 0 : 1
+
   security_group_id            = aws_security_group.role[var.node_tag].id
   ip_protocol                  = "icmp"
   from_port                    = -1
@@ -82,7 +88,7 @@ resource "aws_vpc_security_group_ingress_rule" "node_icmp" {
 
 # the external balancer keeps the client address: the clients themselves must be allowed
 resource "aws_vpc_security_group_ingress_rule" "ingress" {
-  for_each = local.ingress_rules
+  for_each = var.managed ? {} : local.ingress_rules
 
   security_group_id = aws_security_group.role[var.ingress_tag].id
   ip_protocol       = "tcp"
@@ -100,4 +106,26 @@ resource "aws_vpc_security_group_ingress_rule" "forward" {
   from_port                    = var.database_port
   to_port                      = var.database_port
   referenced_security_group_id = aws_security_group.role[var.node_tag].id
+}
+
+# EKS: the private endpoint of the API takes this group besides the cluster security group of EKS. Here, before the cluster,
+# so nothing waits in a circle. No egress rule: the cluster security group lets the control plane out
+resource "aws_security_group" "api" {
+  count = var.eks ? 1 : 0
+
+  name        = "${var.name}-api"
+  description = "${var.name}: API of EKS"
+  vpc_id      = var.vpc_id
+
+  tags = { Name = "${var.name}-api" }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "api" {
+  count = var.eks ? 1 : 0
+
+  security_group_id            = aws_security_group.api[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+  referenced_security_group_id = aws_security_group.role[var.bastion_tag].id
 }
