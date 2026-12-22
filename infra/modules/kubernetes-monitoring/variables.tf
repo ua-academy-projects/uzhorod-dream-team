@@ -26,8 +26,8 @@ variable "alerts" {
 variable "gcp" {
   description = "GKE: Cloud Monitoring alert policies on the built-in GKE metrics, or null."
   type = object({
-    project_id            = string
-    notification_channels = list(string)
+    project_id = string
+    email      = string
   })
   default = null
 }

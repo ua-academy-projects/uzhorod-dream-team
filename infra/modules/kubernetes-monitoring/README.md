@@ -15,9 +15,10 @@ threshold for `window_minutes` before an e-mail goes out.
 | Pods Pending/Failed | — | `kube_pod_status_phase` per namespace | — |
 | Node CPU / memory | `node/*/allocatable_utilization` | `node_cpu_usage_percentage`, `node_memory_working_set_percentage` | `node_cpu_utilization`, `node_memory_utilization` |
 
-E-mail: the GCP notification channel of `modules/monitoring`; on Azure an action
-group `<cluster>-alerts`; on AWS an SNS topic `<cluster>-alerts` (confirm the
-subscription e-mail once).
+E-mail (`monitoring.json` `notification.email`): its own channel in each cloud,
+so the cluster alerts do not depend on the VM monitoring: a GCP notification
+channel `<cluster> alerts`, an Azure action group `<cluster>-alerts`, an AWS SNS
+topic `<cluster>-alerts` (confirm the subscription e-mail once).
 
 ## Inputs
 

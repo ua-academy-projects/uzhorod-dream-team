@@ -245,6 +245,15 @@ def kubernetes_errors(config: dict) -> list[str]:
         disk_type = pool.get("disk", {}).get("type")
         if disk_type is not None and disk_type not in disk_types:
             errors.append(f"kubernetes.managed.node_pools.{name}.disk.type = {disk_type!r} is not in clouds.{cloud}.compute.disk_types")
+    if cloud == "gcp":
+        control_plane = managed.get("control_plane_cidr")
+        if not control_plane:
+            errors.append("kubernetes.managed.control_plane_cidr is required on GKE (a private /28 for the control plane)")
+        else:
+            ranges = dict(networks, **{f"kubernetes.{name}": kubernetes[name] for name in ("pod_cidr", "service_cidr")})
+            for where, cidr in ranges.items():
+                if cidr and ipaddress.ip_network(control_plane, strict=False).overlaps(ipaddress.ip_network(cidr, strict=False)):
+                    errors.append(f"kubernetes.managed.control_plane_cidr {control_plane} overlaps {where} {cidr}")
     window = managed.get("maintenance_window")
     if cloud == "gcp" and window and len(window["days"]) * window["duration_hours"] * 32 / 7 < 48:
         errors.append("kubernetes.managed.maintenance_window gives GKE less than 48 hours in 32 days; add days or hours")

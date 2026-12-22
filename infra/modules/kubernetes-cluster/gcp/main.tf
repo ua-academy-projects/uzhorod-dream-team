@@ -29,6 +29,8 @@ resource "google_container_cluster" "main" {
   private_cluster_config {
     enable_private_nodes    = true
     enable_private_endpoint = true
+    # The control plane's own /28 (kubernetes.managed.control_plane_cidr), peered into the VPC.
+    master_ipv4_cidr_block = var.cluster.control_plane_cidr
   }
   master_authorized_networks_config {
     cidr_blocks {
@@ -47,7 +49,8 @@ resource "google_container_cluster" "main" {
     enable_components = ["SYSTEM_COMPONENTS", "WORKLOADS"]
   }
   monitoring_config {
-    enable_components = ["SYSTEM_COMPONENTS", "POD", "DEPLOYMENT", "STATEFULSET", "DAEMONSET"]
+    # In the order the API returns them, or every plan shows a change.
+    enable_components = ["SYSTEM_COMPONENTS", "POD", "DAEMONSET", "DEPLOYMENT", "STATEFULSET"]
     managed_prometheus {
       enabled = true
     }
@@ -118,6 +121,10 @@ resource "google_container_node_pool" "pool" {
       enable_secure_boot = true
     }
   }
+  # GKE adds its own label (goog-gke-node-pool-provisioning-model); we set none.
+  lifecycle {
+    ignore_changes = [node_config[0].resource_labels]
+  }
 }
 
 # The pods' identity (Workload Identity): the permissions and secrets of
@@ -148,4 +155,6 @@ resource "google_service_account_iam_member" "workload_identity" {
   service_account_id = google_service_account.workload.name
   role               = "roles/iam.workloadIdentityUser"
   member             = "serviceAccount:${var.project_id}.svc.id.goog[${each.value}]"
+  # The identity pool <project>.svc.id.goog exists only once a cluster has Workload Identity.
+  depends_on = [google_container_cluster.main]
 }

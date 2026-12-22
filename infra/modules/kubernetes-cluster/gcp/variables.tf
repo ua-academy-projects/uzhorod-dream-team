@@ -5,6 +5,7 @@ variable "cluster" {
     version             = string
     namespace           = string
     deletion_protection = optional(bool, false)
+    control_plane_cidr  = string
     maintenance_window = optional(object({
       days           = list(string)
       start_utc      = string

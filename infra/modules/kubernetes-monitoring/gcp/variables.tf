@@ -20,9 +20,9 @@ variable "alerts" {
 }
 
 variable "gcp" {
-  description = "Project and notification channels of the alerts."
+  description = "Project of the alerts and who gets them."
   type = object({
-    project_id            = string
-    notification_channels = list(string)
+    project_id = string
+    email      = string
   })
 }

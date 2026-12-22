@@ -24,7 +24,7 @@ variables {
 # be planned here (a real plan knows them); the module is left out.
 override_module {
   target  = module.monitoring
-  outputs = { gcp_notification_channel = "projects/p/notificationChannels/1" }
+  outputs = {}
 }
 
 run "k3s" {

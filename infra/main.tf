@@ -203,8 +203,8 @@ module "kubernetes_monitoring" {
   }
   alerts = local.monitoring.kubernetes
   gcp = local.managed_cloud == "gcp" ? {
-    project_id            = local.infrastructure.clouds.gcp.project_id
-    notification_channels = compact([module.monitoring.gcp_notification_channel])
+    project_id = local.infrastructure.clouds.gcp.project_id
+    email      = local.monitoring.notification.email
   } : null
   azure = local.managed_cloud == "azure" ? {
     resource_group_name = module.network.azure.resource_group_name

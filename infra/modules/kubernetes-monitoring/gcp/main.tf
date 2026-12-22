@@ -61,12 +61,21 @@ locals {
   }
 }
 
+# Its own e-mail channel, like the action group (Azure) and SNS topic (AWS): the
+# cluster alerts do not depend on the VM monitoring module.
+resource "google_monitoring_notification_channel" "email" {
+  project      = var.gcp.project_id
+  display_name = "${var.cluster.name} alerts"
+  type         = "email"
+  labels       = { email_address = var.gcp.email }
+}
+
 resource "google_monitoring_alert_policy" "cluster" {
   for_each              = local.policies
   project               = var.gcp.project_id
   display_name          = "${var.cluster.name}: ${each.value.title}"
   combiner              = "OR"
-  notification_channels = var.gcp.notification_channels
+  notification_channels = [google_monitoring_notification_channel.email.name]
   conditions {
     display_name = each.value.title
     condition_threshold {

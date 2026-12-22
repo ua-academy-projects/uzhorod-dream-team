@@ -171,6 +171,14 @@ def test_gke_takes_the_same_pools(config):
     assert errors_of(config) == []
 
 
+def test_gke_needs_a_free_control_plane_range(config):
+    config["kubernetes"].update(engine="managed", cloud="gcp")
+    del config["kubernetes"]["managed"]["control_plane_cidr"]
+    assert any("control_plane_cidr is required" in m for m in errors_of(config))
+    config["kubernetes"]["managed"]["control_plane_cidr"] = "10.42.0.0/28"
+    assert any("control_plane_cidr" in m and "overlaps kubernetes.pod_cidr" in m for m in errors_of(config))
+
+
 def test_eks_needs_two_zones(config):
     config["kubernetes"].update(engine="managed", cloud="aws")
     assert any("EKS needs private subnets in at least two" in m for m in errors_of(config))
