@@ -59,6 +59,8 @@ spec:
               cpu: 50m
               memory: 128Mi
             limits:
+              # The cluster alert 'CPU at its limit' needs a CPU limit.
+              cpu: 500m
               memory: 384Mi
           volumeMounts:
             - name: tmp

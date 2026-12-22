@@ -17,9 +17,10 @@ resources:
     cpu: 50m
     memory: 64Mi
   limits:
+    cpu: 500m
     memory: 256Mi
+# The chart's Service is a LoadBalancer by default.
 service:
-  type: LoadBalancer
   spec:
     # Keep the client address; the cloud balancer sends traffic only to nodes with a Traefik pod.
     externalTrafficPolicy: Local

@@ -9,6 +9,9 @@ argument_specs:
       k8s_app_kubectl:
         type: raw
         description: kubectl argv of the cluster client (datamonitor.platform.kube_client).
+      k8s_app_storage_class:
+        type: str
+        description: StorageClass of the Redis and RabbitMQ volumes; empty for the cluster default.
       k8s_app_workload_identity:
         type: raw
         description: GKE - Google service account of the pods (Workload Identity); empty on K3s.

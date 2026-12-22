@@ -36,3 +36,6 @@ k8s_app_endpoints:
   history: "{{ k8s_app_broker_endpoint }}"
   ui: "{{ [{'variable': 'REDIS_URL', 'schemes': ['redis', 'rediss'], 'host': 'redis.' ~ k8s_app_namespace ~ '.svc.cluster.local', 'port': 6379}] if k8s_app_hybrid | bool else [] }}"
 k8s_app_broker_endpoint: "{{ [{'variable': 'RABBITMQ_URL', 'schemes': ['amqp', 'amqps'], 'host': 'rabbitmq.' ~ k8s_app_namespace ~ '.svc.cluster.local', 'port': 5672}] if k8s_app_hybrid | bool else [] }}"
+# Storage of Redis and RabbitMQ: the K3s local-path provisioner, or the managed
+# cluster's default class (empty = default; GKE: balanced persistent disk).
+k8s_app_storage_class: "{{ 'local-path' if kubernetes.engine == 'k3s' else '' }}"

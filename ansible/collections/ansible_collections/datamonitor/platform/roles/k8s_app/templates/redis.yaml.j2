@@ -47,6 +47,8 @@ spec:
               cpu: 25m
               memory: 32Mi
             limits:
+              # The cluster alert 'CPU at its limit' needs a CPU limit.
+              cpu: 250m
               memory: 128Mi
           volumeMounts:
             - name: data
@@ -61,7 +63,9 @@ spec:
         name: data
       spec:
         accessModes: [ReadWriteOnce]
-        storageClassName: local-path
+{% if k8s_app_storage_class %}
+        storageClassName: {{ k8s_app_storage_class }}
+{% endif %}
         resources:
           requests:
             storage: {{ k8s_app_storage.redis }}

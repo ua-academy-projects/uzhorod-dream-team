@@ -55,6 +55,8 @@ spec:
               cpu: 100m
               memory: 256Mi
             limits:
+              # The cluster alert 'CPU at its limit' needs a CPU limit.
+              cpu: 500m
               memory: 512Mi
           volumeMounts:
             - name: data
@@ -66,7 +68,9 @@ spec:
         name: data
       spec:
         accessModes: [ReadWriteOnce]
-        storageClassName: local-path
+{% if k8s_app_storage_class %}
+        storageClassName: {{ k8s_app_storage_class }}
+{% endif %}
         resources:
           requests:
             storage: {{ k8s_app_storage.rabbitmq }}

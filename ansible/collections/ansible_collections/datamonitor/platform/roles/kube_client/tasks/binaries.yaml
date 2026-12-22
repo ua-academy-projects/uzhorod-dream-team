@@ -36,3 +36,8 @@
         owner: root
         group: root
         mode: '0755'
+
+    - name: Remove the helm archive
+      ansible.builtin.file:
+        path: "/tmp/helm-{{ kube_client_helm_version }}.tar.gz"
+        state: absent

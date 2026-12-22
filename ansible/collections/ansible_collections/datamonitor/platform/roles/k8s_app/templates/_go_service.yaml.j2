@@ -63,6 +63,8 @@ spec:
               cpu: 50m
               memory: 64Mi
             limits:
+              # The cluster alert 'CPU at its limit' needs a CPU limit.
+              cpu: 500m
               memory: 256Mi
           securityContext:
             allowPrivilegeEscalation: false
