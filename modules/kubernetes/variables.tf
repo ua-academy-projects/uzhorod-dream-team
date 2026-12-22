@@ -97,3 +97,8 @@ variable "aws" {
   })
   default = null
 }
+
+variable "container_metrics" {
+  description = "config.json monitoring.cloud.container_metrics: the paid metrics of the containers in the cloud of the cluster (GKE: kube state and cAdvisor/Kubelet with Managed Service for Prometheus)"
+  type        = bool
+}

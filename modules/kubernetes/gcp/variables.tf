@@ -56,3 +56,8 @@ variable "node_tags" {
 variable "secure_boot" {
   type = bool
 }
+
+variable "container_metrics" {
+  description = "config.json monitoring.cloud.container_metrics: the paid packages kube state and cAdvisor/Kubelet with Managed Service for Prometheus"
+  type        = bool
+}

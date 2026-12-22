@@ -340,6 +340,8 @@ module "kubernetes" {
   secure_boot  = local.config.defaults.secure_boot
   pod_cidr     = local.kubernetes.pod_cidr
   service_cidr = local.kubernetes.service_cidr
+  # a missing or wrong key: false here, the check in outputs.tf stops the plan
+  container_metrics = try(local.config.monitoring.cloud.container_metrics == true, false)
 
   azure = local.managed_cloud == "azure" ? {
     subnet_id    = module.routes.azure_private_subnet_id
@@ -534,11 +536,16 @@ module "tailscale" {
   expiry_days = local.config.tailscale.key_expiry_days
 }
 
-# Alerts (config.json monitoring): 5xx share of nginx in osm-frontend (logs of the Ops Agent) and the disk of Cloud SQL
+# Monitoring in the clouds (config.json monitoring). GCP: alerts on the 5xx share of nginx in osm-frontend (logs of the Ops
+# Agent) and on the disk of Cloud SQL
 module "monitoring" {
   source = "./modules/monitoring"
-  count  = local.cluster_cloud == "gcp" || (local.db.enabled && local.db_cloud == "gcp") ? 1 : 0
 
+  # the cluster: GCP with either engine (the nginx alert is for k3s), another cloud only with a managed cluster; and the database
+  clouds = distinct(concat(
+    local.cluster_cloud == "gcp" || local.managed ? [local.cluster_cloud] : [],
+    local.db.enabled ? [local.db_cloud] : [],
+  ))
   name                = local.name
   project_id          = local.gcp.project_id
   notification_emails = local.config.monitoring.notification_emails
@@ -550,4 +557,10 @@ module "monitoring" {
   })
   database_enabled  = local.db.enabled && local.db_cloud == "gcp"
   database_instance = module.database.instance_name
+}
+
+# the GCP alerts were the module itself (with count) before it had a submodule per cloud
+moved {
+  from = module.monitoring[0]
+  to   = module.monitoring.module.gcp[0]
 }

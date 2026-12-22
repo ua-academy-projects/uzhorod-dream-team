@@ -15,6 +15,7 @@ module "gcp" {
   node_pools          = var.node_pools
   node_tags           = var.node_tags
   secure_boot         = var.secure_boot
+  container_metrics   = var.container_metrics
 }
 
 module "aws" {

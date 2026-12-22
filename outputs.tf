@@ -90,6 +90,16 @@ output "access" {
     error_message = "monitoring.alerts.*.threshold: a share between 0 and 1 (0.05 = 5%)."
   }
 
+  # both keys required, so that an older config does not pass in silence; == true / false: no string "true"
+  precondition {
+    condition = try(
+      length(setsubtract(keys(local.config.monitoring.cloud), ["container_metrics", "dashboards"])) == 0
+      && length(setsubtract(["container_metrics", "dashboards"], keys(local.config.monitoring.cloud))) == 0
+      && alltrue([for v in values(local.config.monitoring.cloud) : v == true || v == false]), false
+    )
+    error_message = "monitoring.cloud: exactly { container_metrics = true or false (the paid metrics of the containers: GKE kube state and cAdvisor/Kubelet with Managed Prometheus, AKS managed Prometheus, EKS Container Insights), dashboards = true or false (our dashboard in the console of the cloud) }."
+  }
+
   precondition {
     condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", local.config.tls.email))
     error_message = "tls.email: the address of the Let's Encrypt ACME account."

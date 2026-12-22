@@ -13,6 +13,11 @@ locals {
   window_days  = var.maintenance_window == null ? [] : [for d in local.weekdays : d if contains(var.maintenance_window.days, d)]
   window_start = var.maintenance_window == null ? null : "2024-01-0${index(local.weekdays, local.window_days[0]) + 1}T${var.maintenance_window.start_utc}:00Z"
 
+  # monitoring.cloud.container_metrics = true: the system metrics, kube state (STORAGE ... STATEFULSET, JOBSET) and cAdvisor/Kubelet
+  container_metric_components = [
+    "SYSTEM_COMPONENTS", "STORAGE", "HPA", "POD", "DAEMONSET", "DEPLOYMENT", "STATEFULSET", "CADVISOR", "KUBELET", "JOBSET",
+  ]
+
   # "<zone>/<machine type>" of the node pools: the size is checked in every zone a pool uses
   node_pool_machines = {
     for m in distinct(flatten([
@@ -117,6 +122,18 @@ resource "google_container_cluster" "main" {
 
   workload_identity_config {
     workload_pool = "${var.project_id}.svc.id.goog"
+  }
+
+  # config.json monitoring.cloud.container_metrics. true: the paid packages of Cloud Monitoring (kube state, cAdvisor/Kubelet)
+  # with the managed collection of Managed Service for Prometheus, what GKE turns on by itself on a new Standard cluster; false:
+  # the free system metrics only. Written out, so that a change of the defaults of GKE shows in the plan. Changed in place
+  # (DesiredMonitoringConfig). A list, not a set: the order of the components in the order of the enum of the API
+  monitoring_config {
+    enable_components = var.container_metrics ? local.container_metric_components : ["SYSTEM_COMPONENTS"]
+
+    managed_prometheus {
+      enabled = var.container_metrics
+    }
   }
 
   # kubernetes.managed.version = auto: GKE upgrades the control plane and the nodes by itself, in the window
