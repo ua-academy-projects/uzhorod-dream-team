@@ -35,6 +35,17 @@
     - citybikes.infra.config
     - citybikes.infra.k3s_worker
 
+- name: The monitoring agent on the nodes (CPU, RAM, disk and the k3s log, for the cloud's monitoring)
+  hosts: k3s
+  gather_facts: false
+  become: true
+  roles:
+    - citybikes.infra.config
+    - role: citybikes.infra.ops_agent
+      when: citybikes_vm.cloud == 'gcp'
+    - role: citybikes.infra.cloudwatch_agent
+      when: citybikes_vm.cloud == 'aws'
+
 - name: Kubeconfig
   hosts: control_plane
   order: sorted

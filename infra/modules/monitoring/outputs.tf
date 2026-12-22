@@ -1,4 +1,7 @@
 output "dashboard_url" {
-  description = "The cluster's dashboard in the cloud's console (null without one)"
-  value       = one(module.gcp[*].dashboard_url)
+  description = "The cluster's dashboard in each cloud's console"
+  value = merge(
+    { for gcp in module.gcp : "gcp" => gcp.dashboard_url },
+    { for aws in module.aws : "aws" => aws.dashboard_url },
+  )
 }

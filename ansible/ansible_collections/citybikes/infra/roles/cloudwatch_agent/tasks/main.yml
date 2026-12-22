@@ -1,0 +1,25 @@
+---
+
+- name: The VM's architecture (amd64 or arm64), for the agent's package
+  ansible.builtin.command: dpkg --print-architecture
+  register: cloudwatch_agent_arch
+  changed_when: false
+
+- name: The CloudWatch agent
+  ansible.builtin.apt:
+    deb: "https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/{{ cloudwatch_agent_arch.stdout }}/latest/amazon-cloudwatch-agent.deb"
+  register: cloudwatch_agent_package
+
+- name: Its configuration (CPU, RAM and disk; from syslog only the lines about pods that crash or cannot start)
+  ansible.builtin.copy:
+    content: "{{ cloudwatch_agent_config | to_nice_json }}"
+    dest: "{{ cloudwatch_agent_file }}"
+    mode: "0644"
+  register: cloudwatch_agent_configuration
+
+- name: The agent runs with this configuration and starts at boot
+  ansible.builtin.command: >-
+    /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl
+    -a fetch-config -m ec2 -s -c file:{{ cloudwatch_agent_file }}
+  when: cloudwatch_agent_package is changed or cloudwatch_agent_configuration is changed
+  changed_when: true

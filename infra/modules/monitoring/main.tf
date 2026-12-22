@@ -10,3 +10,11 @@ module "gcp" {
   config  = var.config
   managed = local.managed
 }
+
+module "aws" {
+  source = "./aws"
+  count  = contains(local.clouds, "aws") ? 1 : 0
+
+  config  = var.config
+  managed = local.managed
+}

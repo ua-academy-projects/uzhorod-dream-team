@@ -5,6 +5,7 @@ locals {
     "AmazonEKS_CNI_Policy",
     "AmazonEC2ContainerRegistryReadOnly",
     "service-role/AmazonEBSCSIDriverPolicy",
+    "CloudWatchAgentServerPolicy",
   ]
   policies = merge([
     for name, node in var.nodes : {
@@ -95,6 +96,28 @@ resource "aws_iam_role_policy" "secrets" {
   })
 }
 
+resource "aws_launch_template" "node" {
+  for_each = var.nodes
+  name     = "${var.config.prefix}-eks-${each.key}"
+  tags     = local.tags
+
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 2
+  }
+
+  block_device_mappings {
+    device_name = "/dev/xvda"
+
+    ebs {
+      volume_size = each.value.disk_gb
+      volume_type = "gp3"
+      encrypted   = true
+    }
+  }
+}
+
 resource "aws_eks_node_group" "node" {
   for_each        = var.nodes
   cluster_name    = aws_eks_cluster.k8s.name
@@ -102,9 +125,13 @@ resource "aws_eks_node_group" "node" {
   node_role_arn   = aws_iam_role.node[each.key].arn
   subnet_ids      = [var.node_subnet_id]
   instance_types  = [each.value.size]
-  disk_size       = each.value.disk_gb
   labels          = { vm = each.key }
   tags            = local.tags
+
+  launch_template {
+    id      = aws_launch_template.node[each.key].id
+    version = aws_launch_template.node[each.key].latest_version
+  }
 
   scaling_config {
     desired_size = 1
@@ -126,4 +153,19 @@ resource "aws_eks_addon" "ebs" {
   tags                 = local.tags
 
   depends_on = [aws_eks_node_group.node]
+}
+
+resource "aws_cloudwatch_log_group" "insights" {
+  for_each          = toset(["application", "dataplane", "host", "performance"])
+  name              = "/aws/containerinsights/${aws_eks_cluster.k8s.name}/${each.key}"
+  retention_in_days = 7
+  tags              = local.tags
+}
+
+resource "aws_eks_addon" "cloudwatch" {
+  cluster_name = aws_eks_cluster.k8s.name
+  addon_name   = "amazon-cloudwatch-observability"
+  tags         = local.tags
+
+  depends_on = [aws_eks_node_group.node, aws_cloudwatch_log_group.insights]
 }
