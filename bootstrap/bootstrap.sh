@@ -50,6 +50,10 @@ AWS_POLICIES=(
   arn:aws:iam::aws:policy/IAMFullAccess
   arn:aws:iam::aws:policy/AmazonSSMReadOnlyAccess # the Ubuntu AMI ids are SSM parameters
 )
+# EKS (modules/kubernetes/aws) has no managed policy with full access: an inline one. The roles it passes to EKS are covered by
+# IAMFullAccess; the kubeconfig (ansible) reads the cluster with the same role
+AWS_INLINE_POLICY=eks
+AWS_INLINE_DOCUMENT='{"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "eks:*", "Resource": "*"}]}'
 
 step() { echo; echo "==> $*"; }
 die() { echo "error: $*" >&2; exit 1; }
@@ -220,6 +224,8 @@ aws_role() {
     echo "    ${policy##*/}"
     aws iam attach-role-policy --role-name "$role" --policy-arn "$policy"
   done
+  echo "    ${AWS_INLINE_POLICY} (inline: eks:*)"
+  aws iam put-role-policy --role-name "$role" --policy-name "$AWS_INLINE_POLICY" --policy-document "$AWS_INLINE_DOCUMENT"
 
   step "AWS 2. the role can be assumed"
   retry aws sts assume-role --role-arn "$AWS_ROLE_ARN" --role-session-name "${NAME}-bootstrap" \

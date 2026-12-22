@@ -35,6 +35,15 @@ platform_aws_role_arn: "{{ lookup('ansible.builtin.env', 'TF_VAR_aws_role_arn') 
 # it, what depends on the engine over both (platform_engine_values, vars/main.yml)
 platform_helm_charts: "{{ lookup('ian.main.osm_config', 'kubernetes.helm_charts') }}"
 
+# EKS: version of the chart of the AWS Load Balancer Controller (https://aws.github.io/eks-charts), installed right before Traefik.
+# Chart 3.8.0 = controller v3.8.0, the version of the IAM policy modules/iam/aws/lbc-iam-policy.json: change both together
+platform_aws_lbc_version: "3.8.0"
+# EKS: the public subnet of the NLB of Traefik, by its Name tag (modules/network/aws: <subnets.public.name>-<zone>), the first zone.
+# One subnet: one Elastic IP
+platform_aws_ingress_subnet: >-
+  {{ lookup('ian.main.osm_config', 'providers.aws.subnets.public.name') }}-{{
+     lookup('ian.main.osm_config', 'providers.aws.zones').values() | sort | first }}
+
 # who may reach Traefik of a managed cluster: load_balancer.external.source_ranges with MY_IP resolved by Terraform (k3s: a
 # firewall rule instead)
 platform_traefik_source_ranges: "{{ lookup('ian.main.tf_output', 'ingress_cidrs', default=[]) }}"

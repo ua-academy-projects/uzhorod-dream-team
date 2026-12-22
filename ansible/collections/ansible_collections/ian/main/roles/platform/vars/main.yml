@@ -6,6 +6,23 @@ platform_helm_diff_min: "3.14.0"
 # The namespace is that of the WIF subject of gar-puller in main.tf and of templates/manifests
 platform_osm_namespace: osm
 
+# EKS: the AWS Load Balancer Controller, a release of this role (not of kubernetes.helm_charts: AWS only). It goes right before
+# Traefik, after cert-manager (enableCertManager), so the Service of Traefik gets its NLB
+platform_aws_lbc_release:
+  name: aws-load-balancer-controller
+  chart: aws-load-balancer-controller
+  repo: https://aws.github.io/eks-charts
+  version: "{{ platform_aws_lbc_version }}"
+  namespace: kube-system
+  values: "{{ lookup('ansible.builtin.template', 'aws/aws-load-balancer-controller.yaml.j2') | from_yaml }}"
+
+# What the task Releases installs, in this order: kubernetes.helm_charts, on EKS with the controller before Traefik
+platform_releases: >-
+  {{ platform_helm_charts[:platform_traefik_index | int] + [platform_aws_lbc_release] + platform_helm_charts[platform_traefik_index | int:]
+     if platform_engine == 'managed' and platform_cluster_cloud == 'aws' else platform_helm_charts }}
+# the place of Traefik in kubernetes.helm_charts (the preflight checks there is exactly one)
+platform_traefik_index: "{{ (platform_helm_charts | map(attribute='name') | list).index('traefik') }}"
+
 # Release => values merged over those of config.json and stronger than them: templates/traefik/<k3s | cloud of the managed cluster>
 platform_engine_values:
   traefik: >-

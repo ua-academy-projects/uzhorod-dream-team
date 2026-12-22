@@ -95,6 +95,20 @@
     fail_msg: "config.json kubernetes.helm_charts: exactly one release of the chart traefik is needed, named traefik."
     quiet: true
 
+# EKS: the AWS Load Balancer Controller goes right before Traefik and takes the certificate of its webhooks from cert-manager
+- name: Cert-manager comes before Traefik
+  vars:
+    platform_chart_names: "{{ platform_helm_charts | map(attribute='name') | list }}"
+  ansible.builtin.assert:
+    that:
+      - "'cert-manager' in platform_chart_names"
+      - platform_chart_names.index('cert-manager') < platform_chart_names.index('traefik')
+    fail_msg: >-
+      config.json kubernetes.helm_charts: on EKS the release cert-manager must come before traefik (the AWS Load Balancer
+      Controller is installed between them and needs cert-manager).
+    quiet: true
+  when: platform_engine == 'managed' and platform_cluster_cloud == 'aws'
+
 - name: The values files of the helm charts
   ansible.builtin.assert:
     that:

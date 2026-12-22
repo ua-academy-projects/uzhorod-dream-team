@@ -1,0 +1,18 @@
+# Traefik on EKS, over the values of config.json kubernetes.helm_charts. Keys checked against the chart 43.3.0, the annotations
+# against the AWS Load Balancer Controller (it makes the NLB, installed before Traefik).
+service:
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+    # the pods are the targets (VPC CNI): no NodePort hop. With loadBalancerClass the default would be instance
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+    # the Elastic IP of modules/network/aws, by its allocation id: as many as subnets, so one subnet
+    service.beta.kubernetes.io/aws-load-balancer-eip-allocations: "{{ platform_managed_cluster.ingress_address_name }}"
+    service.beta.kubernetes.io/aws-load-balancer-subnets: "{{ platform_aws_ingress_subnet }}"
+    # the NLB is in one zone, the pods of Traefik in any
+    service.beta.kubernetes.io/aws-load-balancer-attributes: load_balancing.cross_zone.enabled=true
+    # off by default for ip targets, and without it the controller ignores loadBalancerSourceRanges: the site would be open to all
+    service.beta.kubernetes.io/aws-load-balancer-target-group-attributes: preserve_client_ip.enabled=true
+  spec:
+    loadBalancerClass: service.k8s.aws/nlb
+    # the controller puts them into the security group of the NLB
+    loadBalancerSourceRanges: {{ platform_traefik_source_ranges | to_json }}

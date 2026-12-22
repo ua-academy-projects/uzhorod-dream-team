@@ -89,7 +89,7 @@ The infrastructure first, in the order of [../README.md](../README.md#deploy): `
 | Cloud | What `bootstrap/bootstrap.sh` creates (values from `config.json`) |
 |---|---|
 | GCP, always | project + billing (only if missing: `bootstrap/bootstrap.env`), APIs, the bucket `storage.bucket` (versioned; the state, under the prefix of `backend.tf`), the service account `terraform@` that Terraform and Ansible impersonate |
-| AWS, when a VM is in AWS | the role `<name>-terraform` (EC2/VPC, ELB, RDS, IAM, SSM read) that Terraform assumes with your AWS credentials |
+| AWS, when a VM or the cluster is in AWS (only the database: `--aws`) | the role `<name>-terraform` (EC2/VPC, ELB, RDS, IAM, SSM read, EKS) that Terraform assumes with your AWS credentials |
 
 `terraform.env` (git-ignored) sets `GOOGLE_IMPERSONATE_SERVICE_ACCOUNT`, `GOOGLE_BACKEND_IMPERSONATE_SERVICE_ACCOUNT`, `OSM_GCP_ADMIN_SA`
 (gcloud of `--tags wif`, and the kubeconfig of GKE) and, with AWS, `TF_VAR_aws_role_arn`. The state of every cloud stays in the GCS bucket; no VM may read it.
@@ -199,6 +199,11 @@ helm and helm-diff, a kubeconfig with the address of this cluster (output `api_a
 - **Kubeconfig of EKS** (same file and tag): `aws eks update-kubeconfig --role-arn $TF_VAR_aws_role_arn`: `aws eks get-token` signs every
   call as the role `<name>-terraform`, assumed with your AWS credentials; the access entry of the cluster is that of whoever ran
   `terraform apply`. The preflight checks those credentials (`aws sts get-caller-identity`).
+- **AWS Load Balancer Controller (EKS):** a release of the role itself (`platform_aws_lbc_version`), right before Traefik and after
+  cert-manager, which gives the certificate of its webhooks. It makes the NLB of the Service of Traefik (`templates/traefik/aws.yaml.j2`):
+  pods as targets, the Elastic IP of Terraform in one public subnet, cross-zone, client IP kept (without it `loadBalancerSourceRanges`
+  would be ignored). Its AWS role comes by EKS Pod Identity (modules/kubernetes/aws). Before destroying the cluster uninstall Traefik
+  while the controller runs: only it deletes the NLB.
 - **Pull secret (every cloud):** `templates/manifests/60-gar-pull.yaml.j2`: External Secrets turns a token of the ServiceAccount `osm/gar-puller` into a
   GCP access token (generator `GCRAccessToken`) and keeps the Secret `osm/gar-pull`, renewed every 30 minutes; the DaemonSets of
   `charts/osm` name it in `imagePullSecrets`.

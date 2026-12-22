@@ -1,5 +1,6 @@
 ---
-# Contents of the cluster: the releases of platform_helm_charts (cert-manager, External Secrets, Traefik), the manifests,
+# Contents of the cluster: the releases of platform_helm_charts (cert-manager, External Secrets, Traefik; on EKS the AWS Load
+# Balancer Controller before Traefik: platform_releases), the manifests,
 # then the osm chart of the repository (charts/osm). Runs on localhost, after the kubeconfig is written.
 - name: Preflight
   ansible.builtin.import_tasks: preflight.yml
@@ -25,7 +26,7 @@
     wait: true
     # of --wait and the other kubernetes commands; default 5m0s
     timeout: "{{ item.timeout | default(omit) }}"
-  loop: "{{ platform_helm_charts }}"
+  loop: "{{ platform_releases }}"
   loop_control:
     label: "{{ item.namespace }}/{{ item.name }}"
   tags: [helm]

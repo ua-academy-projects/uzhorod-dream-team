@@ -14,3 +14,5 @@
 - GKE with the database in another cloud: the role `platform` installs `ip-masq-agent` (`tasks/ip_masq.yml`).
 - EKS: the role `platform` writes its kubeconfig (`tasks/kubeconfig_aws.yml`, needs `aws`; tokens as `platform_aws_role_arn`) and
   checks the AWS credentials in the preflight; the inventory leaves out the nodes of EKS (tag `node_pool`).
+- EKS: the role `platform` installs the AWS Load Balancer Controller (`platform_aws_lbc_version`) right before Traefik and has the
+  values of Traefik for it (`templates/traefik/aws.yaml.j2`: an NLB with the Elastic IP of Terraform).
