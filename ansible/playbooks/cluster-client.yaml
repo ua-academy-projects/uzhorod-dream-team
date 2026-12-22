@@ -51,7 +51,8 @@
             ansible_host: "{{ (cluster_client_azure.stdout | from_json).bastion_public_ip }}"
             ansible_port: "{{ (cluster_client_azure.stdout | from_json).bastion_ssh_port }}"
             ansible_user: "{{ (cluster_client_azure.stdout | from_json).admin_user }}"
-            ansible_ssh_common_args: -o IdentitiesOnly=yes
+            # First contact records the host key, a changed key is still refused.
+            ansible_ssh_common_args: -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new
             kube_client_cluster: "{{ cluster_client_terraform.stdout | from_json }}"
           when: kubernetes.cloud == 'azure'
 

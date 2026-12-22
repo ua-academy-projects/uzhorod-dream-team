@@ -122,6 +122,55 @@ resource "azurerm_kubernetes_cluster" "main" {
   depends_on = [azurerm_role_assignment.subnet, azurerm_role_assignment.kubelet_operator, azurerm_role_assignment.registry]
 }
 
+# Container Insights with managed-identity auth (oms_agent above) sends only what a
+# data collection rule asks for; `az aks` creates one, Terraform must. Without it
+# the workspace stays empty and the restart alert never sees a row.
+locals {
+  insights_streams = [
+    "Microsoft-KubePodInventory",  # restarts per container (the restart alert)
+    "Microsoft-KubeNodeInventory", # node state
+    "Microsoft-KubeEvents",        # scheduling, image pulls, probe failures
+    "Microsoft-ContainerLogV2",    # container stdout/stderr
+    "Microsoft-KubeMonAgentEvents",
+  ]
+}
+
+resource "azurerm_monitor_data_collection_rule" "insights" {
+  name                = "MSCI-${var.location}-${azurerm_kubernetes_cluster.main.name}"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  destinations {
+    log_analytics {
+      name                  = "workspace"
+      workspace_resource_id = azurerm_log_analytics_workspace.cluster.id
+    }
+  }
+  data_flow {
+    streams      = local.insights_streams
+    destinations = ["workspace"]
+  }
+  data_sources {
+    extension {
+      name           = "ContainerInsightsExtension"
+      extension_name = "ContainerInsights"
+      streams        = local.insights_streams
+      extension_json = jsonencode({
+        dataCollectionSettings = {
+          interval               = "1m"
+          namespaceFilteringMode = "Off"
+          enableContainerLogV2   = true
+        }
+      })
+    }
+  }
+}
+
+resource "azurerm_monitor_data_collection_rule_association" "insights" {
+  name                    = "ContainerInsightsExtension"
+  target_resource_id      = azurerm_kubernetes_cluster.main.id
+  data_collection_rule_id = azurerm_monitor_data_collection_rule.insights.id
+}
+
 resource "azurerm_kubernetes_cluster_node_pool" "pool" {
   for_each = local.user_pools
 
