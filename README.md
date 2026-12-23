@@ -289,10 +289,10 @@ for AWS Secrets Manager, which is no longer used:
 aws iam detach-role-policy --role-name <name>-terraform --policy-arn arn:aws:iam::aws:policy/SecretsManagerReadWrite
 ```
 
-Azure has no bootstrap. Once per subscription, by hand:
+For Azure `bootstrap/bootstrap.sh` (by itself when `config.json` has the cluster, a VM or the database there, otherwise with `--azure`)
+registers the resource providers in `providers.azure.subscription_id`: azurerm registers none. Once per subscription, by hand:
 
 - the role `Owner`: Terraform gives roles to AKS and to its administrator;
-- `az provider register -n Microsoft.ContainerService` and `-n Microsoft.ManagedIdentity`: azurerm does not register them;
 - quota for the family of the nodes (`large` = `Standard_D2as_v5`, DASv5): `az vm list-usage -l <region> -o table`.
 
 A quota is not capacity: if the database fails with `RegionalAllocationFailed`, take another size in `providers.azure.db_sizes` (in

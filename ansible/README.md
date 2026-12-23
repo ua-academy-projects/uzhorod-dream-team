@@ -90,7 +90,8 @@ The infrastructure first, in the order of [../README.md](../README.md#deploy): `
 | Cloud | What `bootstrap/bootstrap.sh` creates (values from `config.json`) |
 |---|---|
 | GCP, always | project + billing (only if missing: `bootstrap/bootstrap.env`), APIs, the bucket `storage.bucket` (versioned; the state, under the prefix of `backend.tf`), the service account `terraform@` that Terraform and Ansible impersonate |
-| AWS, when a VM or the cluster is in AWS (only the database: `--aws`) | the role `<name>-terraform` (EC2/VPC, ELB, RDS, IAM, SSM read, EKS) that Terraform assumes with your AWS credentials |
+| AWS, when a VM, the cluster or the database is in AWS (otherwise: `--aws`) | the role `<name>-terraform` (EC2/VPC, ELB, RDS, IAM, SSM read, EKS) that Terraform assumes with your AWS credentials |
+| Azure, the same (otherwise: `--azure`) | the resource providers registered in `providers.azure.subscription_id`; Terraform works there as your own `az login` |
 
 `terraform.env` (git-ignored) sets `GOOGLE_IMPERSONATE_SERVICE_ACCOUNT`, `GOOGLE_BACKEND_IMPERSONATE_SERVICE_ACCOUNT`, `OSM_GCP_ADMIN_SA`
 (gcloud of `--tags wif`, and the kubeconfig of GKE) and, with AWS, `TF_VAR_aws_role_arn`. The state of every cloud stays in the GCS bucket; no VM may read it.

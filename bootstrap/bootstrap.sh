@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # bootstrap: only what Terraform cannot create for itself. Values come from ../config.json; bootstrap.env holds only billing / org.
 #   GCP (always): project + billing, APIs, THE bucket of the project (the state, under the prefix of backend.tf), ONE service account (terraform) that Terraform and Ansible impersonate.
-#   AWS (when a VM of config.json is in AWS, or with --aws): ONE IAM role (<name>-terraform) that Terraform assumes.
+#   AWS (when config.json has the cluster, a VM or the database there, or with --aws): ONE IAM role (<name>-terraform) that Terraform assumes.
+#   Azure (the same, or with --azure): the resource providers of the subscription. Terraform works there as your own az login.
 # Everything else (VPCs, VMs, their service accounts / instance profiles and roles, secrets, the Workload Identity pool, ...) is Terraform.
 # Idempotent: safe to re-run, and works against an already existing project / account.
-#   bootstrap/bootstrap.sh [--aws]
+#   bootstrap/bootstrap.sh [--aws] [--azure]
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
@@ -55,6 +56,19 @@ AWS_POLICIES=(
 AWS_INLINE_POLICY=eks
 AWS_INLINE_DOCUMENT='{"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "eks:*", "Resource": "*"}]}'
 
+# Azure: the namespaces of everything modules/*/azure create, whatever the engine. azurerm 5 registers none by itself
+# (resource_provider_registrations = none). Not here: Authorization, Resources and Portal, which need no registration
+AZURE_PROVIDERS=(
+  Microsoft.Network          # VNet, NAT gateway, security groups, load balancers, private endpoint
+  Microsoft.Compute          # VMs, disks, the nodes of AKS
+  Microsoft.ManagedIdentity  # the identity of AKS
+  Microsoft.ContainerService # AKS (kubernetes.engine = managed)
+  Microsoft.DBforPostgreSQL  # managed_db
+  Microsoft.Insights         # data collection endpoint and rule (managed Prometheus, modules/monitoring/azure)
+  Microsoft.Monitor          # Azure Monitor workspace
+  Microsoft.AlertsManagement # the recording rules of Prometheus
+)
+
 step() { echo; echo "==> $*"; }
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -81,8 +95,9 @@ load_config() {
   REGION=$(cfg .providers.gcp.region)
   BUCKET=$(cfg .storage.bucket)
   AWS_REGION=$(jq -r '.providers.aws.region // empty' "$CONFIG")
-  # the clouds in use, as main.tf: default_provider + the cloud of every instance (default: default_provider)
-  CLOUDS=$(jq -r '.default_provider as $d | [$d] + [(.instances // {})[] | .cloud // $d] | unique | join(" ")' "$CONFIG")
+  # the clouds in use, as main.tf: default_provider + the cloud of every instance and of the database (default: default_provider)
+  CLOUDS=$(jq -r '.default_provider as $d | [$d] + [(.instances // {})[] | .cloud // $d]
+    + (if .managed_db.enabled then [.managed_db.cloud // $d] else [] end) | unique | join(" ")' "$CONFIG")
 
   # optional: only needed to create the project or to link billing
   if [ -f bootstrap.env ]; then
@@ -98,6 +113,7 @@ load_config() {
   REPOSITORY=osm # the images of charts/osm, local.repository of main.tf
   OUT_DIR=..
   AWS_ROLE_ARN=
+  AZURE_SUBSCRIPTION_ID=
 
   ACCOUNT=$(gcloud config get-value account 2>/dev/null || true)
   [ -n "$ACCOUNT" ] || die "no active gcloud account, run: gcloud auth login"
@@ -233,6 +249,36 @@ aws_role() {
   echo "    ok (region ${AWS_REGION})"
 }
 
+# ---- Azure -------------------------------------------------------------------------------------------------------
+
+# Needs Contributor or Owner on the subscription. A registration is free and stays after terraform destroy
+azure_providers() {
+  command -v az >/dev/null || die "Azure is in use but the az CLI is not installed"
+  local namespace state
+  local -a pending=() S
+  # the subscription of the provider "azurerm" (main.tf), not whichever one az has as the default
+  AZURE_SUBSCRIPTION_ID=$(cfg .providers.azure.subscription_id)
+  S=(--subscription "$AZURE_SUBSCRIPTION_ID" --only-show-errors)
+  az account show "${S[@]}" >/dev/null \
+    || die "no access to the subscription ${AZURE_SUBSCRIPTION_ID} (providers.azure.subscription_id): az login"
+
+  step "Azure 1. resource providers of the subscription ${AZURE_SUBSCRIPTION_ID}"
+  # start them all, then wait: each takes a minute or more
+  for namespace in "${AZURE_PROVIDERS[@]}"; do
+    state=$(az provider show --namespace "$namespace" "${S[@]}" --query registrationState --output tsv) \
+      || die "could not read the state of ${namespace}"
+    echo "    ${namespace}: ${state}"
+    [ "$state" != Registered ] || continue
+    az provider register --namespace "$namespace" "${S[@]}" >/dev/null \
+      || die "could not register ${namespace} (you need Contributor or Owner on the subscription)"
+    pending+=("$namespace")
+  done
+  for namespace in "${pending[@]}"; do
+    echo "    waiting for ${namespace}"
+    az provider register --namespace "$namespace" "${S[@]}" --wait >/dev/null || die "${namespace} is not registered"
+  done
+}
+
 # ---- output ------------------------------------------------------------------------------------------------------
 
 write_terraform_env() {
@@ -262,6 +308,7 @@ summary() {
   echo "bucket    gs://${BUCKET}   state: see backend.tf"
   echo "terraform as ${SA}"
   [ -z "$AWS_ROLE_ARN" ] || echo "aws role  ${AWS_ROLE_ARN}"
+  [ -z "$AZURE_SUBSCRIPTION_ID" ] || echo "azure     ${AZURE_SUBSCRIPTION_ID} (resource providers registered)"
   echo
   echo "next:"
   echo "  source terraform.env"
@@ -270,11 +317,12 @@ summary() {
 }
 
 main() {
-  local force_aws=false arg
+  local force_aws=false force_azure=false arg
   for arg in "$@"; do
     case $arg in
     --aws) force_aws=true ;;
-    -h | --help) sed -n '2,7p' "$0"; exit 0 ;;
+    --azure) force_azure=true ;;
+    -h | --help) sed -n '2,8p' "$(basename "$0")"; exit 0 ;;
     *) die "unknown argument: $arg" ;;
     esac
   done
@@ -290,6 +338,11 @@ main() {
     aws_role
   else
     step "AWS: not in use (clouds: ${CLOUDS}), skipped; --aws prepares it anyway"
+  fi
+  if $force_azure || [[ " $CLOUDS " == *" azure "* ]]; then
+    azure_providers
+  else
+    step "Azure: not in use (clouds: ${CLOUDS}), skipped; --azure prepares it anyway"
   fi
   write_terraform_env
   summary
