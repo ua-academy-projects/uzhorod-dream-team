@@ -1,8 +1,9 @@
 ---
 
 cloudwatch_agent_file: /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
-cloudwatch_agent_cluster:
+cloudwatch_agent_node:
   ClusterName: "{{ config_json.prefix }}"
+  NodeName: "{{ inventory_hostname }}"
 
 cloudwatch_agent_config:
   agent:
@@ -10,20 +11,20 @@ cloudwatch_agent_config:
     omit_hostname: true
   metrics:
     namespace: "{{ config_json.prefix }}"
-    aggregation_dimensions: [[ClusterName]]
+    aggregation_dimensions: [[ClusterName], [ClusterName, NodeName]]
     metrics_collected:
       cpu:
         measurement: [usage_active]
         totalcpu: true
-        append_dimensions: "{{ cloudwatch_agent_cluster }}"
+        append_dimensions: "{{ cloudwatch_agent_node }}"
       mem:
         measurement: [used_percent]
-        append_dimensions: "{{ cloudwatch_agent_cluster }}"
+        append_dimensions: "{{ cloudwatch_agent_node }}"
       disk:
         measurement: [used_percent]
         resources: [/]
         drop_device: true
-        append_dimensions: "{{ cloudwatch_agent_cluster }}"
+        append_dimensions: "{{ cloudwatch_agent_node }}"
   logs:
     logs_collected:
       files:

@@ -86,6 +86,11 @@ resource "azurerm_kubernetes_cluster" "k8s" {
     identity_ids = [azurerm_user_assigned_identity.control_plane.id]
   }
 
+  oms_agent {
+    log_analytics_workspace_id      = azurerm_log_analytics_workspace.insights.id
+    msi_auth_for_monitoring_enabled = true
+  }
+
   kubelet_identity {
     client_id                 = azurerm_user_assigned_identity.nodes.client_id
     object_id                 = azurerm_user_assigned_identity.nodes.principal_id
@@ -118,4 +123,48 @@ resource "azurerm_kubernetes_cluster_node_pool" "node" {
   upgrade_settings {
     max_surge = "10%"
   }
+}
+
+resource "azurerm_log_analytics_workspace" "insights" {
+  name                = "${var.config.prefix}-aks"
+  resource_group_name = var.resource_group
+  location            = var.location
+  sku                 = "PerGB2018"
+  retention_in_days   = 30
+  tags                = local.tags
+}
+
+resource "azurerm_monitor_data_collection_rule" "insights" {
+  name                = "${var.config.prefix}-aks"
+  resource_group_name = var.resource_group
+  location            = var.location
+  kind                = "Linux"
+  tags                = local.tags
+
+  destinations {
+    log_analytics {
+      name                  = "workspace"
+      workspace_resource_id = azurerm_log_analytics_workspace.insights.id
+    }
+  }
+
+  data_sources {
+    extension {
+      name           = "ContainerInsightsExtension"
+      extension_name = "ContainerInsights"
+      streams        = ["Microsoft-KubeEvents", "Microsoft-KubePodInventory"]
+      extension_json = jsonencode({ dataCollectionSettings = { interval = "5m", namespaceFilteringMode = "Off" } })
+    }
+  }
+
+  data_flow {
+    streams      = ["Microsoft-KubeEvents", "Microsoft-KubePodInventory"]
+    destinations = ["workspace"]
+  }
+}
+
+resource "azurerm_monitor_data_collection_rule_association" "insights" {
+  name                    = "ContainerInsightsExtension"
+  target_resource_id      = azurerm_kubernetes_cluster.k8s.id
+  data_collection_rule_id = azurerm_monitor_data_collection_rule.insights.id
 }

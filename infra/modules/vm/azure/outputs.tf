@@ -15,3 +15,11 @@ output "internal_ip" {
 output "external_ip" {
   value = var.vm.bastion ? azurerm_public_ip.bastion[0].ip_address : null
 }
+
+output "vm_id" {
+  value = azurerm_linux_virtual_machine.vm.id
+}
+
+output "identity_id" {
+  value = azurerm_user_assigned_identity.vm.id
+}

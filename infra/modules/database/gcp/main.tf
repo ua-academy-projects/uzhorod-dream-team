@@ -64,4 +64,5 @@ resource "google_sql_user" "app" {
   instance            = google_sql_database_instance.pg.name
   password_wo         = var.password
   password_wo_version = var.config.database.password_version
+  deletion_policy = "ABANDON"
 }

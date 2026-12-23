@@ -20,3 +20,8 @@ variable "managed" {
   description = "GKE (true): its nodes and the events of Kubernetes. k3s (false): the Ops Agent on the VMs, the k3s log in syslog"
   type        = bool
 }
+
+variable "database" {
+  description = "The database is Cloud SQL in this cloud (its charts are on the dashboard)"
+  type        = bool
+}

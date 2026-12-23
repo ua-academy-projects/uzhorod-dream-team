@@ -31,3 +31,8 @@ output "instances" {
     if !local.vms[key].bastion
   }
 }
+
+output "azure" {
+  description = "Azure VM name => { vm_id, identity_id }: for its monitoring agent"
+  value       = { for name, vm in module.azure : name => { vm_id = vm.vm_id, identity_id = vm.identity_id } }
+}

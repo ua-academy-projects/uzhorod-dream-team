@@ -20,6 +20,7 @@ GCP_ROLES=(
 AZURE_PROVIDERS=(
   Microsoft.Network Microsoft.Compute Microsoft.KeyVault Microsoft.ManagedIdentity
   Microsoft.DBforPostgreSQL Microsoft.ContainerRegistry Microsoft.ContainerService
+  Microsoft.Insights Microsoft.OperationalInsights Microsoft.OperationsManagement
 )
 
 step() { echo; echo "==> $*"; }

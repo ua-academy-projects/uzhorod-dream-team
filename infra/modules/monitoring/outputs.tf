@@ -3,5 +3,6 @@ output "dashboard_url" {
   value = merge(
     { for gcp in module.gcp : "gcp" => gcp.dashboard_url },
     { for aws in module.aws : "aws" => aws.dashboard_url },
+    { for azure in module.azure : "azure" => azure.dashboard_url },
   )
 }

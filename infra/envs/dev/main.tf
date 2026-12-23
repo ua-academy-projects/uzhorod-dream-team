@@ -49,6 +49,17 @@ module "database" {
 module "monitoring" {
   source = "../../modules/monitoring"
   config = jsondecode(file("${path.module}/../../config.json"))
+
+  azure = {
+    resource_group = try(module.network.by_cloud.azure.resource_group, null)
+    location       = try(module.network.by_cloud.azure.location, null)
+    vms            = module.vm.azure
+    cluster_id     = try(module.kubernetes.by_cloud.azure.id, null)
+    workspace_id   = try(module.kubernetes.by_cloud.azure.workspace_id, null)
+    database_id    = module.database.azure_id
+  }
+
+  depends_on = [module.kubernetes]
 }
 
 module "load_balancer" {
