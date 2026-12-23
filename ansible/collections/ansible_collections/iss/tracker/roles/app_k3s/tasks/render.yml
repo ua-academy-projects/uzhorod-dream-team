@@ -8,7 +8,7 @@
       - app_k3s_cloudsql_instance is match('^[a-z0-9-]+:[a-z0-9-]+:[a-z0-9-]+$')
       - app_k3s_ca_hash is match('^[0-9a-f]{64}$')
       - app_k3s_jwks_hash is match('^[0-9a-f]{64}$')
-      - iss_config.images.keys() | difference(app_k3s_mirrored.keys()) | length == 0
+      - iss_config.images.keys() | difference(app_k3s_unmirrored) | difference(app_k3s_mirrored.keys()) | length == 0
     fail_msg: The chart values need app_k3s_images, app_k3s_mirrored, app_k3s_ca_hash, app_k3s_jwks_hash, app_k3s_wif_audience and app_k3s_cloudsql_instance.
     quiet: true
 

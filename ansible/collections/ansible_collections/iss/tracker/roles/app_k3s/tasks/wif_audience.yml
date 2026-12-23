@@ -1,0 +1,64 @@
+---
+- name: Find the workload identity pool and its active provider
+  delegate_to: localhost
+  become: false
+  block:
+    - name: List the workload identity pools of this prefix
+      ansible.builtin.command:
+        argv:
+          - "{{ app_k3s_gcloud }}"
+          - iam
+          - workload-identity-pools
+          - list
+          - --location=global
+          - --project={{ iss_config.project.id }}
+          - --filter=name~/workloadIdentityPools/{{ app_k3s_prefix }}-k3s-[0-9a-f]{4}$ AND state=ACTIVE
+          - --format=json
+      register: app_k3s_pools
+      changed_when: false
+
+    - name: Check that there is one pool
+      ansible.builtin.assert:
+        that: app_k3s_pools.stdout | from_json | length == 1
+        fail_msg: >-
+          expected one active workload identity pool {{ app_k3s_prefix }}-k3s-<4 hex>,
+          found {{ app_k3s_pools.stdout | from_json | map(attribute='name') | list }}; run terraform -chdir=infra apply
+        quiet: true
+
+    - name: List the active providers of the pool
+      ansible.builtin.command:
+        argv:
+          - "{{ app_k3s_gcloud }}"
+          - iam
+          - workload-identity-pools
+          - providers
+          - list
+          - --workload-identity-pool={{ (app_k3s_pools.stdout | from_json | first).name | split('/') | last }}
+          - --location=global
+          - --project={{ iss_config.project.id }}
+          - --filter=state=ACTIVE
+          - --format=json
+      register: app_k3s_providers
+      changed_when: false
+
+    - name: Keep the enabled providers of this flavor
+      ansible.builtin.set_fact:
+        app_k3s_provider_list: >-
+          {{ app_k3s_providers.stdout | from_json | rejectattr('disabled', 'defined') | list
+          + (app_k3s_providers.stdout | from_json | selectattr('disabled', 'defined') | rejectattr('disabled') | list) }}
+
+    - name: Check that the active provider fits the cluster
+      ansible.builtin.assert:
+        that:
+          - app_k3s_provider_list | length == 1
+          - app_k3s_provider_list[0].name | split('/') | last is regex(app_k3s_wif_provider)
+        fail_msg: >-
+          expected one enabled provider matching {{ app_k3s_wif_provider }} for a {{ app_k3s_flavor }} cluster,
+          found {{ app_k3s_provider_list | map(attribute='name') | list }}; run terraform -chdir=infra apply
+        quiet: true
+
+- name: Name the audience
+  ansible.builtin.set_fact:
+    app_k3s_wif_audience: //iam.googleapis.com/{{ app_k3s_provider_list[0].name }}
+    app_k3s_pool_id: "{{ (app_k3s_pools.stdout | from_json | first).name | split('/') | last }}"
+    app_k3s_provider_json: "{{ app_k3s_provider_list[0] }}"

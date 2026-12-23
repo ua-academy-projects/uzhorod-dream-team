@@ -1,0 +1,12 @@
+---
+argument_specs:
+  main:
+    short_description: Write the admin kubeconfig of the managed cluster and check that its API answers.
+    description:
+      - GKE through gcloud container clusters get-credentials with the internal endpoint, AKS through az aks get-credentials with the admin credentials, EKS through aws eks update-kubeconfig with the profile clouds.aws.profile.
+      - The file is iss_k8s_kubeconfig (mode 600, directory 700); the API is checked with kubectl get --raw /readyz over Tailscale.
+    options:
+      iss_config:
+        type: dict
+        required: true
+        description: Parsed config.json from role config.

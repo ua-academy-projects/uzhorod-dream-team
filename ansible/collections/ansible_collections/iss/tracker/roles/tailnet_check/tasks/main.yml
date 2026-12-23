@@ -1,0 +1,27 @@
+---
+- name: Check the Tailscale routes to the bastions
+  when: lookup('ansible.builtin.env', 'ISS_ANSIBLE_SKIP_PREFLIGHT') | length == 0
+  run_once: true
+  delegate_to: localhost
+  become: false
+  block:
+    - name: Connect to the SSH port of every bastion
+      ansible.builtin.command:
+        argv: [timeout, "3", bash, -c, "</dev/tcp/$0/$1", "{{ iss_config.clouds[item].bastion.ip }}", "{{ tailnet_check_port }}"]
+      loop: "{{ tailnet_check_bastions }}"
+      register: tailnet_check_results
+      changed_when: false
+      failed_when: false
+
+    - name: Report the first route that does not answer
+      vars:
+        tailnet_check_down: "{{ tailnet_check_results.results | rejectattr('rc', 'equalto', 0) | map(attribute='item') | list }}"
+        tailnet_check_first: "{{ (tailnet_check_down + [''])[0] }}"
+        tailnet_check_cloud: "{{ iss_config.clouds.get(tailnet_check_first, {}) }}"
+      ansible.builtin.assert:
+        that: tailnet_check_down | length == 0
+        fail_msg: >-
+          Tailscale route to {{ tailnet_check_first }}
+          ({{ tailnet_check_cloud.public_subnet_cidr | default(tailnet_check_cloud.subnet_cidr | default('')) }})
+          not reachable: is Tailscale up on this machine and the route approved?
+        quiet: true

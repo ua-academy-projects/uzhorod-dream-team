@@ -16,13 +16,9 @@ argument_specs:
         type: str
         default: ""
         no_log: true
-        description: Token to use instead of the K3S_TOKEN secret (tests).
-      k3s_cluster_credential_provider_bin:
-        type: str
-        default: ""
-        description: Local auth-provider-gcp binary used instead of building k3s.credential_provider.commit (tests).
+        description: Token to use instead of the K3S_TOKEN secret.
   server:
-    short_description: Install or update k3s on one server with iss.platform.k3s, then Helm and the Python Kubernetes client with iss.platform.helm.
+    short_description: Install iss-registry-auth, then install or update k3s on one server with iss.platform.k3s (node labels iss.cloud and topology), then Helm and the Python Kubernetes client.
     description:
       - Run after main, on the entry server first, then on the others with serial 1.
     options:
@@ -41,15 +37,12 @@ argument_specs:
   agent:
     short_description: Install or update k3s on one agent with iss.platform.k3s.
     description:
-      - Run after the servers; removes the old node of a replaced agent, joins through k3s_cluster_api_url and waits until the entry server reports the node Ready.
+      - Run after the servers; removes the old node of a replaced agent, installs iss-registry-auth, joins through the entry server's private IP and waits until the entry server reports the node Ready.
     options:
       iss_config:
         type: dict
         required: true
         description: Parsed config.json.
-      k3s_cluster_api_url:
-        type: str
-        description: API URL the agent joins; defaults to https://<k3s.api_ip>:6443, the internal load balancer.
       k3s_cluster_ready_delay:
         type: int
         default: 10
@@ -62,8 +55,7 @@ argument_specs:
     short_description: Check that every server and agent is Ready and write the kubeconfig on the controller.
     description:
       - Run on the entry server after all servers.
-      - Writes k3s_cluster_kubeconfig_path (0600, directory 0700) with server https://127.0.0.1:6443 and cluster, context and user named after project.name_prefix.
-      - With tailscale.enabled also writes k3s_cluster_ts_kubeconfig_path with server https://<k3s.api_ip>:6443; removes it when Tailscale is off.
+      - Writes k3s_cluster_kubeconfig_path (0600, directory 0700) with server https://<first server IP in key order>:6443, reached over Tailscale, and cluster, context and user named after project.name_prefix.
     options:
       iss_config:
         type: dict
@@ -72,9 +64,6 @@ argument_specs:
       k3s_cluster_kubeconfig_path:
         type: path
         description: Local kubeconfig; defaults to ~/.kube/<prefix>-k3s.yaml.
-      k3s_cluster_ts_kubeconfig_path:
-        type: path
-        description: Local kubeconfig for the API over Tailscale; defaults to k3s_cluster_kubeconfig_path with -ts before .yaml.
       k3s_cluster_ready_delay:
         type: int
         default: 10

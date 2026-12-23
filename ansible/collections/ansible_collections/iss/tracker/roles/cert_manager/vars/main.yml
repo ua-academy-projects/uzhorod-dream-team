@@ -43,3 +43,12 @@ cert_manager_values:
 cert_manager_acme_servers:
   true: https://acme-staging-v02.api.letsencrypt.org/directory
   false: https://acme-v02.api.letsencrypt.org/directory
+cert_manager_pull_secrets: "{{ [{'name': 'gar-pull'}] if (iss_k8s_flavor | default('k3s')) in ['aks', 'eks'] else [] }}"
+cert_manager_pull_values:
+  cert-manager:
+    global:
+      imagePullSecrets: "{{ cert_manager_pull_secrets }}"
+  cert-manager-csi-driver:
+    imagePullSecrets: "{{ cert_manager_pull_secrets }}"
+  trust-manager:
+    imagePullSecrets: "{{ cert_manager_pull_secrets }}"

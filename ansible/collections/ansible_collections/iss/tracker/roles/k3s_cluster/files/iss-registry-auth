@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+import datetime
+import hashlib
+import hmac
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+METADATA_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
+AZURE_IMDS_URL = "http://169.254.169.254/metadata/identity/oauth2/token"
+AWS_IMDS_URL = "http://169.254.169.254"
+STS_URL = "https://sts.googleapis.com/v1/token"
+IAMCREDENTIALS_URL = "https://iamcredentials.googleapis.com/v1"
+AWS_STS = "https://sts.amazonaws.com?Action=GetCallerIdentity&Version=2011-06-15"
+SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+LIFETIME = 3600
+MARGIN = 300
+
+
+class Failure(Exception):
+    pass
+
+
+def env(name, default):
+    return os.environ.get(name) or default
+
+
+def call(step, url, headers=None, data=None, method=None, as_json=True):
+    request = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            body = response.read()
+    except urllib.error.HTTPError as error:
+        raise Failure(f"{step}: {error.code}") from None
+    except (urllib.error.URLError, OSError) as error:
+        raise Failure(f"{step}: {getattr(error, 'reason', error)}") from None
+    if not as_json:
+        return body.decode()
+    try:
+        return json.loads(body)
+    except ValueError:
+        raise Failure(f"{step}: invalid response") from None
+
+
+def gcp_token(_config):
+    data = call("metadata", env("ISS_METADATA_URL", METADATA_URL), {"Metadata-Flavor": "Google"})
+    return data["access_token"], int(data.get("expires_in", LIFETIME))
+
+
+def azure_subject(config):
+    query = urllib.parse.urlencode({"api-version": "2018-02-01", "resource": config["audience"], "client_id": config["client_id"]})
+    data = call("azure identity", f"{env('ISS_AZURE_IMDS_URL', AZURE_IMDS_URL)}?{query}", {"Metadata": "true"})
+    return data["access_token"], "urn:ietf:params:oauth:token-type:jwt"
+
+
+def sign(key, message):
+    return hmac.new(key, message.encode(), hashlib.sha256).digest()
+
+
+def aws_subject(config):
+    base = env("ISS_AWS_IMDS_URL", AWS_IMDS_URL)
+    imds = call("aws metadata", f"{base}/latest/api/token", {"X-aws-ec2-metadata-token-ttl-seconds": "300"}, method="PUT", as_json=False)
+    headers = {"X-aws-ec2-metadata-token": imds}
+    role = call("aws metadata", f"{base}/latest/meta-data/iam/security-credentials/", headers, as_json=False).split()[0]
+    creds = call("aws metadata", f"{base}/latest/meta-data/iam/security-credentials/{role}", headers)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    amz_date = now.strftime("%Y%m%dT%H%M%SZ")
+    day = now.strftime("%Y%m%d")
+    region = "us-east-1"
+    url = urllib.parse.urlsplit(AWS_STS)
+    signed = {
+        "host": url.netloc,
+        "x-amz-date": amz_date,
+        "x-amz-security-token": creds["Token"],
+        "x-goog-cloud-target-resource": config["provider"],
+    }
+    names = ";".join(sorted(signed))
+    canonical = "\n".join([
+        "POST",
+        "/",
+        url.query,
+        "".join(f"{k}:{signed[k]}\n" for k in sorted(signed)),
+        names,
+        hashlib.sha256(b"").hexdigest(),
+    ])
+    scope = f"{day}/{region}/sts/aws4_request"
+    to_sign = "\n".join(["AWS4-HMAC-SHA256", amz_date, scope, hashlib.sha256(canonical.encode()).hexdigest()])
+    key = sign(sign(sign(sign(("AWS4" + creds["SecretAccessKey"]).encode(), day), region), "sts"), "aws4_request")
+    signature = hmac.new(key, to_sign.encode(), hashlib.sha256).hexdigest()
+    headers = dict(signed)
+    headers["Authorization"] = f"AWS4-HMAC-SHA256 Credential={creds['AccessKeyId']}/{scope}, SignedHeaders={names}, Signature={signature}"
+    request = {"url": AWS_STS, "method": "POST", "headers": [{"key": k, "value": v} for k, v in sorted(headers.items())]}
+    return urllib.parse.quote(json.dumps(request, separators=(",", ":"))), "urn:ietf:params:aws:token-type:aws4_request"
+
+
+def federated_token(config, subject):
+    token, token_type = subject(config)
+    body = urllib.parse.urlencode({
+        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+        "audience": config["provider"],
+        "scope": SCOPE,
+        "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "subject_token": token,
+        "subject_token_type": token_type,
+    }).encode()
+    data = call("sts", env("ISS_STS_URL", STS_URL), {"Content-Type": "application/x-www-form-urlencoded"}, body)
+    federated = data["access_token"]
+    url = f"{env('ISS_IAMCREDENTIALS_URL', IAMCREDENTIALS_URL)}/projects/-/serviceAccounts/{config['service_account']}:generateAccessToken"
+    body = json.dumps({"scope": [SCOPE], "lifetime": f"{LIFETIME}s"}).encode()
+    data = call("iamcredentials", url, {"Authorization": f"Bearer {federated}", "Content-Type": "application/json"}, body)
+    expires = datetime.datetime.fromisoformat(data["expireTime"].replace("Z", "+00:00"))
+    lifetime = int((expires - datetime.datetime.now(datetime.timezone.utc)).total_seconds())
+    return data["accessToken"], lifetime
+
+
+def duration(seconds):
+    seconds = max(seconds - MARGIN, 0)
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    return (f"{hours}h" if hours else "") + f"{minutes}m{secs}s"
+
+
+def main():
+    try:
+        request = json.load(sys.stdin)
+    except ValueError:
+        raise Failure("request: invalid JSON") from None
+    path = env("ISS_REGISTRY_AUTH_CONFIG", "/etc/iss/registry-auth.json")
+    try:
+        with open(path) as handle:
+            config = json.load(handle)
+    except (OSError, ValueError) as error:
+        raise Failure(f"config: {error.__class__.__name__}") from None
+    cloud = config.get("cloud")
+    if cloud == "gcp":
+        token, lifetime = gcp_token(config)
+    elif cloud == "azure":
+        token, lifetime = federated_token(config, azure_subject)
+    elif cloud == "aws":
+        token, lifetime = federated_token(config, aws_subject)
+    else:
+        raise Failure(f"config: cloud {cloud} is not gcp, aws or azure")
+    json.dump({
+        "apiVersion": request.get("apiVersion", "credentialprovider.kubelet.k8s.io/v1"),
+        "kind": "CredentialProviderResponse",
+        "cacheKeyType": "Registry",
+        "cacheDuration": duration(lifetime),
+        "auth": {"*.pkg.dev": {"username": "oauth2accesstoken", "password": token}},
+    }, sys.stdout)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Failure as failure:
+        print(f"iss-registry-auth: {failure}", file=sys.stderr)
+        sys.exit(1)
+    except (KeyError, IndexError) as error:
+        print(f"iss-registry-auth: response: missing {error}", file=sys.stderr)
+        sys.exit(1)

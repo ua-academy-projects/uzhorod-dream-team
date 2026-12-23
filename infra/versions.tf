@@ -6,6 +6,18 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 7.0"
     }
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
+    }
+    azuread = {
+      source  = "hashicorp/azuread"
+      version = "~> 3.0"
+    }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.6"
@@ -17,14 +29,4 @@ terraform {
   }
 
   backend "gcs" {}
-}
-
-provider "google" {
-  project = local.cfg.project.id
-  region  = local.cfg.project.region
-  zone    = local.cfg.project.zone
-
-  default_labels = {
-    app = "${local.cfg.project.name_prefix}-tracker"
-  }
 }

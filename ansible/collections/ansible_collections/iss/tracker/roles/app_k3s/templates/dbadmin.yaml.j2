@@ -6,6 +6,9 @@ metadata:
   labels: {{ app_k3s_labels | combine({'app.kubernetes.io/name': 'dbadmin'}) | to_json }}
 spec:
   serviceAccountName: dbadmin
+{% if app_k3s_pull_secrets %}
+  imagePullSecrets: {{ app_k3s_pull_secrets | to_json }}
+{% endif %}
   automountServiceAccountToken: false
   enableServiceLinks: false
   restartPolicy: Always

@@ -21,9 +21,9 @@
     - name: Forward a local port to the proxy in the dbadmin pod (no module forwards ports)
       ansible.builtin.shell:
         cmd: >-
-          nohup /usr/local/bin/k3s kubectl -n {{ postgres_k3s_namespace }} port-forward --address 127.0.0.1
+          nohup {{ postgres_k3s_kubectl | map('quote') | join(' ') }} -n {{ postgres_k3s_namespace }} port-forward --address 127.0.0.1
           pod/dbadmin {{ postgres_k3s_forward_port }}:5432 > /dev/null 2>&1 &
-          echo $! > /run/iss-dbadmin-forward.pid
+          echo $! > {{ postgres_k3s_pid_file | quote }}
       changed_when: false
 
     - name: Wait for the forwarded port
@@ -45,8 +45,8 @@
     - name: Stop the port forward
       ansible.builtin.shell:
         cmd: >-
-          if [ -f /run/iss-dbadmin-forward.pid ]; then kill "$(cat /run/iss-dbadmin-forward.pid)" 2>/dev/null || true;
-          rm -f /run/iss-dbadmin-forward.pid; fi
+          if [ -f {{ postgres_k3s_pid_file | quote }} ]; then kill "$(cat {{ postgres_k3s_pid_file | quote }})" 2>/dev/null || true;
+          rm -f {{ postgres_k3s_pid_file | quote }}; fi
       changed_when: false
 
     - name: Delete the dbadmin pod

@@ -2,13 +2,46 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ISS position tracker config.json",
   "type": "object",
-  "required": ["project", "network", "access", "domain", "tls", "vm_defaults", "vms", "k3s", "images", "cert_manager", "public", "postgres", "monitoring", "app"],
+  "required": [
+    "provider",
+    "project",
+    "access",
+    "domain",
+    "tls",
+    "vm_defaults",
+    "vms",
+    "kubernetes",
+    "k3s",
+    "images",
+    "cert_manager",
+    "public",
+    "tailscale",
+    "postgres",
+    "monitoring",
+    "app",
+    "clouds"
+  ],
   "additionalProperties": false,
   "properties": {
-    "$schema": { "type": "string" },
+    "$schema": {
+      "type": "string"
+    },
+    "provider": {
+      "enum": [
+        "gcp",
+        "aws",
+        "azure"
+      ],
+      "description": "Default cloud of every VM without vms.<key>.cloud. The state stays in the GCS bucket of the GCP project in every case."
+    },
     "project": {
       "type": "object",
-      "required": ["id", "region", "zone", "name_prefix"],
+      "required": [
+        "id",
+        "region",
+        "zone",
+        "name_prefix"
+      ],
       "additionalProperties": false,
       "properties": {
         "id": {
@@ -16,8 +49,14 @@
           "description": "GCP project ID; empty until bootstrap.sh creates the project.",
           "pattern": "^$|^[a-z][a-z0-9-]{4,28}[a-z0-9]$"
         },
-        "region": { "$ref": "#/$defs/name" },
-        "zone": { "$ref": "#/$defs/name" },
+        "region": {
+          "$ref": "#/$defs/name",
+          "description": "Common region name, a key of clouds.<cloud>.region (each cloud may override it with place.region)."
+        },
+        "zone": {
+          "$ref": "#/$defs/zone",
+          "description": "Zone key of that region's zones (each cloud may override it with place.zone)."
+        },
         "name_prefix": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*$",
@@ -27,89 +66,271 @@
       }
     },
     "network": {
-      "type": "object",
-      "required": ["subnet_cidr", "psa_cidr"],
-      "additionalProperties": false,
-      "properties": {
-        "subnet_cidr": { "$ref": "#/$defs/cidr" },
-        "psa_cidr": { "$ref": "#/$defs/cidr" }
-      }
+      "enum": [
+        "Moved to clouds.gcp.subnet_cidr/psa_cidr."
+      ],
+      "description": "Moved to clouds.gcp.subnet_cidr/psa_cidr."
     },
     "access": {
       "type": "object",
-      "required": ["admin_cidrs", "ssh_public_key", "sa_key_file"],
+      "required": [
+        "admin_cidrs",
+        "ssh_public_key",
+        "sa_key_file"
+      ],
       "additionalProperties": false,
       "properties": {
-        "admin_cidrs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/cidr" } },
-        "ssh_public_key": { "type": "string", "pattern": "\\.pub$", "description": "Path to the public key (.pub)." },
-        "ssh_port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 22 },
-        "sa_key_file": { "type": "string", "minLength": 1 }
+        "admin_cidrs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/cidr"
+          }
+        },
+        "ssh_public_key": {
+          "type": "string",
+          "pattern": "\\.pub$",
+          "description": "Path to the public key (.pub)."
+        },
+        "ssh_port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "default": 22
+        },
+        "sa_key_file": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "domain": {
       "type": "object",
-      "required": ["zone", "host"],
+      "required": [
+        "zone",
+        "host"
+      ],
       "additionalProperties": false,
       "properties": {
-        "zone": { "$ref": "#/$defs/name" },
-        "host": { "$ref": "#/$defs/name" },
-        "direct_host": { "not": {}, "description": "Removed: the UI is reachable only through the Cloudflare Tunnel; set domain.host." }
+        "zone": {
+          "$ref": "#/$defs/name"
+        },
+        "host": {
+          "$ref": "#/$defs/name"
+        },
+        "direct_host": {
+          "not": {},
+          "description": "Removed: the UI is reachable only through the Cloudflare Tunnel; set domain.host."
+        }
       }
     },
     "tls": {
       "type": "object",
-      "required": ["staging", "email"],
+      "required": [
+        "staging",
+        "email"
+      ],
       "additionalProperties": false,
       "properties": {
-        "staging": { "type": "boolean" },
-        "email": { "type": "string" }
+        "staging": {
+          "type": "boolean"
+        },
+        "email": {
+          "type": "string"
+        }
       }
     },
     "vm_defaults": {
       "type": "object",
-      "required": ["image", "machine_type", "disk_type", "disk_gb"],
+      "required": [
+        "image",
+        "machine_type",
+        "disk_type",
+        "disk_gb"
+      ],
       "additionalProperties": false,
       "properties": {
-        "image": { "$ref": "#/$defs/name" },
-        "machine_type": { "$ref": "#/$defs/name" },
-        "disk_type": { "$ref": "#/$defs/name" },
-        "disk_gb": { "type": "integer", "minimum": 10 }
+        "image": {
+          "$ref": "#/$defs/name"
+        },
+        "machine_type": {
+          "$ref": "#/$defs/name"
+        },
+        "disk_type": {
+          "$ref": "#/$defs/name"
+        },
+        "disk_gb": {
+          "type": "integer",
+          "minimum": 10
+        }
       }
     },
     "vms": {
       "type": "object",
-      "description": "Each VM has a role: one bastion, an odd number (at least 3) of k3s servers (the default role), any number of k3s agents.",
-      "propertyNames": { "pattern": "^[a-z][a-z0-9]*$", "not": { "enum": ["bastion", "internal"] } },
-      "additionalProperties": { "$ref": "#/$defs/vm" }
+      "description": "An odd number (at least 3) of k3s servers (the default role) and any number of k3s agents, each in its own cloud (default provider). Bastions are configured per cloud in clouds.<cloud>.bastion.",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/vm"
+      },
+      "properties": {
+        "jump": {
+          "enum": [
+            "Moved to clouds.<cloud>.bastion."
+          ],
+          "description": "Moved to clouds.<cloud>.bastion."
+        },
+        "bastion": {
+          "enum": [
+            "Moved to clouds.<cloud>.bastion."
+          ],
+          "description": "Moved to clouds.<cloud>.bastion."
+        }
+      }
+    },
+    "kubernetes": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "k3s: the cluster is built from vms (section k3s); managed: a private GKE (cloud gcp), AKS (cloud azure) or EKS (cloud aws) cluster, vms empty.",
+      "properties": {
+        "type": {
+          "enum": [
+            "k3s",
+            "managed"
+          ]
+        },
+        "cloud": {
+          "enum": [
+            "gcp",
+            "azure",
+            "aws"
+          ],
+          "description": "gcp: GKE; azure: AKS; aws: EKS."
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^1\\.[0-9]+$",
+          "description": "Kubernetes minor version, e.g. 1.34. EKS: one in standard support."
+        },
+        "pod_cidr": {
+          "$ref": "#/$defs/cidr",
+          "description": "Pod range: GKE secondary range <prefix>-pods, AKS overlay pod CIDR, EKS second range of the VPC for nodes and pods (/16 to /23, same private range as vpc_cidr); must not overlap any subnet, PSA or 100.64.0.0/10."
+        },
+        "service_cidr": {
+          "$ref": "#/$defs/cidr",
+          "description": "Service range: GKE secondary range <prefix>-services, AKS service CIDR (DNS at host 10), EKS service CIDR (/12 to /24)."
+        },
+        "node_pool": {
+          "type": "object",
+          "required": [
+            "machine_type",
+            "disk_type",
+            "disk_gb",
+            "count"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "machine_type": {
+              "$ref": "#/$defs/name",
+              "description": "Common name from clouds.<cloud>.machine_type."
+            },
+            "disk_type": {
+              "$ref": "#/$defs/name",
+              "description": "Common name from clouds.<cloud>.disk_type."
+            },
+            "disk_gb": {
+              "type": "integer",
+              "minimum": 30
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "type": {
+            "const": "k3s"
+          }
+        }
+      },
+      "then": {
+        "maxProperties": 1
+      },
+      "else": {
+        "required": [
+          "type",
+          "cloud",
+          "version",
+          "pod_cidr",
+          "service_cidr",
+          "node_pool"
+        ]
+      }
     },
     "k3s": {
       "type": "object",
-      "required": ["version", "api_ip", "credential_provider"],
+      "required": [
+        "version"
+      ],
       "additionalProperties": false,
       "properties": {
-        "version": { "type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+\\+k3s[0-9]+$", "description": "k3s release tag from github.com/k3s-io/k3s/releases, e.g. v1.34.2+k3s1." },
-        "api_ip": { "$ref": "#/$defs/ipv4", "description": "Internal IP of the load balancer in front of the k3s servers (TCP 6443): inside network.subnet_cidr and not used by any VM." },
+        "version": {
+          "type": "string",
+          "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+\\+k3s[0-9]+$",
+          "description": "k3s release tag from github.com/k3s-io/k3s/releases, e.g. v1.34.2+k3s1."
+        },
+        "api_ip": {
+          "enum": [
+            "Removed: no API load balancer; kubectl uses a server IP over Tailscale."
+          ],
+          "description": "Removed: no API load balancer; kubectl uses a server IP over Tailscale."
+        },
         "credential_provider": {
-          "type": "object",
-          "description": "kubelet image credential provider auth-provider-gcp, built on localhost from this commit of github.com/kubernetes/cloud-provider-gcp.",
-          "required": ["tag", "commit"],
-          "additionalProperties": false,
-          "properties": {
-            "tag": { "type": "string", "pattern": "^auth-provider-gcp/v[0-9]+\\.[0-9]+\\.[0-9]+$", "description": "Release tag, e.g. auth-provider-gcp/v37.2.10." },
-            "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "Full commit the tag points to: git ls-remote https://github.com/kubernetes/cloud-provider-gcp 'refs/tags/<tag>^{}'." }
-          }
+          "enum": [
+            "Removed: nodes use iss-registry-auth."
+          ],
+          "description": "Removed: nodes use iss-registry-auth."
         }
       }
     },
     "images": {
       "type": "object",
       "description": "Foreign images of the k3s app, each <repository>:<tag> (drop the @sha256 digest), mirrored once into the registry, whose tags are immutable.",
-      "required": ["certbot", "cloudflared", "cloudsql_proxy"],
+      "required": [
+        "certbot",
+        "cloudflared",
+        "cloudsql_proxy"
+      ],
       "additionalProperties": false,
       "properties": {
-        "certbot": { "type": "string", "pattern": "^[^@\\s]+:[^@\\s]+$", "description": "certbot with the Cloudflare DNS plugin, e.g. certbot/dns-cloudflare:v5.9.0" },
-        "cloudflared": { "type": "string", "pattern": "^[^@\\s]+:[^@\\s]+$", "description": "Cloudflare tunnel client, e.g. cloudflare/cloudflared:2026.10.3" },
-        "cloudsql_proxy": { "type": "string", "pattern": "^[^@\\s]+:[^@\\s]+$", "description": "Cloud SQL Auth Proxy, e.g. gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.26.2" }
+        "certbot": {
+          "type": "string",
+          "pattern": "^[^@\\s]+:[^@\\s]+$",
+          "description": "certbot with the Cloudflare DNS plugin, e.g. certbot/dns-cloudflare:v5.9.0"
+        },
+        "cloudflared": {
+          "type": "string",
+          "pattern": "^[^@\\s]+:[^@\\s]+$",
+          "description": "Cloudflare tunnel client, e.g. cloudflare/cloudflared:2026.10.3"
+        },
+        "cloudsql_proxy": {
+          "type": "string",
+          "pattern": "^[^@\\s]+:[^@\\s]+$",
+          "description": "Cloud SQL Auth Proxy, e.g. gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.26.2"
+        },
+        "gcloud": {
+          "type": "string",
+          "pattern": "^[^@\\s]+:[^@\\s]+$",
+          "description": "Google Cloud CLI image of the registry-token CronJob on AKS, pulled from its own registry (not mirrored: it writes the secret that pulls the mirror), e.g. gcr.io/google.com/cloudsdktool/google-cloud-cli:slim"
+        }
       }
     },
     "registry": {
@@ -117,37 +338,104 @@
       "description": "Artifact Registry repository for the own images; optional, the defaults apply.",
       "additionalProperties": false,
       "properties": {
-        "repository": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$", "default": "iss", "description": "Repository ID in project.region." },
-        "keep_versions": { "type": "integer", "minimum": 1, "maximum": 50, "default": 5, "description": "Newest versions of each image the cleanup policy keeps." }
+        "repository": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,62}$",
+          "default": "iss",
+          "description": "Repository ID in project.region."
+        },
+        "keep_versions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 5,
+          "description": "Newest versions of each image the cleanup policy keeps."
+        }
       }
     },
-    "placement": { "enum": ["Removed: the only placement rule is the PreferNoSchedule taint on the servers, so pods prefer the agents and fall back to the servers."], "description": "Removed: the only placement rule is the PreferNoSchedule taint on the servers, so pods prefer the agents and fall back to the servers." },
+    "placement": {
+      "enum": [
+        "Removed: the only placement rule is the PreferNoSchedule taint on the servers, so pods prefer the agents and fall back to the servers."
+      ],
+      "description": "Removed: the only placement rule is the PreferNoSchedule taint on the servers, so pods prefer the agents and fall back to the servers."
+    },
     "cert_manager": {
       "type": "object",
       "description": "cert-manager, its CSI driver and trust-manager, installed from the jetstack Helm repository by version; images are mirrored into the registry.",
-      "required": ["chart_version", "csi_driver_chart_version", "trust_manager_chart_version", "images"],
+      "required": [
+        "chart_version",
+        "csi_driver_chart_version",
+        "trust_manager_chart_version",
+        "images"
+      ],
       "additionalProperties": false,
       "properties": {
-        "chart_version": { "$ref": "#/$defs/chart_version" },
-        "chart_sha256": { "enum": ["Removed: charts are installed by repo and version through the k3s Helm controller."], "description": "Removed: charts are installed by repo and version through the k3s Helm controller." },
-        "csi_driver_chart_version": { "$ref": "#/$defs/chart_version" },
-        "csi_driver_chart_sha256": { "enum": ["Removed: charts are installed by repo and version through the k3s Helm controller."], "description": "Removed: charts are installed by repo and version through the k3s Helm controller." },
-        "trust_manager_chart_version": { "$ref": "#/$defs/chart_version" },
-        "trust_manager_chart_sha256": { "enum": ["Removed: charts are installed by repo and version through the k3s Helm controller."], "description": "Removed: charts are installed by repo and version through the k3s Helm controller." },
+        "chart_version": {
+          "$ref": "#/$defs/chart_version"
+        },
+        "chart_sha256": {
+          "enum": [
+            "Removed: charts are installed by repo and version through the k3s Helm controller."
+          ],
+          "description": "Removed: charts are installed by repo and version through the k3s Helm controller."
+        },
+        "csi_driver_chart_version": {
+          "$ref": "#/$defs/chart_version"
+        },
+        "csi_driver_chart_sha256": {
+          "enum": [
+            "Removed: charts are installed by repo and version through the k3s Helm controller."
+          ],
+          "description": "Removed: charts are installed by repo and version through the k3s Helm controller."
+        },
+        "trust_manager_chart_version": {
+          "$ref": "#/$defs/chart_version"
+        },
+        "trust_manager_chart_sha256": {
+          "enum": [
+            "Removed: charts are installed by repo and version through the k3s Helm controller."
+          ],
+          "description": "Removed: charts are installed by repo and version through the k3s Helm controller."
+        },
         "images": {
           "type": "object",
           "description": "Every image the three charts run, each <repository>:<tag> (drop the @sha256 digest).",
-          "required": ["controller", "webhook", "cainjector", "startupapicheck", "csi_driver", "csi_node_driver_registrar", "csi_liveness_probe", "trust_manager"],
+          "required": [
+            "controller",
+            "webhook",
+            "cainjector",
+            "startupapicheck",
+            "csi_driver",
+            "csi_node_driver_registrar",
+            "csi_liveness_probe",
+            "trust_manager"
+          ],
           "additionalProperties": false,
           "properties": {
-            "controller": { "$ref": "#/$defs/image_ref" },
-            "webhook": { "$ref": "#/$defs/image_ref" },
-            "cainjector": { "$ref": "#/$defs/image_ref" },
-            "startupapicheck": { "$ref": "#/$defs/image_ref" },
-            "csi_driver": { "$ref": "#/$defs/image_ref" },
-            "csi_node_driver_registrar": { "$ref": "#/$defs/image_ref" },
-            "csi_liveness_probe": { "$ref": "#/$defs/image_ref" },
-            "trust_manager": { "$ref": "#/$defs/image_ref" }
+            "controller": {
+              "$ref": "#/$defs/image_ref"
+            },
+            "webhook": {
+              "$ref": "#/$defs/image_ref"
+            },
+            "cainjector": {
+              "$ref": "#/$defs/image_ref"
+            },
+            "startupapicheck": {
+              "$ref": "#/$defs/image_ref"
+            },
+            "csi_driver": {
+              "$ref": "#/$defs/image_ref"
+            },
+            "csi_node_driver_registrar": {
+              "$ref": "#/$defs/image_ref"
+            },
+            "csi_liveness_probe": {
+              "$ref": "#/$defs/image_ref"
+            },
+            "trust_manager": {
+              "$ref": "#/$defs/image_ref"
+            }
           }
         }
       }
@@ -155,100 +443,644 @@
     "public": {
       "type": "object",
       "description": "Public mode: a GCP external passthrough load balancer on port 443 of the agents, Traefik and a cert-manager Let's Encrypt certificate; off means only the Cloudflare tunnel.",
-      "required": ["enabled"],
+      "required": [
+        "enabled"
+      ],
       "additionalProperties": false,
       "properties": {
-        "enabled": { "type": "boolean" }
+        "enabled": {
+          "type": "boolean"
+        }
       }
     },
     "tailscale": {
       "type": "object",
-      "description": "Optional. Tailscale on the bastion as a subnet router for the API address only, instead of the SSH tunnel for kubectl and Headlamp; the auth key is the secret TAILSCALE_AUTH_KEY. Without this section, or without enabled, Tailscale is off.",
+      "required": [
+        "tag"
+      ],
       "additionalProperties": false,
+      "description": "Non-secret Tailscale settings of the bastions, which are the subnet routers of their clouds. The auth key lives in the GCP secret, the AWS parameter and the Azure Key Vault secret named here (scripts/tailscale-key-set.sh).",
       "properties": {
-        "enabled": { "type": "boolean", "default": false },
-        "tag": { "type": "string", "pattern": "^tag:[a-z0-9-]+$", "default": "tag:iss-k3s" }
+        "enabled": {
+          "enum": [
+            "Removed: Tailscale is always the access path."
+          ],
+          "description": "Removed: Tailscale is always the access path."
+        },
+        "tag": {
+          "type": "string",
+          "pattern": "^tag:[a-z0-9-]+$",
+          "description": "Tag advertised by the routers; the tailnet policy must auto-approve their routes for it."
+        },
+        "udp_port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "default": 41641,
+          "description": "Inbound UDP on the bastions for direct connections."
+        },
+        "gcp_secret": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "default": "TAILSCALE_AUTH_KEY",
+          "description": "Secret Manager secret ID with the auth key."
+        },
+        "aws_parameter": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9_./-]+$",
+          "default": "/iss/tailscale-auth-key",
+          "description": "SSM SecureString parameter name with the auth key."
+        },
+        "azure_secret": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,127}$",
+          "default": "tailscale-auth-key",
+          "description": "Key Vault secret name with the auth key (letters, digits and dashes only)."
+        }
       }
     },
     "cloudsql": {
       "type": "object",
-      "required": ["tier", "version", "edition", "disk_gb", "deletion_protection"],
+      "required": [
+        "tier",
+        "version",
+        "edition",
+        "disk_gb",
+        "deletion_protection"
+      ],
       "additionalProperties": false,
       "properties": {
-        "tier": { "$ref": "#/$defs/name" },
-        "version": { "type": "string", "pattern": "^POSTGRES_[0-9]+$" },
-        "edition": { "enum": ["ENTERPRISE", "ENTERPRISE_PLUS"] },
-        "disk_gb": { "type": "integer", "minimum": 10 },
-        "deletion_protection": { "type": "boolean" },
-        "database_name": { "not": {}, "description": "Moved to postgres.database_name." },
-        "pgmq_version": { "not": {}, "description": "Moved to postgres.pgmq_version." }
+        "tier": {
+          "$ref": "#/$defs/name"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^POSTGRES_[0-9]+$"
+        },
+        "edition": {
+          "enum": [
+            "ENTERPRISE",
+            "ENTERPRISE_PLUS"
+          ]
+        },
+        "disk_gb": {
+          "type": "integer",
+          "minimum": 10
+        },
+        "deletion_protection": {
+          "type": "boolean"
+        },
+        "database_name": {
+          "not": {},
+          "description": "Moved to postgres.database_name."
+        },
+        "pgmq_version": {
+          "not": {},
+          "description": "Moved to postgres.pgmq_version."
+        }
       }
     },
     "postgres": {
       "type": "object",
-      "required": ["database_name", "pgmq_version", "pg_cron_version"],
+      "required": [
+        "database_name",
+        "pgmq_version",
+        "pg_cron_version"
+      ],
       "additionalProperties": false,
       "properties": {
-        "database_name": { "$ref": "#/$defs/name" },
-        "pgmq_version": { "$ref": "#/$defs/name" },
-        "pg_cron_version": { "$ref": "#/$defs/name" }
+        "database_name": {
+          "$ref": "#/$defs/name"
+        },
+        "pgmq_version": {
+          "$ref": "#/$defs/name"
+        },
+        "pg_cron_version": {
+          "$ref": "#/$defs/name"
+        }
       }
     },
     "monitoring": {
       "type": "object",
-      "required": ["ops_agent", "notification_emails", "alerts"],
+      "required": [
+        "ops_agent",
+        "cluster",
+        "notification_emails",
+        "alerts"
+      ],
       "additionalProperties": false,
-      "description": "With ops_agent true, Terraform (module monitoring) also creates the log-based metrics, email channels, alert policies and the dashboard; with false none of them exist.",
+      "description": "ops_agent: the Ops Agent on GCP VMs and their alerts; cluster: monitoring of a managed cluster. Terraform (module monitoring) creates the email channels, alerts and dashboards of whatever is on.",
       "properties": {
-        "ops_agent": { "type": "boolean", "description": "Google Cloud Ops Agent on every VM, with a service account that may write logs and metrics." },
+        "ops_agent": {
+          "type": "boolean",
+          "description": "Google Cloud Ops Agent on every VM, with a service account that may write logs and metrics."
+        },
+        "cluster": {
+          "type": "boolean",
+          "description": "With a managed cluster: its cloud's monitoring (GKE: logs to Cloud Logging, log-based metrics and alerts in Cloud Monitoring; AKS: Log Analytics workspace, Container Insights for namespace iss, Azure Monitor alerts; EKS: Container Insights for namespace iss, CloudWatch alarms). No effect with k3s."
+        },
         "notification_emails": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" },
+          "items": {
+            "type": "string",
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+          },
           "description": "One email notification channel per address; every alert notifies all of them. Empty: alerts open incidents in the console only."
         },
         "alerts": {
           "type": "object",
-          "required": ["agent_missing", "disk_percent", "memory_percent", "cloudsql_cpu", "cloudsql_disk"],
+          "required": [
+            "nginx_5xx_share",
+            "history_unreachable",
+            "positions_stalled",
+            "app_errors",
+            "pod_restarts",
+            "agent_missing",
+            "disk_percent",
+            "memory_percent",
+            "node_not_ready",
+            "cloudsql_cpu",
+            "cloudsql_disk"
+          ],
           "additionalProperties": false,
           "description": "One alert policy per enabled entry; duration_s is how long the condition must hold.",
           "properties": {
-            "nginx_5xx_share": { "enum": ["Removed with the Compose app."], "description": "Removed with the Compose app." },
-            "history_unreachable": { "enum": ["Removed with the Compose app."], "description": "Removed with the Compose app." },
-            "positions_stalled": { "enum": ["Removed with the Compose app."], "description": "Removed with the Compose app." },
-            "app_errors": { "enum": ["Removed with the Compose app."], "description": "Removed with the Compose app." },
-            "agent_missing": { "$ref": "#/$defs/alert_absent","description": "A VM sends no Ops Agent uptime metric." },
-            "disk_percent": { "$ref": "#/$defs/alert_percent", "description": "A disk of a VM (snap loop devices excluded) used above threshold percent." },
-            "memory_percent": { "$ref": "#/$defs/alert_percent", "description": "Memory of a VM used above threshold percent." },
-            "cloudsql_cpu": { "$ref": "#/$defs/alert_ratio", "description": "Cloud SQL CPU utilization above threshold; mode cloudsql only." },
-            "cloudsql_disk": { "$ref": "#/$defs/alert_ratio", "description": "Cloud SQL disk utilization above threshold; mode cloudsql only." }
+            "nginx_5xx_share": {
+              "$ref": "#/$defs/alert_ratio",
+              "description": "Share of nginx responses with status 5xx over 5 minutes above threshold, with at least 20 requests; managed cluster with monitoring.cluster only."
+            },
+            "history_unreachable": {
+              "$ref": "#/$defs/alert",
+              "description": "nginx answered 502 or 504 at least 3 times in the last 5 minutes: history is down or too slow; managed cluster only."
+            },
+            "positions_stalled": {
+              "$ref": "#/$defs/alert",
+              "description": "history stored no position in the last 5 minutes; managed cluster only."
+            },
+            "app_errors": {
+              "$ref": "#/$defs/alert_count",
+              "description": "Error lines from the iss containers in 5 minutes above threshold; managed cluster only."
+            },
+            "agent_missing": {
+              "$ref": "#/$defs/alert_absent",
+              "description": "A VM sends no Ops Agent uptime metric."
+            },
+            "disk_percent": {
+              "$ref": "#/$defs/alert_percent",
+              "description": "A disk of a VM (snap loop devices excluded) or of a managed-cluster node used above threshold percent."
+            },
+            "memory_percent": {
+              "$ref": "#/$defs/alert_percent",
+              "description": "Memory of a VM or of a managed-cluster node used above threshold percent."
+            },
+            "pod_restarts": {
+              "$ref": "#/$defs/alert_count",
+              "description": "A pod of the app restarted more than threshold times within duration_s (the look-back window); managed cluster only."
+            },
+            "node_not_ready": {
+              "$ref": "#/$defs/alert_absent",
+              "description": "A node of the managed cluster is not ready or sends no metrics."
+            },
+            "cloudsql_cpu": {
+              "$ref": "#/$defs/alert_ratio",
+              "description": "Cloud SQL CPU utilization above threshold; mode cloudsql only."
+            },
+            "cloudsql_disk": {
+              "$ref": "#/$defs/alert_ratio",
+              "description": "Cloud SQL disk utilization above threshold; mode cloudsql only."
+            }
           }
         }
       }
     },
-    "firewall": { "enum": ["Removed: the k3s rules are fixed in Terraform module firewall."], "description": "Removed: the k3s rules are fixed in Terraform module firewall." },
+    "firewall": {
+      "enum": [
+        "Removed: the k3s rules are fixed in Terraform module firewall."
+      ],
+      "description": "Removed: the k3s rules are fixed in Terraform module firewall."
+    },
     "app": {
       "type": "object",
-      "required": ["POSTGRES_BACKEND", "QUEUE_BACKEND", "SESSION_BACKEND"],
-      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$" },
-      "properties": {
-        "POSTGRES_BACKEND": { "enum": ["cloudsql", "container"] },
-        "QUEUE_BACKEND": { "enum": ["rabbitmq", "postgres", "pgmq"] },
-        "SESSION_BACKEND": { "enum": ["redis", "postgres", "hstore"] }
+      "required": [
+        "POSTGRES_BACKEND",
+        "QUEUE_BACKEND",
+        "SESSION_BACKEND"
+      ],
+      "propertyNames": {
+        "pattern": "^[A-Z][A-Z0-9_]*$"
       },
-      "additionalProperties": { "type": ["string", "number"] }
+      "properties": {
+        "POSTGRES_BACKEND": {
+          "enum": [
+            "cloudsql",
+            "container"
+          ]
+        },
+        "QUEUE_BACKEND": {
+          "enum": [
+            "rabbitmq",
+            "postgres",
+            "pgmq"
+          ]
+        },
+        "SESSION_BACKEND": {
+          "enum": [
+            "redis",
+            "postgres",
+            "hstore"
+          ]
+        }
+      },
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number"
+        ]
+      }
     },
-    "ui": { "not": {}, "description": "Removed: the UI is reachable only through the Cloudflare Tunnel; set domain.host." }
+    "ui": {
+      "not": {},
+      "description": "Removed: the UI is reachable only through the Cloudflare Tunnel; set domain.host."
+    },
+    "clouds": {
+      "type": "object",
+      "required": [
+        "gcp"
+      ],
+      "additionalProperties": false,
+      "description": "Per cloud: its network, its bastion, the values of the common names used in project, vm_defaults and vms, and optionally its own place. gcp is always required (state bucket, Secret Manager, Artifact Registry, Cloud SQL); aws and azure when provider or a VM uses them.",
+      "properties": {
+        "gcp": {
+          "type": "object",
+          "required": [
+            "subnet_cidr",
+            "psa_cidr",
+            "region",
+            "machine_type",
+            "image",
+            "disk_type"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "subnet_cidr": {
+              "$ref": "#/$defs/cidr",
+              "description": "Subnet of the GCP VMs and bastion."
+            },
+            "psa_cidr": {
+              "$ref": "#/$defs/cidr",
+              "description": "Private Service Access range for Cloud SQL."
+            },
+            "machine_type": {
+              "$ref": "#/$defs/cloud_values"
+            },
+            "image": {
+              "$ref": "#/$defs/cloud_values"
+            },
+            "disk_type": {
+              "$ref": "#/$defs/cloud_values"
+            },
+            "region": {
+              "$ref": "#/$defs/cloud_regions"
+            },
+            "place": {
+              "$ref": "#/$defs/cloud_place"
+            },
+            "bastion": {
+              "$ref": "#/$defs/bastion"
+            },
+            "override": {
+              "enum": [
+                "Removed: put override.project into place, override.vms.<key> into vms.<key>, override.vm_defaults into vm_defaults."
+              ],
+              "description": "Removed: put override.project into place, override.vms.<key> into vms.<key>, override.vm_defaults into vm_defaults."
+            }
+          }
+        },
+        "aws": {
+          "type": "object",
+          "required": [
+            "profile",
+            "vpc_cidr",
+            "subnet_cidr",
+            "public_subnet_cidr",
+            "region",
+            "machine_type",
+            "image",
+            "disk_type"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "profile": {
+              "$ref": "#/$defs/name",
+              "description": "Profile in ~/.aws used by the Terraform aws provider."
+            },
+            "vpc_cidr": {
+              "$ref": "#/$defs/cidr"
+            },
+            "subnet_cidr": {
+              "$ref": "#/$defs/cidr",
+              "description": "Private subnet of the AWS VMs."
+            },
+            "public_subnet_cidr": {
+              "$ref": "#/$defs/cidr",
+              "description": "Subnet of the bastion, routed to the internet gateway."
+            },
+            "machine_type": {
+              "$ref": "#/$defs/cloud_values"
+            },
+            "image": {
+              "$ref": "#/$defs/cloud_values"
+            },
+            "disk_type": {
+              "$ref": "#/$defs/cloud_values"
+            },
+            "region": {
+              "$ref": "#/$defs/cloud_regions"
+            },
+            "place": {
+              "$ref": "#/$defs/cloud_place"
+            },
+            "bastion": {
+              "$ref": "#/$defs/bastion"
+            },
+            "override": {
+              "enum": [
+                "Removed: put override.project into place, override.vms.<key> into vms.<key>, override.vm_defaults into vm_defaults."
+              ],
+              "description": "Removed: put override.project into place, override.vms.<key> into vms.<key>, override.vm_defaults into vm_defaults."
+            }
+          }
+        },
+        "azure": {
+          "type": "object",
+          "required": [
+            "subscription_id",
+            "tenant_id",
+            "vnet_cidr",
+            "subnet_cidr",
+            "region",
+            "machine_type",
+            "image",
+            "disk_type"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "subscription_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "description": "Azure subscription; Terraform logs in through the Azure CLI (az login)."
+            },
+            "tenant_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "description": "Entra tenant of the subscription."
+            },
+            "vnet_cidr": {
+              "$ref": "#/$defs/cidr"
+            },
+            "subnet_cidr": {
+              "$ref": "#/$defs/cidr",
+              "description": "Subnet of the Azure VMs and bastion, inside vnet_cidr."
+            },
+            "machine_type": {
+              "$ref": "#/$defs/cloud_values"
+            },
+            "image": {
+              "$ref": "#/$defs/cloud_values"
+            },
+            "disk_type": {
+              "$ref": "#/$defs/cloud_values"
+            },
+            "region": {
+              "$ref": "#/$defs/cloud_regions"
+            },
+            "place": {
+              "$ref": "#/$defs/cloud_place"
+            },
+            "bastion": {
+              "$ref": "#/$defs/bastion"
+            },
+            "override": {
+              "enum": [
+                "Removed: put override.project into place, override.vms.<key> into vms.<key>, override.vm_defaults into vm_defaults."
+              ],
+              "description": "Removed: put override.project into place, override.vms.<key> into vms.<key>, override.vm_defaults into vm_defaults."
+            },
+            "apiserver_subnet_cidr": {
+              "$ref": "#/$defs/cidr",
+              "description": "AKS only: delegated subnet for API Server VNet Integration, inside vnet_cidr and outside subnet_cidr, e.g. 10.40.1.0/28."
+            }
+          }
+        }
+      }
+    },
+    "catalog": {
+      "not": {},
+      "description": "Removed: the values live in clouds.<cloud>."
+    },
+    "aws": {
+      "not": {},
+      "description": "Removed: moved to clouds.aws."
+    }
   },
-  "if": {
-    "properties": { "app": { "properties": { "POSTGRES_BACKEND": { "const": "cloudsql" } } } }
-  },
-  "then": {
-    "required": ["cloudsql"]
-  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "app": {
+            "properties": {
+              "POSTGRES_BACKEND": {
+                "const": "cloudsql"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "cloudsql"
+        ]
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "provider"
+            ],
+            "properties": {
+              "provider": {
+                "const": "aws"
+              }
+            }
+          },
+          {
+            "required": [
+              "vms"
+            ],
+            "properties": {
+              "vms": {
+                "not": {
+                  "additionalProperties": {
+                    "not": {
+                      "required": [
+                        "cloud"
+                      ],
+                      "properties": {
+                        "cloud": {
+                          "const": "aws"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "clouds": {
+            "required": [
+              "aws"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "provider"
+            ],
+            "properties": {
+              "provider": {
+                "const": "azure"
+              }
+            }
+          },
+          {
+            "required": [
+              "vms"
+            ],
+            "properties": {
+              "vms": {
+                "not": {
+                  "additionalProperties": {
+                    "not": {
+                      "required": [
+                        "cloud"
+                      ],
+                      "properties": {
+                        "cloud": {
+                          "const": "azure"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "clouds": {
+            "required": [
+              "azure"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "kubernetes"
+        ],
+        "properties": {
+          "kubernetes": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "managed"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "vms": {
+            "maxProperties": 0,
+            "description": "A managed cluster has no VMs: vms must be {}."
+          },
+          "public": {
+            "properties": {
+              "enabled": {
+                "enum": [
+                  false,
+                  "public mode is not supported on a managed cluster yet"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "kubernetes"
+        ],
+        "properties": {
+          "kubernetes": {
+            "required": [
+              "type",
+              "cloud"
+            ],
+            "properties": {
+              "type": {
+                "const": "managed"
+              },
+              "cloud": {
+                "enum": [
+                  "azure",
+                  "aws"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "images": {
+            "required": [
+              "gcloud"
+            ]
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
-    "name": { "type": "string", "minLength": 1 },
-    "enabled": { "type": "boolean", "description": "Create this alert policy." },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "enabled": {
+      "type": "boolean",
+      "description": "Create this alert policy."
+    },
     "duration_s": {
       "type": "integer",
       "minimum": 0,
@@ -258,50 +1090,104 @@
     },
     "alert": {
       "type": "object",
-      "required": ["enabled", "duration_s"],
+      "required": [
+        "enabled",
+        "duration_s"
+      ],
       "additionalProperties": false,
       "properties": {
-        "enabled": { "$ref": "#/$defs/enabled" },
-        "duration_s": { "$ref": "#/$defs/duration_s" }
+        "enabled": {
+          "$ref": "#/$defs/enabled"
+        },
+        "duration_s": {
+          "$ref": "#/$defs/duration_s"
+        }
       }
     },
     "alert_absent": {
       "type": "object",
-      "required": ["enabled", "duration_s"],
+      "required": [
+        "enabled",
+        "duration_s"
+      ],
       "additionalProperties": false,
       "properties": {
-        "enabled": { "$ref": "#/$defs/enabled" },
-        "duration_s": { "$ref": "#/$defs/duration_s", "minimum": 120, "description": "Seconds without data before an incident opens; the API needs at least 120." }
+        "enabled": {
+          "$ref": "#/$defs/enabled"
+        },
+        "duration_s": {
+          "$ref": "#/$defs/duration_s",
+          "minimum": 120,
+          "description": "Seconds without data before an incident opens; the API needs at least 120."
+        }
       }
     },
     "alert_ratio": {
       "type": "object",
-      "required": ["enabled", "threshold", "duration_s"],
+      "required": [
+        "enabled",
+        "threshold",
+        "duration_s"
+      ],
       "additionalProperties": false,
       "properties": {
-        "enabled": { "$ref": "#/$defs/enabled" },
-        "threshold": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Fraction from 0 to 1." },
-        "duration_s": { "$ref": "#/$defs/duration_s" }
+        "enabled": {
+          "$ref": "#/$defs/enabled"
+        },
+        "threshold": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "Fraction from 0 to 1."
+        },
+        "duration_s": {
+          "$ref": "#/$defs/duration_s"
+        }
       }
     },
     "alert_count": {
       "type": "object",
-      "required": ["enabled", "threshold", "duration_s"],
+      "required": [
+        "enabled",
+        "threshold",
+        "duration_s"
+      ],
       "additionalProperties": false,
       "properties": {
-        "enabled": { "$ref": "#/$defs/enabled" },
-        "threshold": { "type": "integer", "minimum": 0, "description": "Number of lines in 5 minutes." },
-        "duration_s": { "$ref": "#/$defs/duration_s" }
+        "enabled": {
+          "$ref": "#/$defs/enabled"
+        },
+        "threshold": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Count that must be exceeded: error lines (app_errors) or restarts of one pod (pod_restarts)."
+        },
+        "duration_s": {
+          "$ref": "#/$defs/duration_s"
+        }
       }
     },
     "alert_percent": {
       "type": "object",
-      "required": ["enabled", "threshold", "duration_s"],
+      "required": [
+        "enabled",
+        "threshold",
+        "duration_s"
+      ],
       "additionalProperties": false,
       "properties": {
-        "enabled": { "$ref": "#/$defs/enabled" },
-        "threshold": { "type": "number", "minimum": 1, "maximum": 100, "description": "Percent used." },
-        "duration_s": { "$ref": "#/$defs/duration_s" }
+        "enabled": {
+          "$ref": "#/$defs/enabled"
+        },
+        "threshold": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Percent used."
+        },
+        "duration_s": {
+          "$ref": "#/$defs/duration_s"
+        }
       }
     },
     "cidr": {
@@ -314,22 +1200,175 @@
     },
     "vm": {
       "type": "object",
-      "required": ["ip"],
+      "required": [
+        "ip"
+      ],
       "additionalProperties": false,
       "properties": {
-        "ip": { "$ref": "#/$defs/ipv4" },
-        "host": { "enum": ["Replaced by ip: the full address, e.g. 10.10.0.10."], "description": "Replaced by ip: the full address, e.g. 10.10.0.10." },
-        "role": { "enum": ["bastion", "server", "agent"], "description": "bastion: the SSH bastion (exactly one); server: k3s server with etcd (default); agent: k3s agent without control plane." },
-        "bastion": { "enum": ["Replaced by role: \"bastion\"."], "description": "Replaced by role: \"bastion\"." },
-        "service_account": { "type": "boolean" },
-        "image": { "$ref": "#/$defs/name" },
-        "machine_type": { "$ref": "#/$defs/name" },
-        "disk_type": { "$ref": "#/$defs/name" },
-        "disk_gb": { "type": "integer", "minimum": 10 },
-        "labels": { "enum": ["Removed: the only placement rule is the PreferNoSchedule taint on the servers, so pods prefer the agents and fall back to the servers."], "description": "Removed: the only placement rule is the PreferNoSchedule taint on the servers, so pods prefer the agents and fall back to the servers." }
+        "ip": {
+          "$ref": "#/$defs/ipv4",
+          "description": "Private IP inside the subnet of the VM's cloud; moving a VM to another cloud changes cloud and ip together."
+        },
+        "host": {
+          "enum": [
+            "Replaced by ip: the full address, e.g. 10.10.0.10."
+          ],
+          "description": "Replaced by ip: the full address, e.g. 10.10.0.10."
+        },
+        "role": {
+          "enum": [
+            "server",
+            "agent"
+          ],
+          "description": "server: k3s server with etcd (default); agent: k3s agent without control plane."
+        },
+        "bastion": {
+          "enum": [
+            "Moved to clouds.<cloud>.bastion."
+          ],
+          "description": "Moved to clouds.<cloud>.bastion."
+        },
+        "service_account": {
+          "type": "boolean"
+        },
+        "image": {
+          "$ref": "#/$defs/name",
+          "description": "Common name from clouds.<cloud>.image."
+        },
+        "machine_type": {
+          "$ref": "#/$defs/name",
+          "description": "Common name from clouds.<cloud>.machine_type."
+        },
+        "disk_type": {
+          "$ref": "#/$defs/name",
+          "description": "Common name from clouds.<cloud>.disk_type."
+        },
+        "disk_gb": {
+          "type": "integer",
+          "minimum": 10
+        },
+        "labels": {
+          "enum": [
+            "Removed: the only placement rule is the PreferNoSchedule taint on the servers, so pods prefer the agents and fall back to the servers."
+          ],
+          "description": "Removed: the only placement rule is the PreferNoSchedule taint on the servers, so pods prefer the agents and fall back to the servers."
+        },
+        "cloud": {
+          "enum": [
+            "gcp",
+            "aws",
+            "azure"
+          ],
+          "description": "Cloud of this VM; default provider."
+        }
       }
     },
-    "image_ref": { "type": "string", "pattern": "^[^@\\s]+:[^@\\s]+$" },
-    "chart_version": { "type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$" }
+    "image_ref": {
+      "type": "string",
+      "pattern": "^[^@\\s]+:[^@\\s]+$"
+    },
+    "chart_version": {
+      "type": "string",
+      "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "zone": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "common_name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.-]*$"
+    },
+    "cloud_values": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/common_name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/name"
+      },
+      "description": "Common name → this cloud's value."
+    },
+    "cloud_regions": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/common_name"
+      },
+      "description": "Common region name → {name, zones}; zones maps a zone key to the full zone of this cloud.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "name",
+          "zones"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/name"
+          },
+          "zones": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {
+              "$ref": "#/$defs/zone"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/name"
+            }
+          }
+        }
+      }
+    },
+    "cloud_place": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Region and zone of this cloud; a missing field comes from project.region or project.zone.",
+      "properties": {
+        "region": {
+          "$ref": "#/$defs/name"
+        },
+        "zone": {
+          "$ref": "#/$defs/zone"
+        }
+      }
+    },
+    "bastion": {
+      "type": "object",
+      "required": [
+        "ip",
+        "ssh"
+      ],
+      "additionalProperties": false,
+      "description": "The bastion of this cloud, VM <prefix>-<cloud>-jump, always the Tailscale subnet router of this cloud (needed when the cloud has VMs); ssh: public SSH on access.ssh_port from access.admin_cidrs as the fallback path. Sizes are common names over vm_defaults.",
+      "properties": {
+        "ip": {
+          "$ref": "#/$defs/ipv4"
+        },
+        "tailscale": {
+          "enum": [
+            "Removed: every bastion is a Tailscale subnet router; delete clouds.<cloud>.bastion.tailscale."
+          ],
+          "description": "Removed: every bastion is a Tailscale subnet router; delete clouds.<cloud>.bastion.tailscale."
+        },
+        "ssh": {
+          "type": "boolean"
+        },
+        "image": {
+          "$ref": "#/$defs/name"
+        },
+        "machine_type": {
+          "$ref": "#/$defs/name"
+        },
+        "disk_type": {
+          "$ref": "#/$defs/name"
+        },
+        "disk_gb": {
+          "type": "integer",
+          "minimum": 10
+        }
+      }
+    }
   }
 }

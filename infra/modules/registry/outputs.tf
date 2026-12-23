@@ -3,15 +3,15 @@ output "url" {
 }
 
 output "repository_id" {
-  value = google_artifact_registry_repository.this.repository_id
+  value = google_artifact_registry_repository.images.repository_id
 }
 
 output "format" {
-  value = google_artifact_registry_repository.this.format
+  value = google_artifact_registry_repository.images.format
 }
 
 output "location" {
-  value = google_artifact_registry_repository.this.location
+  value = google_artifact_registry_repository.images.location
 }
 
 output "keep_count" {
@@ -31,5 +31,5 @@ output "all_members" {
 }
 
 output "immutable_tags" {
-  value = one(google_artifact_registry_repository.this.docker_config).immutable_tags
+  value = one(google_artifact_registry_repository.images.docker_config).immutable_tags
 }

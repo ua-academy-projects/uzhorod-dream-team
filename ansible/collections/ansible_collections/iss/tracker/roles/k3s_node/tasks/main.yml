@@ -20,3 +20,4 @@
   vars:
     ops_agent_enabled: "{{ iss_config.monitoring.ops_agent }}"
     ops_agent_config: {}
+  when: iss_cloud == 'gcp'

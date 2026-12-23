@@ -32,3 +32,5 @@ postgres_tcp_login:
   login_user: postgres
   login_password: "{{ postgres_admin_password }}"
   ssl_mode: disable
+postgres_k3s_kubectl: "{{ iss_kubectl | default(['/usr/local/bin/k3s', 'kubectl']) }}"
+postgres_k3s_pid_file: "{{ '/run/iss-dbadmin-forward.pid' if (iss_k8s_flavor | default('k3s')) == 'k3s' else lookup('ansible.builtin.env', 'ISS_ANSIBLE_CACHE') ~ '/iss-dbadmin-forward.pid' }}"

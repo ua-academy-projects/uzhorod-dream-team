@@ -1,0 +1,12 @@
+---
+- name: Check the Tailscale routes to the bastions
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Check the configuration
+      ansible.builtin.import_role:
+        name: iss.tracker.config
+
+    - name: Check the routes
+      ansible.builtin.import_role:
+        name: iss.tracker.tailnet_check

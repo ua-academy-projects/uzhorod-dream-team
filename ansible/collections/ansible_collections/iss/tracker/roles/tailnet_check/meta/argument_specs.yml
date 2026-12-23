@@ -1,0 +1,12 @@
+---
+argument_specs:
+  main:
+    short_description: Check that this machine reaches every bastion over the Tailscale routes
+    description:
+      - Opens a TCP connection to the SSH port of every bastion's private IP from the controller, once per play.
+      - Fails with a hint about Tailscale instead of an SSH timeout later; the environment variable C(ISS_ANSIBLE_SKIP_PREFLIGHT) skips it.
+    options:
+      iss_config:
+        type: dict
+        required: true
+        description: Parsed config.json from role config.

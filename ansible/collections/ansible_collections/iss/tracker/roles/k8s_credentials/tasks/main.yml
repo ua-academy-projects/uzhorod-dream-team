@@ -1,0 +1,42 @@
+---
+- name: Create the kubeconfig directory
+  ansible.builtin.file:
+    path: "{{ k8s_credentials_path | dirname }}"
+    state: directory
+    mode: "0700"
+
+- name: Read the current kubeconfig
+  ansible.builtin.stat:
+    path: "{{ k8s_credentials_path }}"
+  register: k8s_credentials_before
+
+- name: Write the kubeconfig of {{ k8s_credentials_name }}
+  ansible.builtin.command:
+    argv: "{{ k8s_credentials_argv[iss_k8s_flavor] }}"
+  environment:
+    KUBECONFIG: "{{ k8s_credentials_path }}"
+  changed_when: false
+
+- name: Restrict the kubeconfig to its owner
+  ansible.builtin.file:
+    path: "{{ k8s_credentials_path }}"
+    mode: "0600"
+
+- name: Compare the kubeconfig
+  ansible.builtin.stat:
+    path: "{{ k8s_credentials_path }}"
+  register: k8s_credentials_after
+  changed_when: k8s_credentials_after.stat.checksum | default('') != k8s_credentials_before.stat.checksum | default('')
+
+- name: Ask the cluster API whether it is ready
+  ansible.builtin.command:
+    argv: "{{ iss_kubectl + ['get', '--raw', '/readyz'] }}"
+  register: k8s_credentials_ready
+  changed_when: false
+  failed_when: false
+
+- name: Check that the cluster API answered
+  ansible.builtin.assert:
+    that: k8s_credentials_ready.rc == 0
+    fail_msg: "Cluster API {{ k8s_credentials_name }} not reachable: is Tailscale up on this machine and the route to {{ iss_cloud }} approved? ({{ k8s_credentials_ready.stderr | default('') | trim }})"
+    quiet: true

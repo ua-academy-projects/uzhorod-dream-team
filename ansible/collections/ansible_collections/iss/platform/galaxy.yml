@@ -5,7 +5,7 @@ version: 1.1.0
 readme: README.md
 authors:
   - ISS position tracker
-description: "Base OS configuration for GCE VMs: sshd, fail2ban, Docker, guest agent and temporary admin access."
+description: "Base OS configuration for Ubuntu VMs in GCP, Azure and AWS: inventory from config.json, sshd, fail2ban, k3s, Helm and the Ops Agent."
 license:
   - MIT
 tags:
@@ -15,5 +15,3 @@ tags:
   - cloud
 dependencies:
   community.general: ">=14.0.0"
-build_ignore:
-  - tests/output

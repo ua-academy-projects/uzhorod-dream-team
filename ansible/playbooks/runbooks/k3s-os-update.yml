@@ -1,8 +1,7 @@
-# Upgrades Ubuntu packages on the k3s servers and agents one at a time and reboots a node when /var/run/reboot-required exists.
-# Each node is drained first and uncordoned once it is Ready again (the Kubernetes modules run on another server), so two of three etcd members stay up.
-# The bastion is updated last through a temporary iss-admin key (TTL 30 minutes), revoked at the end.
-# Usage: ./scripts/ansible.sh runbooks/k3s-os-update.yml [--limit <vm name>]
 ---
+- name: Check the Tailscale routes
+  ansible.builtin.import_playbook: ../preflight.yml
+
 - name: Update the k3s nodes
   hosts: k3s:k3s_agent
   serial: 1
@@ -50,16 +49,17 @@
         state: uncordon
       delegate_to: "{{ k3s_os_update_api }}"
 
-- name: Update the bastion
+- name: Update the bastions
   hosts: bastion
   gather_facts: false
+  serial: 1
   become: true
   tasks:
     - name: Check the configuration
       ansible.builtin.import_role:
         name: iss.tracker.config
 
-    - name: Update the OS through a temporary admin key
+    - name: Update the OS
       ansible.builtin.import_role:
         name: iss.tracker.bastion
         tasks_from: os_update

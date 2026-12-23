@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+import base64
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+METADATA_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
+SECRETMANAGER_URL = "https://secretmanager.googleapis.com/v1"
+AZURE_IMDS_URL = "http://169.254.169.254/metadata/identity/oauth2/token"
+
+
+def fail(reason):
+    print(f"iss-tailscale-up: {reason}", file=sys.stderr)
+    sys.exit(1)
+
+
+def env(name):
+    value = os.environ.get(name, "")
+    if not value:
+        fail(f"{name} is not set")
+    return value
+
+
+def http_json(what, url, headers):
+    request = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        fail(f"{what}: HTTP {error.code}")
+    except (urllib.error.URLError, OSError) as error:
+        fail(f"{what}: {getattr(error, 'reason', error)}")
+    except ValueError:
+        fail(f"{what}: response is not JSON")
+
+
+def gcp_key():
+    secret = env("ISS_SECRET")
+    token = http_json("metadata token", os.environ.get("ISS_METADATA_URL", METADATA_URL), {"Metadata-Flavor": "Google"})
+    try:
+        bearer = token["access_token"]
+    except (KeyError, TypeError):
+        fail("metadata token: no access_token")
+    api = os.environ.get("ISS_SECRETMANAGER_URL", SECRETMANAGER_URL)
+    data = http_json(f"secret {secret}", f"{api}/projects/{env('ISS_PROJECT')}/secrets/{secret}/versions/latest:access", {"Authorization": f"Bearer {bearer}"})
+    try:
+        return base64.b64decode(data["payload"]["data"]).decode()
+    except (KeyError, TypeError, ValueError):
+        fail(f"secret {secret}: no payload")
+
+
+def aws_key():
+    parameter = env("ISS_PARAMETER")
+    command = [os.environ.get("ISS_AWS", "aws"), "ssm", "get-parameter", "--name", parameter, "--with-decryption", "--region", env("ISS_REGION"), "--query", "Parameter.Value", "--output", "text"]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True)
+    except OSError as error:
+        fail(f"parameter {parameter}: {error.strerror}")
+    if result.returncode != 0:
+        lines = result.stderr.strip().splitlines()
+        fail(f"parameter {parameter}: aws exit {result.returncode}{': ' + lines[-1] if lines else ''}")
+    return result.stdout
+
+
+def azure_key():
+    secret = env("ISS_SECRET")
+    imds = os.environ.get("ISS_AZURE_IMDS_URL", AZURE_IMDS_URL)
+    client = os.environ.get("ISS_CLIENT_ID", "")
+    query = f"?api-version=2018-02-01&resource=https://vault.azure.net{'&client_id=' + client if client else ''}"
+    token = http_json("managed identity token", f"{imds}{query}", {"Metadata": "true"})
+    try:
+        bearer = token["access_token"]
+    except (KeyError, TypeError):
+        fail("managed identity token: no access_token")
+    vault = os.environ.get("ISS_KEYVAULT_URL", f"https://{env('ISS_VAULT')}.vault.azure.net")
+    data = http_json(f"secret {secret}", f"{vault}/secrets/{secret}?api-version=7.4", {"Authorization": f"Bearer {bearer}"})
+    try:
+        return data["value"]
+    except (KeyError, TypeError):
+        fail(f"secret {secret}: no value")
+
+
+def running(tailscale):
+    try:
+        result = subprocess.run([tailscale, "status", "--json"], capture_output=True, text=True)
+    except OSError as error:
+        fail(f"{tailscale}: {error.strerror}")
+    if result.returncode != 0:
+        return False
+    try:
+        return json.loads(result.stdout).get("BackendState") == "Running"
+    except ValueError:
+        return False
+
+
+def main():
+    cloud = env("ISS_CLOUD")
+    tailscale = os.environ.get("ISS_TAILSCALE", "tailscale")
+    command = [
+        tailscale,
+        "up",
+        f"--advertise-routes={env('ISS_ROUTES')}",
+        "--accept-routes",
+        "--snat-subnet-routes=false",
+        f"--advertise-tags={env('ISS_TAG')}",
+        f"--hostname={env('ISS_HOSTNAME')}",
+    ]
+    if running(tailscale):
+        result = subprocess.run(command)
+        if result.returncode != 0:
+            fail(f"tailscale up exit {result.returncode}")
+        return
+    if cloud == "gcp":
+        key = gcp_key()
+    elif cloud == "aws":
+        key = aws_key()
+    elif cloud == "azure":
+        key = azure_key()
+    else:
+        fail(f"ISS_CLOUD {cloud} is not gcp, aws or azure")
+    key = key.strip()
+    if not key or any(c.isspace() for c in key):
+        fail("the auth key is empty or contains whitespace")
+    run_dir = os.environ.get("ISS_RUN_DIR", "/run/iss-tailscale")
+    os.umask(0o077)
+    os.makedirs(run_dir, mode=0o700, exist_ok=True)
+    path = os.path.join(run_dir, "key")
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "w") as handle:
+            handle.write(key)
+        result = subprocess.run(command[:2] + [f"--auth-key=file:{path}"] + command[2:])
+        if result.returncode != 0:
+            fail(f"tailscale up exit {result.returncode}")
+    finally:
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+
+
+if __name__ == "__main__":
+    main()

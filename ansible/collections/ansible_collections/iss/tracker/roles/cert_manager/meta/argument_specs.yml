@@ -27,11 +27,11 @@ argument_specs:
       cert_manager_render_only:
         type: bool
         default: false
-        description: Only render cert_manager_manifests (tests).
+        description: Only render cert_manager_manifests.
       cert_manager_public_token:
         type: str
         default: ""
-        description: Cloudflare API token for the DNS-01 solver in public mode (tests); empty reads CLOUDFLARE_API_TOKEN from Secret Manager on localhost.
+        description: Cloudflare API token for the DNS-01 solver in public mode; empty reads CLOUDFLARE_API_TOKEN from Secret Manager on localhost.
       cert_manager_timeout:
         type: int
         default: 300

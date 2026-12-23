@@ -1,0 +1,7 @@
+---
+tailnet_check_port: "{{ iss_config.access.ssh_port | default(22) }}"
+tailnet_check_clouds: >-
+  {{ ((iss_config.vms | dict2items | map(attribute='value') | map(attribute='cloud', default=iss_config.provider) | list)
+  + (iss_config.clouds | dict2items | selectattr('value.bastion', 'defined') | map(attribute='key') | list)) | unique | sort }}
+tailnet_check_bastions: >-
+  {{ tailnet_check_clouds | select('in', iss_config.clouds | dict2items | selectattr('value.bastion.ip', 'defined') | map(attribute='key') | list) | list }}

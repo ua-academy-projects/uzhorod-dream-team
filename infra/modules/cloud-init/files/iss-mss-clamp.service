@@ -1,0 +1,11 @@
+[Unit]
+Description=Clamp TCP MSS of traffic forwarded through tailscale0
+Before=iss-tailscale-up.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/iss-mss-clamp
+
+[Install]
+WantedBy=multi-user.target

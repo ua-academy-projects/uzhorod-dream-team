@@ -13,6 +13,9 @@ metadata:
 {{- end }}
 spec:
   type: ClusterIP
+{{- with .Values.uiClusterIP }}
+  clusterIP: {{ toJson . }}
+{{- end }}
   selector: {app.kubernetes.io/name: ui}
   ports:
     - {name: https, protocol: TCP, port: 443, targetPort: 443}
@@ -33,6 +36,9 @@ spec:
       annotations: {{ toJson (dict "iss/ca-hash" .Values.caHash "iss/jwks-hash" .Values.jwksHash) }}
     spec:
       serviceAccountName: ui
+{{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toJson . }}
+{{- end }}
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext: {{ toJson (merge (dict "runAsUser" 101 "runAsGroup" 101 "fsGroup" 101 "sysctls" (list (dict "name" "net.ipv4.ip_unprivileged_port_start" "value" "443"))) .Values.podSecurity) }}

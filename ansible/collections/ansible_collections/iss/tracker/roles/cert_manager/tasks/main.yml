@@ -8,7 +8,7 @@
 - name: Render the releases and the CA objects
   ansible.builtin.set_fact:
     cert_manager_releases: >-
-      {% set out = [] %}{% for chart in cert_manager_charts %}{% set _ = out.append({'name': chart.name, 'version': chart.version, 'values': cert_manager_values[chart.name]}) %}{% endfor %}{{ out }}
+      {% set out = [] %}{% for chart in cert_manager_charts %}{% set _ = out.append({'name': chart.name, 'version': chart.version, 'values': cert_manager_values[chart.name] | combine(cert_manager_pull_values[chart.name] if cert_manager_pull_secrets else {}, recursive=true)}) %}{% endfor %}{{ out }}
     cert_manager_manifests: >-
       {{ (lookup('ansible.builtin.template', 'namespace.yaml.j2') | from_yaml_all | list)
       + (lookup('ansible.builtin.template', 'ca.yaml.j2') | from_yaml_all | list) }}
@@ -30,7 +30,7 @@
         chart_version: "{{ item.version }}"
         release_namespace: "{{ cert_manager_namespace }}"
         release_values: "{{ item['values'] }}"
-        binary_path: /usr/local/bin/helm
+        binary_path: "{{ 'helm' if (iss_k8s_flavor | default('k3s')) != 'k3s' else '/usr/local/bin/helm' }}"
         wait: true
         wait_timeout: "{{ cert_manager_timeout }}s"
       loop: "{{ cert_manager_releases }}"

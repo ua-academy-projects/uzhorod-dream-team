@@ -38,6 +38,9 @@ spec:
       annotations: {{ toJson (dict "iss/jwks-hash" .Values.jwksHash) }}
     spec:
       serviceAccountName: certbot
+{{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toJson . }}
+{{- end }}
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext: {{ toJson .Values.podSecurity }}

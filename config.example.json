@@ -1,47 +1,56 @@
 {
   "$schema": "./config.schema.json",
+  "provider": "azure",
   "project": {
     "id": "",
-    "region": "changeme",
-    "zone": "changeme",
+    "region": "frankfurt",
+    "zone": "a",
     "name_prefix": "iss"
   },
-  "network": { "subnet_cidr": "10.10.0.0/24", "psa_cidr": "10.20.0.0/24" },
   "access": {
-    "admin_cidrs": ["203.0.113.7/32"],
+    "admin_cidrs": [
+      "203.0.113.7/32"
+    ],
     "ssh_public_key": "~/.ssh/iss_gcp_ed25519.pub",
     "ssh_port": 2222,
     "sa_key_file": "../iss-gcp-keys/terraform.json"
   },
-  "domain": { "zone": "example.com", "host": "iss" },
-  "tls": { "staging": false, "email": "" },
+  "domain": {
+    "zone": "example.com",
+    "host": "iss"
+  },
+  "tls": {
+    "staging": false,
+    "email": ""
+  },
   "vm_defaults": {
-    "image": "ubuntu-os-cloud/ubuntu-2604-lts-amd64",
-    "machine_type": "e2-micro",
-    "disk_type": "pd-standard",
+    "image": "ubuntu-26.04",
+    "machine_type": "micro",
+    "disk_type": "standard",
     "disk_gb": 10
   },
-  "vms": {
-    "jump": { "ip": "10.10.0.9", "role": "bastion" },
-    "k3s1": { "ip": "10.10.0.10", "machine_type": "e2-medium", "disk_gb": 20 },
-    "k3s2": { "ip": "10.10.0.11", "machine_type": "e2-medium", "disk_gb": 20 },
-    "k3s3": { "ip": "10.10.0.12", "machine_type": "e2-medium", "disk_gb": 20 },
-    "agent1": {
-      "ip": "10.10.0.20",
-      "role": "agent",
-      "machine_type": "e2-medium",
-      "disk_gb": 20
+  "vms": {},
+  "kubernetes": {
+    "type": "managed",
+    "cloud": "azure",
+    "version": "1.34",
+    "pod_cidr": "192.168.0.0/16",
+    "service_cidr": "10.41.0.0/16",
+    "node_pool": {
+      "machine_type": "medium",
+      "disk_type": "standard",
+      "disk_gb": 30,
+      "count": 2
     }
   },
   "k3s": {
-    "version": "v1.37.2+k3s1",
-    "api_ip": "10.10.0.30",
-    "credential_provider": { "tag": "auth-provider-gcp/v37.2.10", "commit": "ed6ab866ed3b7f3844a82004dda2d37d59df51eb" }
+    "version": "v1.37.2+k3s1"
   },
   "images": {
     "certbot": "certbot/dns-cloudflare:v5.9.0",
     "cloudflared": "cloudflare/cloudflared:2026.10.3",
-    "cloudsql_proxy": "gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.26.2"
+    "cloudsql_proxy": "gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.26.2",
+    "gcloud": "gcr.io/google.com/cloudsdktool/google-cloud-cli:slim"
   },
   "cert_manager": {
     "chart_version": "v1.21.3",
@@ -62,8 +71,11 @@
     "enabled": false
   },
   "tailscale": {
-    "enabled": false,
-    "tag": "tag:iss-k3s"
+    "tag": "tag:iss-router",
+    "udp_port": 41641,
+    "gcp_secret": "TAILSCALE_AUTH_KEY",
+    "aws_parameter": "/iss/tailscale-auth-key",
+    "azure_secret": "tailscale-auth-key"
   },
   "cloudsql": {
     "tier": "db-g1-small",
@@ -79,13 +91,60 @@
   },
   "monitoring": {
     "ops_agent": true,
+    "cluster": true,
     "notification_emails": [],
     "alerts": {
-      "agent_missing": { "enabled": true, "duration_s": 300 },
-      "disk_percent": { "enabled": true, "threshold": 85, "duration_s": 300 },
-      "memory_percent": { "enabled": true, "threshold": 90, "duration_s": 300 },
-      "cloudsql_cpu": { "enabled": true, "threshold": 0.8, "duration_s": 300 },
-      "cloudsql_disk": { "enabled": true, "threshold": 0.85, "duration_s": 300 }
+      "nginx_5xx_share": {
+        "enabled": true,
+        "threshold": 0.05,
+        "duration_s": 300
+      },
+      "history_unreachable": {
+        "enabled": true,
+        "duration_s": 0
+      },
+      "positions_stalled": {
+        "enabled": true,
+        "duration_s": 600
+      },
+      "app_errors": {
+        "enabled": true,
+        "threshold": 5,
+        "duration_s": 300
+      },
+      "agent_missing": {
+        "enabled": true,
+        "duration_s": 300
+      },
+      "disk_percent": {
+        "enabled": true,
+        "threshold": 85,
+        "duration_s": 300
+      },
+      "memory_percent": {
+        "enabled": true,
+        "threshold": 90,
+        "duration_s": 300
+      },
+      "pod_restarts": {
+        "enabled": true,
+        "threshold": 2,
+        "duration_s": 900
+      },
+      "node_not_ready": {
+        "enabled": true,
+        "duration_s": 300
+      },
+      "cloudsql_cpu": {
+        "enabled": true,
+        "threshold": 0.8,
+        "duration_s": 300
+      },
+      "cloudsql_disk": {
+        "enabled": true,
+        "threshold": 0.85,
+        "duration_s": 300
+      }
     }
   },
   "app": {
@@ -101,5 +160,240 @@
     "HISTORY_SESSION_TTL": "720h",
     "FETCHER_ISS_API_URL": "https://api.wheretheiss.at/v1/satellites/25544",
     "FETCHER_POLL_INTERVAL": "15s"
+  },
+  "clouds": {
+    "gcp": {
+      "subnet_cidr": "10.10.0.0/24",
+      "psa_cidr": "10.20.0.0/24",
+      "bastion": {
+        "ip": "10.10.0.9",
+        "ssh": true
+      },
+      "region": {
+        "west-europe": {
+          "name": "europe-west1",
+          "zones": {
+            "b": "europe-west1-b",
+            "c": "europe-west1-c",
+            "d": "europe-west1-d"
+          }
+        },
+        "frankfurt": {
+          "name": "europe-west3",
+          "zones": {
+            "a": "europe-west3-a",
+            "b": "europe-west3-b",
+            "c": "europe-west3-c"
+          }
+        },
+        "london": {
+          "name": "europe-west2",
+          "zones": {
+            "a": "europe-west2-a",
+            "b": "europe-west2-b",
+            "c": "europe-west2-c"
+          }
+        },
+        "paris": {
+          "name": "europe-west9",
+          "zones": {
+            "a": "europe-west9-a",
+            "b": "europe-west9-b",
+            "c": "europe-west9-c"
+          }
+        },
+        "stockholm": {
+          "name": "europe-north2",
+          "zones": {
+            "a": "europe-north2-a",
+            "b": "europe-north2-b",
+            "c": "europe-north2-c"
+          }
+        },
+        "virginia": {
+          "name": "us-east4",
+          "zones": {
+            "a": "us-east4-a",
+            "b": "us-east4-b",
+            "c": "us-east4-c"
+          }
+        }
+      },
+      "machine_type": {
+        "nano": "e2-micro",
+        "micro": "e2-micro",
+        "small": "e2-small",
+        "medium": "e2-medium",
+        "large": "e2-standard-2",
+        "xlarge": "e2-standard-4"
+      },
+      "image": {
+        "ubuntu-26.04": "ubuntu-os-cloud/ubuntu-2604-lts-amd64",
+        "ubuntu-24.04": "ubuntu-os-cloud/ubuntu-2404-lts-amd64"
+      },
+      "disk_type": {
+        "standard": "pd-standard",
+        "balanced": "pd-balanced",
+        "ssd": "pd-ssd",
+        "fast": "pd-balanced"
+      }
+    },
+    "azure": {
+      "subscription_id": "00000000-0000-0000-0000-000000000000",
+      "tenant_id": "00000000-0000-0000-0000-000000000000",
+      "vnet_cidr": "10.40.0.0/16",
+      "subnet_cidr": "10.40.0.0/24",
+      "apiserver_subnet_cidr": "10.40.1.0/28",
+      "bastion": {
+        "ip": "10.40.0.4",
+        "ssh": true,
+        "disk_gb": 30
+      },
+      "place": {
+        "zone": "1"
+      },
+      "region": {
+        "west-europe": {
+          "name": "westeurope",
+          "zones": {
+            "1": "1",
+            "2": "2",
+            "3": "3"
+          }
+        },
+        "frankfurt": {
+          "name": "germanywestcentral",
+          "zones": {
+            "1": "1",
+            "2": "2",
+            "3": "3"
+          }
+        },
+        "london": {
+          "name": "uksouth",
+          "zones": {
+            "1": "1",
+            "2": "2",
+            "3": "3"
+          }
+        },
+        "paris": {
+          "name": "francecentral",
+          "zones": {
+            "1": "1",
+            "2": "2",
+            "3": "3"
+          }
+        },
+        "stockholm": {
+          "name": "swedencentral",
+          "zones": {
+            "1": "1",
+            "2": "2",
+            "3": "3"
+          }
+        },
+        "virginia": {
+          "name": "eastus",
+          "zones": {
+            "1": "1",
+            "2": "2",
+            "3": "3"
+          }
+        }
+      },
+      "machine_type": {
+        "nano": "Standard_D2als_v6",
+        "micro": "Standard_D2als_v6",
+        "small": "Standard_D2als_v6",
+        "medium": "Standard_D2als_v6",
+        "large": "Standard_D2as_v6",
+        "xlarge": "Standard_D4as_v6"
+      },
+      "image": {
+        "ubuntu-26.04": "Canonical:ubuntu-26_04-lts:server:latest",
+        "ubuntu-24.04": "Canonical:ubuntu-24_04-lts:server:latest"
+      },
+      "disk_type": {
+        "standard": "StandardSSD_LRS",
+        "balanced": "StandardSSD_LRS",
+        "ssd": "Premium_LRS",
+        "fast": "Premium_LRS"
+      }
+    },
+    "aws": {
+      "profile": "iss",
+      "vpc_cidr": "10.30.0.0/16",
+      "subnet_cidr": "10.30.0.0/24",
+      "public_subnet_cidr": "10.30.1.0/28",
+      "region": {
+        "west-europe": {
+          "name": "eu-west-1",
+          "zones": {
+            "a": "eu-west-1a",
+            "b": "eu-west-1b",
+            "c": "eu-west-1c"
+          }
+        },
+        "frankfurt": {
+          "name": "eu-central-1",
+          "zones": {
+            "a": "eu-central-1a",
+            "b": "eu-central-1b",
+            "c": "eu-central-1c"
+          }
+        },
+        "london": {
+          "name": "eu-west-2",
+          "zones": {
+            "a": "eu-west-2a",
+            "b": "eu-west-2b",
+            "c": "eu-west-2c"
+          }
+        },
+        "paris": {
+          "name": "eu-west-3",
+          "zones": {
+            "a": "eu-west-3a",
+            "b": "eu-west-3b",
+            "c": "eu-west-3c"
+          }
+        },
+        "stockholm": {
+          "name": "eu-north-1",
+          "zones": {
+            "a": "eu-north-1a",
+            "b": "eu-north-1b",
+            "c": "eu-north-1c"
+          }
+        },
+        "virginia": {
+          "name": "us-east-1",
+          "zones": {
+            "a": "us-east-1a",
+            "b": "us-east-1b",
+            "c": "us-east-1c"
+          }
+        }
+      },
+      "machine_type": {
+        "nano": "t3.nano",
+        "micro": "t3.micro",
+        "small": "t3.small",
+        "medium": "c7i-flex.large",
+        "large": "m7i-flex.large",
+        "xlarge": "m7i-flex.xlarge"
+      },
+      "image": {
+        "ubuntu-26.04": "/aws/service/canonical/ubuntu/server/26.04/stable/current/amd64/hvm/ebs-gp3/ami-id",
+        "ubuntu-24.04": "/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id"
+      },
+      "disk_type": {
+        "standard": "gp3",
+        "balanced": "gp3",
+        "ssd": "io2",
+        "fast": "gp3"
+      }
+    }
   }
 }

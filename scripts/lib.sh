@@ -4,18 +4,17 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 CONFIG=${ISS_CONFIG:-$ROOT/config.json}
 
 SECRETS=(
-  RABBITMQ_USER POSTGRES_PASSWORD POSTGRES_HISTORY_PASSWORD POSTGRES_FETCHER_PASSWORD RABBITMQ_PASSWORD REDIS_PASSWORD
-  CF_TUNNEL_TOKEN CLOUDFLARE_API_TOKEN LETSENCRYPT_STATE K3S_TOKEN TAILSCALE_AUTH_KEY
+  POSTGRES_PASSWORD
+  CF_TUNNEL_TOKEN CLOUDFLARE_API_TOKEN LETSENCRYPT_STATE K3S_TOKEN
 )
 GENERATED_SECRETS=(
-  RABBITMQ_USER POSTGRES_PASSWORD POSTGRES_HISTORY_PASSWORD POSTGRES_FETCHER_PASSWORD RABBITMQ_PASSWORD REDIS_PASSWORD K3S_TOKEN
+  POSTGRES_PASSWORD K3S_TOKEN
 )
 
 generated_secret_value() {
   case $1 in
     K3S_TOKEN) openssl rand -hex 32 ;;
     *_PASSWORD) openssl rand -hex 16 ;;
-    *) echo "u_$(openssl rand -hex 3)" ;;
   esac
 }
 
@@ -54,6 +53,10 @@ sa_key_path() {
     die "SA key path $abs is inside the project $root; keep it outside, e.g. ../iss-gcp-keys/terraform.json"
   fi
   echo "$abs"
+}
+
+as_user() {
+  unset GOOGLE_APPLICATION_CREDENTIALS CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE GCP_SERVICE_ACCOUNT_FILE GCP_AUTH_KIND
 }
 
 use_sa_key() {
@@ -116,4 +119,25 @@ secret_has_value() {
   out=$(gcloud secrets versions list "$1" --project "$PROJECT" --filter='state:ENABLED' --limit=1 --format='value(name)') \
     || die "cannot list versions of secret $1 (check gcloud login and access to project $PROJECT)"
   [[ -n $out ]]
+}
+
+vm_cloud() {
+  jq -r --arg k "$1" '.vms[$k].cloud // .provider' < "$CONFIG"
+}
+
+cloud_location() {
+  jq -r --arg c "$1" '.clouds[$c] as $cl | (.project + ($cl.place // {})) as $p
+    | $cl.region[$p.region] as $r | "\($r.name // "") \($r.zones[$p.zone] // "")"' < "$CONFIG"
+}
+
+clouds_used() {
+  jq -r '([.provider as $p | .vms[] | .cloud // $p] + [.clouds | to_entries[] | select(.value.bastion) | .key]) | unique[]' < "$CONFIG"
+}
+
+bastion_has() {
+  [[ $(jq -r --arg c "$1" --arg f "$2" '.clouds[$c].bastion[$f] // false' < "$CONFIG") == true ]]
+}
+
+first_server() {
+  jq -r '.vms | to_entries | map(select((.value.role // "server") == "server")) | sort_by(.key) | .[0].key // empty' < "$CONFIG"
 }

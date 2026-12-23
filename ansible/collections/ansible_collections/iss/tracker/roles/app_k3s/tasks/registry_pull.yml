@@ -1,0 +1,48 @@
+---
+- name: Find the audience of the workload identity provider
+  ansible.builtin.import_tasks: wif_audience.yml
+
+- name: Render the registry pull objects
+  ansible.builtin.import_tasks: registry_render.yml
+
+- name: Apply the namespaces, the registry service account, its roles and the CronJob
+  kubernetes.core.k8s:
+    definition: "{{ app_k3s_registry_objects }}"
+    apply: true
+
+- name: Create the pull secrets when missing (the CronJob fills them)
+  kubernetes.core.k8s:
+    definition: "{{ item | combine({'stringData': {'.dockerconfigjson': '{\"auths\":{}}'}}) }}"
+    state: present
+  loop: "{{ app_k3s_pull_secret_stubs }}"
+  loop_control:
+    label: "{{ item.metadata.namespace }}/gar-pull"
+  register: app_k3s_pull_created
+  when: >-
+    query('kubernetes.core.k8s', kind='Secret', namespace=item.metadata.namespace,
+    resource_name='gar-pull', kubeconfig=iss_k8s_kubeconfig) | length == 0
+
+- name: Fill the pull secrets now
+  block:
+    - name: Remove the previous initial Job
+      ansible.builtin.command:
+        argv: "{{ app_k3s_kubectl + ['-n', app_k3s_namespace, 'delete', 'job', 'registry-token-init', '--ignore-not-found'] }}"
+      changed_when: false
+
+    - name: Start a Job from the CronJob
+      ansible.builtin.command:
+        argv: "{{ app_k3s_kubectl + ['-n', app_k3s_namespace, 'create', 'job', '--from=cronjob/registry-token', 'registry-token-init'] }}"
+      changed_when: false
+
+    - name: Wait for the Job
+      ansible.builtin.command:
+        argv: "{{ app_k3s_kubectl + ['-n', app_k3s_namespace, 'wait', '--for=condition=complete', 'job/registry-token-init', '--timeout=300s'] }}"
+      register: app_k3s_pull_wait
+      changed_when: false
+      failed_when: false
+
+    - name: Check the Job
+      ansible.builtin.assert:
+        that: app_k3s_pull_wait.rc == 0
+        fail_msg: "registry-token Job failed: check workload identity for {{ app_k3s_prefix }}-wl-registry ({{ app_k3s_kubectl | join(' ') }} -n {{ app_k3s_namespace }} logs job/registry-token-init)"
+        quiet: true

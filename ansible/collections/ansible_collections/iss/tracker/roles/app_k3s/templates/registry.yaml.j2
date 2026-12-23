@@ -1,0 +1,115 @@
+{% set credential = {
+  'universe_domain': 'googleapis.com',
+  'type': 'external_account',
+  'audience': app_k3s_wif_audience,
+  'subject_token_type': 'urn:ietf:params:oauth:token-type:jwt',
+  'token_url': 'https://sts.googleapis.com/v1/token',
+  'credential_source': {'file': '/var/run/service-account/token', 'format': {'type': 'text'}},
+  'service_account_impersonation_url': 'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/' ~ app_k3s_prefix ~ '-wl-registry@' ~ iss_config.project.id ~ '.iam.gserviceaccount.com:generateAccessToken'
+} %}
+{% set script = lookup('ansible.builtin.file', 'registry-token.sh') %}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ app_k3s_namespace }}
+  labels: {{ app_k3s_labels | combine({'pod-security.kubernetes.io/enforce': 'restricted', 'pod-security.kubernetes.io/enforce-version': 'latest', 'pod-security.kubernetes.io/warn': 'restricted', 'iss/trust': 'true'}) | to_json }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ app_k3s_cert_manager_namespace }}
+  labels: {{ {'app.kubernetes.io/part-of': 'iss-cert-manager', 'iss/trust': 'true'} | to_json }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: registry
+  namespace: {{ app_k3s_namespace }}
+  labels: {{ app_k3s_labels | to_json }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gcp-wif-registry
+  namespace: {{ app_k3s_namespace }}
+  labels: {{ app_k3s_labels | to_json }}
+data:
+  credential-configuration.json: {{ credential | to_json | to_json }}
+  registry-token.sh: {{ script | to_json }}
+{% for ns in [app_k3s_namespace, app_k3s_cert_manager_namespace] %}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: registry-token
+  namespace: {{ ns }}
+  labels: {{ app_k3s_labels | to_json }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [gar-pull]
+    verbs: [get, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: registry-token
+  namespace: {{ ns }}
+  labels: {{ app_k3s_labels | to_json }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: registry-token
+subjects:
+  - kind: ServiceAccount
+    name: registry
+    namespace: {{ app_k3s_namespace }}
+{% endfor %}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: registry-token
+  namespace: {{ app_k3s_namespace }}
+  labels: {{ app_k3s_labels | to_json }}
+spec:
+  schedule: "*/30 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels: {{ app_k3s_labels | combine({'app.kubernetes.io/name': 'registry-token'}) | to_json }}
+        spec:
+          serviceAccountName: registry
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext: {{ app_k3s_pod_security | to_json }}
+          containers:
+            - name: refresh
+              image: {{ iss_config.images.gcloud }}
+              command: [/bin/bash, /etc/gcp/registry-token.sh]
+              env: {{ (app_k3s_wif_env + [{'name': 'ISS_REGISTRY_HOST', 'value': app_k3s_registry_host}, {'name': 'ISS_NAMESPACES', 'value': app_k3s_namespace ~ ' ' ~ app_k3s_cert_manager_namespace}, {'name': 'HOME', 'value': '/tmp'}, {'name': 'CLOUDSDK_CONFIG', 'value': '/tmp/gcloud'}]) | to_json }}
+              securityContext: {{ app_k3s_container_security | to_json }}
+              resources: {{ app_k3s_resources.medium | to_json }}
+              volumeMounts: {{ (app_k3s_wif_mounts + [{'name': 'kube-api', 'mountPath': '/var/run/secrets/kubernetes.io/serviceaccount', 'readOnly': true}, {'name': 'tmp', 'mountPath': '/tmp'}]) | to_json }}
+          volumes:
+            - name: gcp-token
+              projected:
+                sources:
+                  - serviceAccountToken: {{ {'audience': app_k3s_wif_audience, 'expirationSeconds': 3600, 'path': 'token'} | to_json }}
+            - name: gcp-wif
+              configMap: {name: gcp-wif-registry}
+            - name: kube-api
+              projected:
+                sources:
+                  - serviceAccountToken: {expirationSeconds: 3600, path: token}
+                  - configMap: {name: kube-root-ca.crt, items: [{key: ca.crt, path: ca.crt}]}
+            - name: tmp
+              emptyDir: {medium: Memory, sizeLimit: 16Mi}

@@ -1,6 +1,7 @@
 ---
 k3s_node_iap_range: 35.235.240.0/20
-k3s_node_bastion: "{{ groups.bastion | first }}"
-k3s_node_sshd_allow_users:
-  - iss-admin@{{ hostvars[k3s_node_bastion].gce_internal_ip }}
-  - "*@{{ k3s_node_iap_range }}"
+k3s_node_bastion_ip: "{{ iss_config.clouds[iss_cloud].bastion.ip | default('') }}"
+k3s_node_sshd_allow_users: >-
+  {{ ['iss-admin@100.64.0.0/10']
+  + (['iss-admin@' ~ k3s_node_bastion_ip] if k3s_node_bastion_ip | length > 0 else [])
+  + (['*@' ~ k3s_node_iap_range] if iss_cloud == 'gcp' else []) }}

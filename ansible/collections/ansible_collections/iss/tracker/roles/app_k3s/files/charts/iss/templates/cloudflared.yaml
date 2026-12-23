@@ -15,8 +15,14 @@ spec:
       annotations: {{ toJson (dict "iss/jwks-hash" .Values.jwksHash) }}
     spec:
       serviceAccountName: cloudflared
+{{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toJson . }}
+{{- end }}
       automountServiceAccountToken: false
       enableServiceLinks: false
+{{- with .Values.uiClusterIP }}
+      hostAliases: [{ip: {{ toJson . }}, hostnames: [{{ toJson $.Values.uiHost }}]}]
+{{- end }}
       securityContext: {{ toJson .Values.podSecurity }}
       initContainers:
         - name: secrets

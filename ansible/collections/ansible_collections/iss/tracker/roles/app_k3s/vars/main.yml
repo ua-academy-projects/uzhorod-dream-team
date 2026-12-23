@@ -2,7 +2,7 @@
 app_k3s_repository: "{{ (iss_config.registry | default({})).repository | default('iss') }}"
 app_k3s_registry: >-
   {{ app_k3s_registry_url if app_k3s_registry_url | length > 0
-  else iss_config.project.region ~ '-docker.pkg.dev/' ~ iss_config.project.id ~ '/' ~ app_k3s_repository }}
+  else iss_config.clouds.gcp.region[((iss_config.clouds.gcp.place | default({})).region | default(iss_config.project.region))].name ~ '-docker.pkg.dev/' ~ iss_config.project.id ~ '/' ~ app_k3s_repository }}
 app_k3s_registry_host: "{{ app_k3s_registry.split('/') | first }}"
 app_k3s_namespace: iss
 app_k3s_prefix: "{{ iss_config.project.name_prefix }}"
@@ -18,8 +18,16 @@ app_k3s_container_security: "{{ app_k3s_chart_defaults.containerSecurity }}"
 app_k3s_resources: "{{ app_k3s_chart_defaults.resources }}"
 app_k3s_wif_mounts: "{{ app_k3s_chart_defaults.wifMounts }}"
 app_k3s_wif_env: "{{ app_k3s_chart_defaults.wifEnv }}"
+app_k3s_flavor: "{{ iss_k8s_flavor | default('k3s') }}"
+app_k3s_pull_secrets: "{{ [{'name': 'gar-pull'}] if app_k3s_flavor in ['aks', 'eks'] else [] }}"
+app_k3s_ui_cluster_ip: >-
+  {%- if app_k3s_flavor in ['gke', 'eks'] -%}{%- set p = iss_config.kubernetes.service_cidr.split('/')[0].split('.') | map('int') | list -%}{%- set n = ((p[0] * 256 + p[1]) * 256 + p[2]) * 256 + p[3] + 20 -%}{{ [n // 16777216, (n // 65536) % 256, (n // 256) % 256, n % 256] | join('.') }}{%- endif -%}
+app_k3s_coredns_override: rewrite name exact {{ app_k3s_ui_host }} ui.{{ app_k3s_namespace }}.svc.cluster.local
 app_k3s_chart_values:
   public: "{{ app_k3s_public }}"
+  flavor: "{{ app_k3s_flavor }}"
+  imagePullSecrets: "{{ app_k3s_pull_secrets }}"
+  uiClusterIP: "{{ app_k3s_ui_cluster_ip }}"
   prefix: "{{ app_k3s_prefix }}"
   projectId: "{{ iss_config.project.id }}"
   uiHost: "{{ app_k3s_ui_host }}"
@@ -40,10 +48,18 @@ app_k3s_chart_values:
     init.sh: "{{ lookup('ansible.builtin.file', app_k3s_services_dir ~ '/certbot/init.sh') }}"
     renew.sh: "{{ lookup('ansible.builtin.file', app_k3s_services_dir ~ '/certbot/renew.sh') }}"
     pack.sh: "{{ lookup('ansible.builtin.file', app_k3s_services_dir ~ '/certbot/pack.sh') }}"
+app_k3s_unmirrored: [gcloud]
 app_k3s_mirror_sources: >-
-  {{ iss_config.images | combine(dict(iss_config.cert_manager.images | dict2items
+  {{ iss_config.images | dict2items | rejectattr('key', 'in', app_k3s_unmirrored) | items2dict | combine(dict(iss_config.cert_manager.images | dict2items
   | map(attribute='key') | map('regex_replace', '^', 'cert_manager_')
   | zip(iss_config.cert_manager.images.values()))) }}
 app_k3s_mirror_entries: >-
   {% set out = [] %}{% for key, ref in app_k3s_mirror_sources.items() %}{% set repo = ref.rsplit(':', 1)[0] %}{% set target = app_k3s_registry ~ '/mirror/' ~ repo.split('/')[-1] ~ ':' ~ ref.rsplit(':', 1)[1] %}{% set _ = out.append({'key': key, 'source': ref, 'tag': target, 'ref': target}) %}{% endfor %}{{ out }}
 app_k3s_chart_remote: /opt/iss/charts/iss
+app_k3s_local: "{{ (iss_k8s_flavor | default('k3s')) != 'k3s' }}"
+app_k3s_kubectl: "{{ iss_kubectl | default(['/usr/local/bin/k3s', 'kubectl']) }}"
+app_k3s_helm: "{{ 'helm' if app_k3s_local else '/usr/local/bin/helm' }}"
+app_k3s_chart_ref: "{{ app_k3s_chart_dir if app_k3s_local else app_k3s_chart_remote }}"
+app_k3s_postgres_dir: "{{ (lookup('ansible.builtin.env', 'ISS_ANSIBLE_CACHE') ~ '/postgres') if app_k3s_local else '/var/lib/iss' }}"
+app_k3s_wif_provider: "{{ ('^' ~ app_k3s_wif_provider_id ~ '$') if app_k3s_flavor == 'k3s' else '^cluster-oidc-[0-9a-f]{4}$' }}"
+app_k3s_cert_manager_namespace: cert-manager

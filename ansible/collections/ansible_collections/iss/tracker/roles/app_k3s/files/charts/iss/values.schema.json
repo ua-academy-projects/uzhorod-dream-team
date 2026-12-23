@@ -4,6 +4,9 @@
   "required": ["public", "prefix", "projectId", "uiHost", "tls", "images", "mirrored", "wifAudience", "cloudsqlInstance", "caHash", "jwksHash", "pgmqVersion", "databaseName", "app"],
   "properties": {
     "public": {"type": "boolean"},
+    "flavor": {"enum": ["k3s", "gke", "aks", "eks"]},
+    "imagePullSecrets": {"type": "array", "items": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "minLength": 1}}}},
+    "uiClusterIP": {"type": "string", "pattern": "^([0-9]{1,3}[.]){3}[0-9]{1,3}$|^$"},
     "prefix": {"type": "string", "minLength": 1},
     "projectId": {"type": "string", "minLength": 1},
     "uiHost": {"type": "string", "minLength": 1},

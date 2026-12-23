@@ -1,125 +1,51 @@
 locals {
-  iap_range = "35.235.240.0/20"
+  prefix = var.config.project.name_prefix
+  common = {
+    name_prefix = local.prefix
+    admin_cidrs = var.config.access.admin_cidrs
+    ssh_port    = try(var.config.access.ssh_port, 22)
+    udp_port    = try(var.config.tailscale.udp_port, 41641)
+  }
+  k8s_cloud = try(var.kubernetes.cloud, "")
 }
 
-resource "google_compute_firewall" "ssh_bastion" {
-  name          = "${var.config.project.name_prefix}-allow-ssh-bastion"
-  network       = var.network_id
-  direction     = "INGRESS"
-  source_ranges = var.config.access.admin_cidrs
-  target_tags   = ["bastion"]
+module "gcp" {
+  source = "./gcp"
+  count  = contains(var.clouds_used, "gcp") ? 1 : 0
 
-  allow {
-    protocol = "tcp"
-    ports    = [tostring(var.config.access.ssh_port)]
-  }
+  common      = local.common
+  network_id  = var.network.gcp.network_id
+  bastion     = try(var.bastion_specs.gcp, null)
+  subnet_cidr = var.subnets.gcp
+  peer_cidrs  = var.peer_node_cidrs.gcp
+  psa_cidr    = var.psa_cidr
+  managed     = var.kubernetes.type == "managed"
 }
 
-resource "google_compute_firewall" "ssh_internal" {
-  name        = "${var.config.project.name_prefix}-allow-ssh-from-bastion"
-  network     = var.network_id
-  direction   = "INGRESS"
-  source_tags = ["bastion"]
-  target_tags = ["internal"]
+module "azure" {
+  source = "./azure"
+  count  = contains(var.clouds_used, "azure") ? 1 : 0
 
-  allow {
-    protocol = "tcp"
-    ports    = ["22"]
-  }
+  common              = local.common
+  resource_group_name = var.network.azure.resource_group_name
+  nsg_name            = var.network.azure.nsg_name
+  bastion             = try(var.bastion_specs.azure, null)
+  subnet_cidr         = var.subnets.azure
+  peer_cidrs          = var.peer_node_cidrs.azure
+  managed             = var.kubernetes.type == "managed"
+  pod_cidr            = local.k8s_cloud == "azure" ? var.kubernetes.pod_cidr : null
+  apiserver_cidr      = local.k8s_cloud == "azure" ? try(var.config.clouds.azure.apiserver_subnet_cidr, null) : null
 }
 
-resource "google_compute_firewall" "ssh_iap" {
-  name          = "${var.config.project.name_prefix}-allow-ssh-from-iap"
-  network       = var.network_id
-  direction     = "INGRESS"
-  source_ranges = [local.iap_range]
-  target_tags   = ["internal"]
+module "aws" {
+  source = "./aws"
+  count  = contains(var.clouds_used, "aws") ? 1 : 0
 
-  allow {
-    protocol = "tcp"
-    ports    = ["22"]
-  }
-}
-
-resource "google_compute_firewall" "ssh_iap_bastion" {
-  name          = "${var.config.project.name_prefix}-allow-ssh-bastion-from-iap"
-  network       = var.network_id
-  direction     = "INGRESS"
-  source_ranges = [local.iap_range]
-  target_tags   = ["bastion"]
-
-  allow {
-    protocol = "tcp"
-    ports    = [tostring(var.config.access.ssh_port)]
-  }
-}
-
-resource "google_compute_firewall" "k3s_nodes" {
-  name        = "${var.config.project.name_prefix}-allow-k3s-nodes"
-  network     = var.network_id
-  direction   = "INGRESS"
-  source_tags = ["k3s"]
-  target_tags = ["k3s"]
-
-  allow {
-    protocol = "tcp"
-    ports    = ["10250"]
-  }
-
-  allow {
-    protocol = "udp"
-    ports    = ["8472"]
-  }
-}
-
-resource "google_compute_firewall" "k3s_api" {
-  name        = "${var.config.project.name_prefix}-allow-k3s-api"
-  network     = var.network_id
-  direction   = "INGRESS"
-  source_tags = ["k3s"]
-  target_tags = ["k3s-server"]
-
-  allow {
-    protocol = "tcp"
-    ports    = ["6443"]
-  }
-}
-
-resource "google_compute_firewall" "k3s_etcd" {
-  name        = "${var.config.project.name_prefix}-allow-k3s-etcd"
-  network     = var.network_id
-  direction   = "INGRESS"
-  source_tags = ["k3s-server"]
-  target_tags = ["k3s-server"]
-
-  allow {
-    protocol = "tcp"
-    ports    = ["2379-2380"]
-  }
-}
-
-resource "google_compute_firewall" "k3s_api_from_bastion" {
-  name        = "${var.config.project.name_prefix}-allow-k3s-api-from-bastion"
-  network     = var.network_id
-  direction   = "INGRESS"
-  source_tags = ["bastion"]
-  target_tags = ["k3s-server"]
-
-  allow {
-    protocol = "tcp"
-    ports    = ["6443"]
-  }
-}
-
-resource "google_compute_firewall" "k3s_api_health_check" {
-  name          = "${var.config.project.name_prefix}-allow-k3s-api-health-check"
-  network       = var.network_id
-  direction     = "INGRESS"
-  source_ranges = ["35.191.0.0/16", "130.211.0.0/22"]
-  target_tags   = ["k3s-server"]
-
-  allow {
-    protocol = "tcp"
-    ports    = ["6443"]
-  }
+  common      = local.common
+  vpc_id      = var.network.aws.vpc_id
+  bastion     = try(var.bastion_specs.aws, null)
+  subnet_cidr = var.subnets.aws
+  peer_cidrs  = var.peer_node_cidrs.aws
+  managed     = var.kubernetes.type == "managed"
+  pod_cidr    = local.k8s_cloud == "aws" ? var.kubernetes.pod_cidr : null
 }

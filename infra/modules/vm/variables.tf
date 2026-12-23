@@ -1,48 +1,53 @@
 variable "config" {
-  type = object({
-    project = object({
-      name_prefix = string
-      region      = string
-      zone        = string
-    })
-    vms = map(object({
-      role         = optional(string, "server")
-      machine_type = optional(string)
-      image        = optional(string)
-      disk_type    = optional(string)
-      disk_gb      = optional(number)
-    }))
-    vm_defaults = object({
-      machine_type = string
-      image        = string
-      disk_type    = string
-      disk_gb      = number
-    })
-  })
+  type = any
 }
 
-variable "key" {
-  type = string
-
-  validation {
-    condition     = contains(keys(var.config.vms), var.key)
-    error_message = "key must be a key of vms."
-  }
+variable "vm_specs" {
+  type = map(object({
+    cloud        = string
+    role         = string
+    ip           = string
+    machine_type = string
+    image        = string
+    disk_type    = string
+    disk_gb      = number
+  }))
 }
 
-variable "subnetwork_id" {
-  type = string
-}
-
-variable "ip" {
-  type = string
+variable "locations" {
+  type = map(object({
+    region = string
+    zone   = string
+  }))
 }
 
 variable "user_data" {
+  type = map(string)
+}
+
+variable "network" {
+  type = any
+}
+
+variable "identity" {
+  type    = any
+  default = {}
+}
+
+variable "service_accounts" {
+  type    = map(string)
+  default = {}
+}
+
+variable "security_group_ids" {
+  type    = map(list(string))
+  default = {}
+}
+
+variable "admin_user" {
   type = string
 }
 
-variable "service_account" {
-  type    = string
-  default = null
+variable "ssh_public_key" {
+  type = string
 }

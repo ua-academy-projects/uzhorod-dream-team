@@ -17,7 +17,7 @@
           - (app_k3s_sql.instances | first).state == 'RUNNABLE'
         fail_msg: >-
           expected one RUNNABLE Cloud SQL instance with label iss-prefix={{ app_k3s_prefix }}, found
-          {{ app_k3s_sql.instances | map(attribute='name') | list }}; run ./scripts/tf.sh apply
+          {{ app_k3s_sql.instances | map(attribute='name') | list }}; run terraform -chdir=infra apply
         quiet: true
 
     - name: Read the postgres password

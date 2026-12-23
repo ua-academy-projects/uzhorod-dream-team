@@ -2,6 +2,7 @@
 set -euo pipefail
 
 source "$(dirname "$0")/lib.sh"
+as_user
 
 need gcloud jq
 config_check

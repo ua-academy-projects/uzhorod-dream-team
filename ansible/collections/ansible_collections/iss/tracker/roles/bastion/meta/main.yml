@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: ISS position tracker
-  description: Configures the bastion through a temporary admin key.
+  description: Configures the bastions over Tailscale and checks their router state.
   license: MIT
   min_ansible_version: "2.19"
   platforms:

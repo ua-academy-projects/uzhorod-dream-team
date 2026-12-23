@@ -1,0 +1,9 @@
+---
+- name: Render the registry pull objects
+  ansible.builtin.set_fact:
+    app_k3s_registry_objects: "{{ lookup('ansible.builtin.template', 'registry.yaml.j2') | from_yaml_all | select | list }}"
+    app_k3s_pull_secret_stubs: >-
+      {{ [app_k3s_namespace, app_k3s_cert_manager_namespace] | map('community.general.dict_kv', 'namespace')
+      | map('combine', {'name': 'gar-pull', 'labels': app_k3s_labels})
+      | map('community.general.dict_kv', 'metadata')
+      | map('combine', {'apiVersion': 'v1', 'kind': 'Secret', 'type': 'kubernetes.io/dockerconfigjson'}) | list }}

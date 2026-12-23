@@ -1,15 +1,36 @@
 variable "config" {
-  type = object({
-    project = object({
-      name_prefix = string
-    })
-    access = object({
-      admin_cidrs = list(string)
-      ssh_port    = optional(number, 22)
-    })
-  })
+  type = any
 }
 
-variable "network_id" {
-  type = string
+variable "clouds_used" {
+  type = set(string)
+}
+
+variable "network" {
+  type = any
+}
+
+variable "bastion_specs" {
+  type = map(object({
+    ip  = string
+    ssh = bool
+  }))
+}
+
+variable "subnets" {
+  type = map(string)
+}
+
+variable "peer_node_cidrs" {
+  type = map(list(string))
+}
+
+variable "psa_cidr" {
+  type    = string
+  default = null
+}
+
+variable "kubernetes" {
+  type    = any
+  default = { type = "k3s" }
 }

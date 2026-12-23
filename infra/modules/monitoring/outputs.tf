@@ -1,15 +1,19 @@
+output "gcp" {
+  value = one(module.gcp)
+}
+
+output "azure" {
+  value = one(module.azure)
+}
+
+output "aws" {
+  value = one(module.aws)
+}
+
 output "dashboard_url" {
-  value = module.dashboard.dashboard_url
-}
-
-output "dashboard_json" {
-  value = module.dashboard.dashboard_json
-}
-
-output "policies" {
-  value = module.alerts.policies
-}
-
-output "channels" {
-  value = module.alerts.channels
+  value = {
+    gcp   = one(module.gcp[*].dashboard_url)
+    azure = one(module.azure[*].dashboard_url)
+    aws   = one(module.aws[*].dashboard_url)
+  }
 }

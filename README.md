@@ -1,16 +1,34 @@
-# ISS position tracker on GCP
+# ISS position tracker on Kubernetes across clouds
 
-A bastion, three Ubuntu 26.04 k3s servers and optional k3s agents on Google Cloud (plus a Cloud SQL for PostgreSQL instance in mode `cloudsql`) built with Terraform; Ansible configures the VMs and joins them into one k3s cluster. Every server has embedded etcd, so all three run the control plane and the cluster survives the loss of one. An internal passthrough Network Load Balancer on `k3s.api_ip:6443` spreads API traffic over the healthy servers; agents (worker nodes without control plane or etcd) join and talk to the API through it. Ansible needs only `config.json`, the service account key and the GCP APIs, not the Terraform state, so the two can run on different machines.
+The app shows where the International Space Station is now, where it has been and when it passes over a chosen place. It runs in one Kubernetes cluster, managed (AKS, GKE or EKS) or k3s on VMs, with Cloud SQL for PostgreSQL in GCP. One file, `config.json`, picks the cluster and its cloud; Terraform builds the infrastructure and Ansible deploys the app.
 
-| VM | Runs | Role |
+| Component | What it does |
+|---|---|
+| `fetcher` (Go) | polls the ISS API and publishes positions to the queue |
+| `history` (Go) | stores positions in Postgres; serves history, settings and pass predictions |
+| `ui` (Vue 3, nginx) | the site; proxies the API to `history` over TLS |
+| `cloudflared` | Cloudflare Tunnel, the only way in from the internet by default |
+| `certbot` | the Let's Encrypt certificate of the site |
+
+| Cluster | `kubernetes` in `config.json` | Nodes |
 |---|---|---|
-| `iss-jump` | nothing | SSH bastion, fail2ban, the only VM with an external IP |
-| `iss-k3s1`, `iss-k3s2`, `iss-k3s3` | k3s server (control plane, etcd, containerd) | cluster nodes and backends of the API load balancer, reached only through the bastion |
-| `iss-agent1` (example) | k3s agent (containerd) | worker node, reaches the API through the load balancer |
+| AKS | `type: managed`, `cloud: azure` | node pool in Azure |
+| GKE | `type: managed`, `cloud: gcp` | node pool in GCP |
+| EKS | `type: managed`, `cloud: aws` | managed node group in AWS |
+| k3s | `type: k3s` | three or more Ubuntu 26.04 servers with embedded etcd and optional agents from `vms`, each in GCP, Azure or AWS |
 
-The app runs in the cluster (namespace `iss`, playbook `app.yml`, section 6): `ui` (nginx with the Let's Encrypt certificate), `history`, `fetcher`, `certbot` and `cloudflared`, with Cloud SQL, pgmq and hstore. Our images come from a private Artifact Registry repository; foreign images (certbot, cloudflared, the Cloud SQL Auth Proxy, cert-manager's) are copied once by tag into a mirror in that repository, whose tags cannot be overwritten. No Kubernetes `Secret` holds a value: each pod reads its secrets from Secret Manager with its own GCP service account through Workload Identity Federation into a memory volume. The old Docker Compose deployment (`deploy.yml`, `deploy/`, its Ansible roles, section 8) is kept unchanged but is not part of `site.yml` and finds no VMs.
+Every cloud that is used has a bastion `<prefix>-<cloud>-jump` (`clouds.<cloud>.bastion`), the only VM with a public IP. It is a Tailscale subnet router for its cloud and, with `ssh: true`, also an SSH jump host. Your machine and the clouds are connected through your tailnet: Terraform needs only the cloud APIs, while Ansible, kubectl and Headlamp reach the private addresses directly, and the cluster reaches Cloud SQL in GCP over the same routers. SSH through a bastion is only the fallback.
 
-Settings live in `config.json`; secrets live in Google Secret Manager. Terraform and the scripts run as the `terraform` service account with an exported key kept outside the project. Run every command from the repository root in WSL.
+Settings live in `config.json`. Secrets live in Google Secret Manager, the Tailscale auth key also in Azure Key Vault and AWS SSM where a bastion of that cloud reads it. Run every command from the repository root in Linux or WSL.
+
+| Path | Content |
+|---|---|
+| `config.example.json`, `config.schema.json` | configuration template and its JSON Schema |
+| `infra/` | Terraform: one module per role (`network`, `firewall`, `bastion`, `vm`, `identity`, `kubernetes`, `monitoring`) with one child per cloud, and the GCP-only `cloudsql`, `iam`, `registry`, `registry_access`, `workload_identity`, `public_lb`; `layout` resolves `config.json` and checks it, `cloud-init` renders the first-boot configuration |
+| `ansible/` | collections `iss.platform` (generic roles, inventory from `config.json`) and `iss.tracker` (project roles, the Helm chart), playbooks and runbooks |
+| `services/` | sources and Dockerfiles of the images |
+| `scripts/` | bootstrap, secrets, key rotation, API tunnel, read-only kubeconfig |
+| `docs/monitoring.md` | metrics, alerts and dashboards |
 
 ## 1. Tools (once per machine)
 
@@ -23,11 +41,15 @@ echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://
 sudo apt-get update && sudo apt-get install -y google-cloud-cli terraform python3-venv rsync shellcheck
 ```
 
-Ansible itself is installed by the scripts into a venv in `~/.cache/iss-ansible` on first use.
+direnv loads the project environment whenever you `cd` into the repository: `sudo apt-get install -y direnv`, add `eval "$(direnv hook bash)"` to `~/.bashrc`, then once in the repository `direnv allow` (again after `.envrc` changes). `.envrc` creates the Ansible venv in `~/.cache/iss-ansible` (and refreshes it when `ansible/requirements.*` change), checks `config.json` against `config.schema.json` (errors are shown, the environment still loads), exports the `terraform@` key for Terraform, its state backend, `gcloud` and Ansible (`GOOGLE_APPLICATION_CREDENTIALS`, `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE`, `GCP_SERVICE_ACCOUNT_FILE`), the state bucket for `terraform init` (`TF_CLI_ARGS_init`) and `ANSIBLE_CONFIG` (Ansible ignores `ansible.cfg` in the world-writable `/mnt/c`). So inside the repository `gcloud` runs as `terraform@`; `bootstrap.sh`, `secret-set.sh`, `tailscale-key-set.sh` and `sa-key-rotate.sh` drop that and run as you. Run Terraform as `terraform -chdir=infra <cmd>` and Ansible as `ansible-playbook ansible/playbooks/<playbook>` from the repository root.
 
 Docker: Docker Desktop → Settings → Resources → WSL integration → enable the WSL distro. Check with `docker version`.
 
-## 2. SSH key and login (once per machine)
+Azure: `curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash`, then `az login`. Terraform's `azurerm` and `azuread` providers use that login and need it on every run, also when nothing lives in Azure (they ask for a token while planning). AWS only when a VM or the cluster lives there: AWS CLI v2 with a profile named in `clouds.aws.profile`.
+
+Tailscale, logged in to your tailnet and accepting subnet routes: with WSL, Tailscale for Windows with "Use Tailscale subnets" on (WSL traffic leaves through Windows); on Linux `tailscale up --accept-routes`.
+
+## 2. SSH key (once per machine)
 
 ```bash
 ssh-keygen -t ed25519 -N '' -C iss-gcp -f ~/.ssh/iss_gcp_ed25519
@@ -42,256 +64,208 @@ gcloud auth login
 cp config.example.json config.json
 ```
 
-Edit `config.json`:
+The example is a managed AKS cluster in Azure (`provider: azure`, `vms: {}`, `kubernetes.type: managed`, `clouds.azure.apiserver_subnet_cidr`) with Cloud SQL and bastions in Azure and GCP; see "Kubernetes flavor" below. For k3s instead set `"provider": "gcp"`, `"kubernetes": {"type": "k3s"}` and the nodes in `vms`, for example:
 
-- `project.id`: leave empty to let bootstrap create a new project, or put an existing project ID.
-- `access.admin_cidrs`: your public IP with `/32` (`curl -s ifconfig.me`). SSH to the bastion is open only to these addresses.
-- `access.ssh_port`: SSH port of the bastion (internal VMs stay on 22).
-- `access.sa_key_file`: where the service account key is written, outside the project (default `../iss-gcp-keys/terraform.json`).
-- `domain.zone`: your domain in Cloudflare; `domain.host`: the tunnel host name (`iss`, so the UI is `iss.<zone>`).
-- `tls.email`: optional e-mail for Let's Encrypt; `tls.staging: true` uses the test CA while experimenting.
-- `app.POSTGRES_BACKEND` `cloudsql`, `QUEUE_BACKEND` `pgmq` and `SESSION_BACKEND` `hstore`: the only combination the k3s app supports (Ansible refuses others); the other values belong to the Compose app.
-- `postgres`: database name and the pgmq and pg_cron versions (pg_cron only matters in container mode).
-- `registry`: optional; `repository` (default `iss`) and `keep_versions` (default 5, the newest versions of each image kept; older ones are deleted after a day).
-- `images`: the foreign images, each `name:tag` (a digest `@sha256:…` is refused). To update one, change the tag and run `app.yml`. `app.yml` copies a tag into the private registry (`…/mirror/<name>:<tag>`) only when it is not there yet, and the repository refuses to overwrite a tag, so a tag moved upstream later never reaches the cluster: the mirror keeps the copy it made first. The cluster pulls only that copy.
-- `cert_manager`: versions of the three Helm charts (cert-manager, its csi-driver, trust-manager) and every image they run, as `name:tag` like `images`. To upgrade: new chart versions and the image tags from each chart's `values.yaml`, then `app.yml`.
-- Pod placement needs no setting: every k3s server carries the soft taint `node-role.kubernetes.io/control-plane:PreferNoSchedule`, so pods go to the agents first and to a server only when no agent can take them (e.g. while the agent is down or drained).
-- `public.enabled`: `false` (the default) serves the UI only through the Cloudflare tunnel. `true` opens it to the internet on port 443 of a public load balancer in front of the agents, with a certificate from cert-manager (section 7); it needs at least one agent.
-- `tailscale`: optional; without the section (or with `enabled: false`) nothing about Tailscale is installed and you use the SSH tunnel. `tailscale.enabled: true` makes the bastion a Tailscale subnet router for `k3s.api_ip`, so kubectl and Headlamp reach the API without the tunnel (section 5, kubectl); `tailscale.tag` is its tag in your tailnet (default `tag:iss-k3s`).
-- `k3s.credential_provider`: tag and commit of `auth-provider-gcp`, the kubelet plugin that logs nodes into Artifact Registry; it is built from that commit (there are no published binaries).
-- `cloudsql`: tier and Postgres version for Cloud SQL; the defaults are the smallest single-zone instance.
-- `monitoring.ops_agent`: `true` installs the Google Cloud Ops Agent on every VM (metrics and logs to Cloud Monitoring/Logging) and lets Terraform create the dashboard and alerts; `monitoring.notification_emails` lists the addresses that get the alerts, `monitoring.alerts` turns each alert on or off and sets its threshold and duration (see section 9).
-- `vms`: one entry with `"role": "bastion"`, the k3s servers (`"role": "server"`, the default) and any k3s agents (`"role": "agent"`), each with its full `ip` inside `network.subnet_cidr` and its `machine_type` (`e2-medium` in the example; less than 2 GB is refused for servers and agents). The number of servers must be odd and at least 3, for the etcd quorum; agents do not count. To add a worker, add e.g. `"agent2": {"ip": "10.10.0.21", "role": "agent", "machine_type": "e2-medium"}` and run `./scripts/tf.sh apply` and `./scripts/ansible.sh site.yml`. A VM cannot change its role in place: recreate it.
-- `k3s.api_ip`: a free address in `network.subnet_cidr` for the API load balancer (`10.10.0.30` in the example).
-- `k3s.version`: the k3s release, e.g. `v1.37.2+k3s1` (see https://github.com/k3s-io/k3s/releases). Changing it and running `site.yml` upgrades the servers one at a time, then the agents.
-- `app`: ports, intervals and backends of the app; the defaults work.
+```json
+"vms": {
+  "k3s1": {"ip": "10.10.0.10", "machine_type": "medium", "disk_gb": 20, "disk_type": "fast"},
+  "k3s2": {"ip": "10.10.0.11", "machine_type": "medium", "disk_gb": 20, "disk_type": "fast"},
+  "k3s3": {"ip": "10.10.0.12", "machine_type": "medium", "disk_gb": 20, "disk_type": "fast"},
+  "agent1": {"ip": "10.10.0.20", "role": "agent", "machine_type": "medium", "disk_gb": 20, "disk_type": "fast"}
+}
+```
 
-`config.schema.json` describes every setting. Editors that understand JSON Schema show hints and errors when `config.json` starts with `"$schema": "./config.schema.json"` (as in the example). Every script, Terraform (through `tf.sh`) and Ansible check `config.json` against it before using it and stop with the validator's message, e.g. `$.app.QUEUE_BACKEND: 'kafka' is not one of …`. The first script run (usually `bootstrap.sh`) needs `python3` and `python3-venv` and creates the Python environment in `~/.cache/iss-ansible`: the validator and Ansible with its Galaxy collections, so it takes a minute or two and needs network access.
+`config.schema.json` describes every setting; every script, Terraform and Ansible check `config.json` against it first. The main parts:
+
+- `provider`: default cloud of every VM; `vms.<key>.cloud` puts one VM elsewhere. Moving a VM to another cloud changes `cloud` and `ip` together (the IP must lie in that cloud's subnet): `terraform -chdir=infra apply` recreates it there with an empty disk, `ansible-playbook ansible/playbooks/k3s.yml` joins it again.
+- `project.region`/`zone`: common names (`frankfurt`, `a`); each cloud maps them in `clouds.<cloud>.region.<name>` to its own region and full zone; `clouds.<cloud>.place` overrides them for one cloud.
+- `clouds.<cloud>`: catalogs (`machine_type`, `image`, `disk_type`: common name → value of that cloud), networks (`gcp`: `subnet_cidr`, `psa_cidr`; `azure`: `subscription_id`, `tenant_id`, `vnet_cidr`, `subnet_cidr`; `aws`: `profile`, `vpc_cidr`, `subnet_cidr`, `public_subnet_cidr`) and `bastion` (`ip`, `ssh`, optional sizes). Every cloud with VMs needs a bastion; every bastion is a Tailscale subnet router, `ssh: true` also opens the SSH fallback. Networks must not overlap each other or `100.64.0.0/10`.
+- `tailscale`: `tag` of the routers, `udp_port`, and where each cloud keeps the auth key (`gcp_secret`, `azure_secret`, `aws_parameter`); no secret values.
+- `vms`: servers (`role: server`, default) and agents (`role: agent`), each with `ip` and sizes; an odd number of servers, at least 3; less than 2 GB is refused. The k3s nodes above use `medium` (GCP `e2-medium`, Azure `Standard_D2als_v6`, AWS `c7i-flex.large`, 2 vCPU, 4 GB) with disk `fast` (GCP `pd-balanced`, Azure `Premium_LRS`, AWS `gp3`); the bastions stay on `micro` with `standard` disks. GCP N4/C4 machines take only `hyperdisk-*` disks and E2 only `pd-*`; Terraform refuses a mismatch.
+- The rest (`access`, `domain`, `tls`, `app`, `postgres`, `registry`, `images`, `cert_manager`, `public`, `cloudsql`, `monitoring`) is described in the schema; `public.enabled` needs an agent in GCP; `monitoring.ops_agent` covers GCP VMs, `monitoring.cluster` a managed cluster in its own cloud.
+
+Azure image references are `publisher:offer:sku:version` (example `Canonical:ubuntu-26_04-lts:server:latest`; `az vm image list --publisher Canonical --all -o table` shows what exists in your region).
+
+etcd wants low latency between servers: keep the servers in one cloud and region and put only agents elsewhere unless you accept slower writes (each write waits for a quorum round trip).
 
 ## 4. Bootstrap (once per project)
 
 ```bash
 ./scripts/bootstrap.sh
-```
-
-Use a new project: never point this copy at the project of another stand (the Terraform state of both would share one bucket and prefix). Creates or reuses the project, links billing (pass `--billing-account ID` if you have more than one open account), enables APIs, removes the `default` network, creates the state bucket, the `terraform` service account with the roles it needs (note: Service Account Admin applies to every service account in the project, including `terraform` itself, so keep its key private) and its key at `access.sa_key_file` and the secrets, and disables the default Compute Engine service account (the VMs' own service accounts are created by Terraform). Passwords and the k3s cluster token `K3S_TOKEN` are generated. It also enables Artifact Registry and the Security Token Service and lets `terraform` administer repositories and workload identity pools (Artifact Registry Admin covers every repository in the project; keep the key private). Safe to run again. Rotate the key with `./scripts/sa-key-rotate.sh`.
-
-The app needs the two Cloudflare tokens (value is read from stdin):
-
-```bash
 ./scripts/secret-set.sh CF_TUNNEL_TOKEN
 ./scripts/secret-set.sh CLOUDFLARE_API_TOKEN
 ```
 
-- `CF_TUNNEL_TOKEN`: Zero Trust → Networks → Tunnels → your tunnel → the `eyJh…` part of the install command. The tunnel's public hostname `iss.<zone>` points to service `https://iss.<zone>:443` (type HTTPS, no TLS verification overrides: inside the cluster that name resolves to the `ui` Service and cloudflared checks nginx's certificate). Protect it with Cloudflare Access.
-- `CLOUDFLARE_API_TOKEN`: My Profile → API Tokens → Create Token with permission `Zone → DNS → Edit` for your zone only. certbot uses it for the DNS-01 challenge.
+Creates or reuses the GCP project (also with VMs in other clouds: the state bucket, Secret Manager, Artifact Registry and Cloud SQL live there), enables the APIs (including the Security Token Service), creates the `terraform` service account with its key at `access.sa_key_file` and the secrets (the Tailscale secret empty). Nothing in Azure or AWS: Terraform uses your `az login` and the AWS profile.
 
-## 5. Infrastructure
+## 5. Infrastructure and Tailscale
 
 ```bash
-./scripts/tf.sh init
-./scripts/tf.sh apply
-rm -f ~/.ssh/iss_gcp/<prefix>_known_hosts
-./scripts/tf.sh output -raw ssh_config > ~/.ssh/iss_gcp/<prefix>.conf
-./scripts/ansible.sh site.yml
+terraform -chdir=infra init
+terraform -chdir=infra apply
 ```
 
-cloud-init only creates the users with their keys and a first sshd drop-in, so Ansible can log in. It runs once: after changing `admin_cidrs`, `ssh_port` or the key recreate the VM, e.g. `./scripts/tf.sh apply -replace='module.vm["jump"].google_compute_instance.this'`. Recreating a k3s server or agent gives it an empty disk; the next `site.yml` removes its old node from the cluster and joins it again (run it without `--limit`: a limited run on servers without etcd data is refused, because it would start a second cluster).
+Then, once per tailnet, in the Tailscale admin console:
 
-`site.yml` configures sshd, fail2ban (bastion), the guest agent and the Ops Agent (`platform.yml`), then installs k3s on the servers and agents and joins them (`k3s.yml`): the first server starts the cluster, the other servers join it directly one at a time (a server must not join through the load balancer, which would send it back to itself), then the agents join through the load balancer; finally it deploys the app (`app.yml`, section 6). Every node gets the credential provider before k3s starts. It is safe to run again; a second run reports `changed=0` for the servers and agents and `changed=2` for the bastion (adding and removing the temporary key). On the bastion it logs in as `iss-admin` with a metadata key that expires after 15 minutes and is removed at the end of the play; the guest agent then deletes the user, so between runs only `jump` exists there. `./scripts/ansible.sh` prints the `ansible-playbook` command it runs and passes extra arguments on, e.g. `--limit iss-k3s2 --check --diff`.
+1. Access controls: the tag, route approval and access for yourself, with your subnets and tag:
+
+   Port `2222` stands for your `access.ssh_port`.
+
+   ```json
+   {
+     "tagOwners": {"tag:iss-router": ["autogroup:admin"]},
+     "autoApprovers": {"routes": {"10.10.0.0/24": ["tag:iss-router"], "10.20.0.0/24": ["tag:iss-router"], "10.40.0.0/24": ["tag:iss-router"], "10.40.1.0/28": ["tag:iss-router"]}},
+     "grants": [
+       {"src": ["autogroup:admin"], "dst": ["10.10.0.0/24", "10.40.0.0/24", "10.40.1.0/28"], "ip": ["tcp:22", "tcp:2222", "tcp:6443", "tcp:443"]},
+       {"src": ["10.10.0.0/24", "10.40.0.0/24"], "dst": ["10.10.0.0/24", "10.20.0.0/24", "10.40.0.0/24"], "ip": ["*"]}
+     ]
+   }
+   ```
+
+2. Settings → OAuth clients → Generate with scope `auth_keys` (write) and the tag; store the secret with `?ephemeral=false&preauthorized=true` appended (a reusable auth key with the tag works too). The script writes it to the store of every cloud that has a bastion (Secret Manager, the Key Vault `<prefix>-kv-<hex>` that `apply` created, SSM), only through stdin:
+
+   ```bash
+   ./scripts/tailscale-key-set.sh
+   ```
+
+Each bastion logs itself in (`iss-tailscale-up.service` retries every minute until the key exists) and advertises its subnet (GCP also the Cloud SQL range); `tailscale status` on your machine lists `<prefix>-<cloud>-router`. Then:
+
+```bash
+rm -f ~/.ssh/iss_gcp/<prefix>_known_hosts
+terraform -chdir=infra output -raw ssh_config > ~/.ssh/iss_gcp/<prefix>.conf
+ansible-playbook ansible/playbooks/site.yml
+```
+
+Every playbook first imports `preflight.yml`, which opens a TCP connection to every bastion's private IP from your machine; when that fails it stops with `Tailscale route to <cloud> (<subnet>) not reachable: is Tailscale up on this machine and the route approved?`. The inventory is `ansible/inventory/iss.config.yml` (named in `ansible.cfg`) and comes from `config.json` alone (plugin `iss.platform.config`): hosts `<prefix>-<key>` and `<prefix>-<cloud>-jump` at their private IPs as `iss-admin`. `site.yml` configures sshd, fail2ban (bastions with `ssh`) and the Ops Agent (GCP) and checks that Tailscale runs on the bastions (its flags come only from cloud-init: to change routes, tag or hostname recreate the bastion) (`platform.yml`), then k3s (`k3s.yml`, nothing to do for a managed cluster) and the app (`app.yml`).
+
+cloud-init runs once per VM: it creates `iss-admin` (and `jump` on bastions with `ssh`), the sshd drop-in, forwarding, the MSS clamp on `tailscale0` and Tailscale. After changing `admin_cidrs`, `ssh_port`, the key or the bastion settings recreate the VM (`terraform -chdir=infra apply -replace=…`).
+
+Fallback SSH without Tailscale (bastions with `ssh: true`, only from `admin_cidrs`): the `…-via-jump` aliases in `ssh_config`, e.g. `ssh gcp-<prefix>-k3s1-via-jump`; in GCP also `gcloud compute ssh <vm> --tunnel-through-iap` (`terraform -chdir=infra output recovery_ssh`).
+
+Nodes reach Artifact Registry through `iss-registry-auth`, a kubelet credential provider on every node: in GCP with the VM's service account, in Azure with the VM's managed identity exchanged through Workload Identity Federation (pool `<prefix>-nodes-<4 hex>`: a deleted pool ID stays blocked for 30 days) for the node's GCP service account, in AWS the same with the instance role. Its settings are `/etc/iss/registry-auth.json` (no secrets).
 
 ### kubectl
 
-`k3s.yml` writes the kubeconfig to `~/.kube/iss-k3s.yaml` (pointing to `https://127.0.0.1:6443`). The API is reachable only inside the VPC, so open a tunnel through the bastion in one shell and use kubectl in another:
+With a managed cluster `app.yml` writes `~/.kube/<prefix>-aks.yaml` (`-gke`, `-eks`):
 
 ```bash
-./scripts/k3s-tunnel.sh
-KUBECONFIG=~/.kube/iss-k3s.yaml kubectl get nodes
+KUBECONFIG=~/.kube/<prefix>-aks.yaml kubectl get nodes
 ```
 
-The tunnel goes to the load balancer (`k3s.api_ip`), which forwards each connection to a healthy server, so it keeps working when one server is down. `./scripts/k3s-tunnel.sh k3s2` goes to one server directly. On a server itself: `sudo k3s kubectl get nodes` (agents have no admin kubeconfig).
-
-### kubectl over Tailscale (instead of the tunnel)
-
-With `tailscale.enabled` the bastion joins your tailnet as `<prefix>-api-router` and offers the route `<k3s.api_ip>/32`; with Tailscale running on Windows, kubectl in WSL reaches the API directly (WSL traffic goes out through Windows). Only the API address is routed; SSH and Ansible still use the bastion's public port, and `k3s-tunnel.sh` keeps working as a fallback. Once:
-
-1. Tailnet policy (admin console → Access controls): add the tag and let it approve its route, e.g. `"tagOwners": {"tag:iss-k3s": ["autogroup:admin"]}` and `"autoApprovers": {"routes": {"10.10.0.30/32": ["tag:iss-k3s"]}}` (use your `k3s.api_ip`).
-2. Settings → OAuth clients → Generate with scope `auth_keys` (write) and the tag `tag:iss-k3s`; store the secret with `?ephemeral=false&preauthorized=true` appended (a reusable auth key with that tag works too):
-
-   ```bash
-   ./scripts/secret-set.sh TAILSCALE_AUTH_KEY
-   ```
-
-3. Add `"tailscale": {"enabled": true}` to `config.json` (or set `enabled` to `true` if the section is there) and run `./scripts/ansible.sh platform.yml` (installs Tailscale on the bastion and brings it up) and `./scripts/ansible.sh k3s.yml` (writes `~/.kube/<prefix>-k3s-ts.yaml` with server `https://<k3s.api_ip>:6443`).
-4. Install Tailscale for Windows, log in to the same tailnet and turn on "Use Tailscale subnets".
+With k3s `k3s.yml` writes `~/.kube/<prefix>-k3s.yaml` pointing to the first server's private IP, reached over Tailscale:
 
 ```bash
-KUBECONFIG=~/.kube/iss-k3s-ts.yaml kubectl get nodes
-./scripts/k3s-viewer-kubeconfig.sh --direct 8
+KUBECONFIG=~/.kube/<prefix>-k3s.yaml kubectl get nodes -L iss.cloud,topology.kubernetes.io/zone
 ```
 
-Ansible reads the key from Secret Manager only when the bastion is not logged in yet; it goes to the bastion in a `0600` file under `/run`, `tailscale up --auth-key=file:…` reads it and the file is deleted, so the key is never on a command line or in a log. The bastion keeps its source address towards the API (SNAT), so no firewall rule changes, and no inbound UDP port is opened (Tailscale falls back to its relays). Turning it off (`tailscale.enabled: false` or delete the section, then `platform.yml`, `k3s.yml`) logs the bastion out, removes the package and deletes the `-ts` kubeconfig; remove the machine in the admin console if it is still listed.
+Without Tailscale: `./scripts/k3s-tunnel.sh [server]` forwards `127.0.0.1:6443` through that server's bastion (needs `ssh: true` there); use `--server https://127.0.0.1:6443 --tls-server-name <server ip>`.
 
 ### Headlamp
 
 Headlamp runs as a desktop app on your machine; nothing is installed in the cluster for it and nothing new is reachable from outside. It gets a read-only kubeconfig: the service account `headlamp-viewer` (namespace `iss-viewer`, created by `app.yml`) is bound to the built-in `view` role, which shows pods, logs, events, deployments and config maps but not Secrets, and cannot change anything.
 
 ```bash
-./scripts/k3s-tunnel.sh
 ./scripts/k3s-viewer-kubeconfig.sh 8
 ```
 
-The script asks the API server (through the tunnel and the admin kubeconfig) for a token valid for the given hours (1-24, default 8) and writes `~/.kube/<prefix>-viewer.yaml` with mode `0600`; the token is never shown or put on a command line. Install Headlamp from https://headlamp.dev, add that file under its kubeconfig settings and keep the tunnel open while you use it. With Tailscale use `./scripts/k3s-viewer-kubeconfig.sh --direct 8` instead: it needs no tunnel, and the file points to `k3s.api_ip`. When the token expires, run the script again. A leaked file stops working at its expiry; to cut it off earlier, delete and recreate the service account (`kubectl -n iss-viewer delete sa headlamp-viewer` and run `app.yml`).
+The script works with k3s; with a managed cluster open the kubeconfig that `app.yml` wrote. It asks the API server (over Tailscale with the admin kubeconfig) for a token valid for the given hours (1-24, default 8) and writes `~/.kube/<prefix>-viewer.yaml` with mode `0600`; the token is never shown or put on a command line. Install Headlamp from https://headlamp.dev, add that file under its kubeconfig settings; the file points to the first server. When the token expires, run the script again. A leaked file stops working at its expiry; to cut it off earlier, delete and recreate the service account (`kubectl -n iss-viewer delete sa headlamp-viewer` and run `app.yml`).
 
 ### Runbooks
 
 ```bash
-./scripts/ansible.sh runbooks/k3s-os-update.yml
-./scripts/ansible.sh runbooks/fail2ban-unban.yml -e ip=203.0.113.7
-./scripts/ansible.sh runbooks/bastion-revoke.yml
+ansible-playbook ansible/playbooks/runbooks/k3s-os-update.yml
+ansible-playbook ansible/playbooks/runbooks/fail2ban-unban.yml -e ip=203.0.113.7
 ```
 
-- `k3s-os-update.yml`: package upgrade on every server and agent, one at a time: drain, upgrade, reboot only when Ubuntu asks for it, wait until Ready, uncordon; the bastion goes last. Two of three etcd members stay up all the time.
-- `fail2ban-unban.yml`: unbans an address in the bastion's sshd jail. Your own address must be in `admin_cidrs`, which fail2ban never bans.
-- `bastion-revoke.yml`: removes the temporary `iss-admin` key from the bastion if a run was interrupted (the key stops working after its expiry anyway).
+- `k3s-os-update.yml` (`--limit <vm name>` for one node): drain, upgrade, reboot when `/var/run/reboot-required` exists, wait for `Ready`, uncordon, one node at a time, so two of three etcd members stay up; the bastions last, one at a time.
+- `fail2ban-unban.yml`: unbans an address in the sshd jail of the bastions with `ssh`.
 
-### Existing k3s stand from before `role` and the load balancer
+### Removing every VM of a cloud
 
-In `config.json` replace `"bastion": true` with `"role": "bastion"` and add `k3s.api_ip` (until then every script stops at the config check), then:
+While the config still has the VM there, destroy that cloud's modules (otherwise the provider has dummy credentials and cannot delete them), then change the config and apply:
 
 ```bash
-./scripts/tf.sh apply -replace='module.vm["jump"].google_compute_instance.this'
-ssh-keygen -f ~/.ssh/iss_gcp/<prefix>_known_hosts -R "[<bastion IP>]:<ssh_port>"
-./scripts/tf.sh output -raw ssh_config > ~/.ssh/iss_gcp/<prefix>.conf
-./scripts/ansible.sh site.yml
+terraform -chdir=infra destroy -target=module.vm.module.aws -target=module.bastion.module.aws -target=module.identity.module.aws -target=module.firewall.module.aws -target=module.network.module.aws
 ```
 
-The bastion is recreated because its list of allowed tunnel targets (now with `k3s.api_ip`) is set once by cloud-init; `apply` also creates the load balancer and its firewall rules and retags the servers in place. `site.yml` adds `k3s.api_ip` to the servers' certificate, which restarts them one at a time.
+(Azure: the same with `azure`; the resource group `<prefix>-rg` holds everything.) Remove the router in the Tailscale admin console.
 
-### Existing k3s stand from before the app
+### Kubernetes flavor (k3s, GKE, AKS or EKS)
 
-In `config.json` add `images`, `k3s.credential_provider` and, if wanted, `registry` from `config.example.json` and set the backends to `cloudsql`, `pgmq` and `hstore` (until then every script stops at the config check), set the two Cloudflare tokens (section 4), then:
+`kubernetes.type` in `config.json` picks the cluster: `k3s` (the VMs in `vms`, as above) or `managed`, with `kubernetes.cloud` `gcp` (GKE), `azure` (AKS) or `aws` (EKS). A managed cluster has no VMs: `vms` must be `{}` and `public.enabled` false. The chart, Cloud SQL, the secrets and the Cloudflare tunnel stay the same.
+
+```json
+"vms": {},
+"kubernetes": {"type": "managed", "cloud": "gcp", "version": "1.34", "pod_cidr": "10.12.0.0/16", "service_cidr": "10.13.0.0/20",
+               "node_pool": {"machine_type": "medium", "disk_type": "standard", "disk_gb": 30, "count": 2}}
+```
+
+AKS: `"cloud": "azure"`, CIDRs that overlap nothing (for example `"pod_cidr": "192.168.0.0/16", "service_cidr": "10.41.0.0/16"`), `clouds.azure.apiserver_subnet_cidr` (a free `/28` inside `vnet_cidr`, for example `10.40.1.0/28`) and `images.gcloud` (the image of the `registry-token` CronJob). The cluster's cloud needs a bastion (`clouds.<cloud>.bastion`), and AKS with Cloud SQL also the GCP one. Machine and disk types are names from `clouds.<cloud>`; AKS ignores `disk_type`.
+
+EKS: `"cloud": "aws"`, for example `"version": "1.36", "pod_cidr": "10.32.0.0/16", "service_cidr": "10.33.0.0/16"`, `clouds.aws.bastion` (for example `{"ip": "10.30.1.9", "ssh": false}`), `images.gcloud` and, with Cloud SQL, the GCP bastion.
+
+- `version` must be in EKS standard support ([list](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html)); at the time of writing 1.35, 1.36 and 1.37 are, 1.34 is not. Terraform sets the upgrade policy `STANDARD`: at the end of standard support AWS upgrades the cluster instead of charging the extended support price.
+- `pod_cidr` becomes the second range of the VPC and holds nodes, pods and the API addresses; it must be `/16` to `/23`, in the same private range as `vpc_cidr` (`10.x` with `10.x`), and the region needs two zones in `clouds.aws.region`.
+- `terraform` and Ansible use the AWS profile `clouds.aws.profile`; the identity that creates the cluster is its only admin. It needs rights for EKS, IAM roles, EC2, CloudWatch and SNS.
+
+- GKE: zonal cluster `<prefix>-gke` in the GCP subnet with secondary ranges `<prefix>-pods`/`<prefix>-services`, private nodes, private control plane endpoint only (an IP of the GCP subnet), Dataplane V2, node service account `<prefix>-gke-nodes` (reads the registry), release channel `REGULAR`.
+- AKS: `<prefix>-aks` (Free tier), Azure CNI Overlay with Cilium, nodes in the Azure subnet with the NAT gateway as outbound, private API through API Server VNet Integration in subnet `<prefix>-apiserver` (the Azure router advertises it), a public DNS name that resolves to that private IP, OIDC issuer on. Nodes cannot pull from Artifact Registry by themselves: the CronJob `iss/registry-token` (every 30 min, GCP service account `<prefix>-wl-registry` through workload identity) writes a short-lived token into Secret `gar-pull` in `iss` and `cert-manager`, which every pod names in `imagePullSecrets`.
+- EKS: `<prefix>-eks`, managed node group (Amazon Linux 2023, encrypted disks, IMDSv2 with hop limit 1, so pods cannot take the node role) in two subnets of `pod_cidr` behind the NAT gateway, API endpoint only inside the VPC (its public DNS name resolves to private IPs, the AWS router advertises them; security group `<prefix>-eks-api` lets in the tailnet and the bastion), add-ons `vpc-cni` with NetworkPolicy enforcement, `kube-proxy`, `coredns` and, with `monitoring.cluster`, `amazon-cloudwatch-observability`. Pods get addresses of the VPC. Images are pulled with the same `registry-token` CronJob as on AKS.
+- Workload identity: the pool's provider is `cluster-oidc-<4 hex>` with the cluster's own OIDC issuer (Google reads its keys); `k3s-oidc` stays, disabled, so switching back needs no new ID (GCP blocks a deleted provider ID for 30 days).
+
+Tools on your machine: `kubectl`, `helm`, for GKE `gke-gcloud-auth-plugin`, for EKS the `aws` CLI:
 
 ```bash
-./scripts/bootstrap.sh
-./scripts/tf.sh init
-./scripts/tf.sh plan
-./scripts/tf.sh apply
-./scripts/ansible.sh site.yml
+sudo apt-get install -y kubectl google-cloud-cli-gke-gcloud-auth-plugin
+curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
 ```
 
-`bootstrap.sh` enables the two new APIs and gives `terraform` the new roles. `init` loads the new modules. `plan` adds the repository with read access for the node service accounts, the workload identity pool and provider, the six workload service accounts with their grants and, when the backend was `container`, the Cloud SQL instance; nothing on the VMs changes. `site.yml` installs the credential provider (each k3s restarts once, one at a time) and deploys the app. If the tunnel pointed to the Compose `iss-ui` before, its service stays `https://iss.<zone>:443`.
+Tailscale: the API is TCP 443. Add it to your grant and, for AKS, approve the API subnet: `"autoApprovers": {"routes": {…, "10.40.1.0/28": ["tag:iss-router"]}}` and `"ip": ["tcp:22", "tcp:2222", "tcp:6443", "tcp:443"]` with `10.40.1.0/28` in `dst`. For EKS approve `10.30.0.0/24`, `10.30.1.0/28` and `pod_cidr` (`10.32.0.0/16`) the same way. On GKE and AKS pods are not routed, only the nodes, the API and Cloud SQL; on EKS nodes, pods and the API share `pod_cidr`.
 
-### Existing k3s stand from before cert-manager
-
-In `config.json` add `cert_manager` from `config.example.json` (until then every script stops at the config check), then:
+Switching (Cloud SQL and its data stay; the k3s VMs or the cluster are deleted):
 
 ```bash
-./scripts/ansible.sh site.yml
+terraform -chdir=infra apply
+ansible-playbook ansible/playbooks/site.yml
 ```
 
-`site.yml` turns on `secrets-encryption` in the servers' k3s config (each server restarts once, one at a time), mirrors the foreign images, installs cert-manager, its csi-driver and trust-manager, creates the CA and redeploys the app with TLS between `ui` and `history`. A cluster created before this stored its Secrets unencrypted, so after the run check on one server:
+Switching into or out of AKS replaces the Azure bastion (it advertises the API subnet). Changing the routes of an AWS bastion that already exists needs `terraform -chdir=infra apply -replace='module.bastion.module.aws[0].aws_instance.bastion'`: its cloud-init runs once. To leave Azure altogether, first destroy its modules as in "Removing every VM of a cloud", adding `-target=module.kubernetes`. Back to k3s: `apply` deletes the cluster and creates the VMs; `plan` shows nothing else.
+
+`app.yml` runs on the host of group `k8s_api`: the first k3s server, or for a managed cluster a local host `<prefix>-gke`/`-aks`/`-eks` that writes the admin kubeconfig `~/.kube/<host>.yaml` (mode 600) and checks `/readyz` first; when that fails it stops with `Cluster API <name> not reachable: is Tailscale up on this machine and the route to <cloud> approved?`. By hand (`terraform -chdir=infra output kubernetes` prints the command):
 
 ```bash
-sudo k3s secrets-encrypt status
+gcloud container clusters get-credentials <prefix>-gke --zone <zone> --project <id> --internal-ip
+az aks get-credentials -g <prefix>-rg -n <prefix>-aks --admin --file ~/.kube/<prefix>-aks.yaml
+aws eks update-kubeconfig --name <prefix>-eks --region <region> --profile <profile> --kubeconfig ~/.kube/<prefix>-eks.yaml
+kubectl get --raw /readyz
 ```
 
-If it says `Encryption Status: Disabled`, run `sudo k3s secrets-encrypt enable` there and restart k3s on each server, one at a time (`sudo systemctl restart k3s`, wait until `kubectl get nodes` shows it Ready). Then, in either case, rewrite what is already in etcd with the key:
+Cost while running: GKE's zonal control plane fee is covered by the free tier credit of one zonal cluster per billing account, AKS Free tier has no control plane fee; the nodes are billed like VMs (two `medium` nodes about 50-70 USD a month), plus the NAT gateway on AKS and EKS. EKS has no free control plane: 0.10 USD an hour, about 73 USD a month.
+
+## 6. App
 
 ```bash
-sudo k3s secrets-encrypt reencrypt
-sudo k3s secrets-encrypt status
+ansible-playbook ansible/playbooks/app.yml
+KUBECONFIG=~/.kube/<prefix>-aks.yaml kubectl -n iss get pods
 ```
 
-The last command must show `Encryption Status: Enabled` and the same key hash on every server. Nothing costs more: the mirror adds a few hundred MB to the registry.
+`app.yml` runs on your machine for a managed cluster and on the first server for k3s; `site.yml` runs it last. The kubeconfig is `~/.kube/<prefix>-aks.yaml`, `-gke.yaml`, `-eks.yaml` or `-k3s.yaml`. The app is a Helm chart (`ansible/collections/ansible_collections/iss/tracker/roles/app_k3s/files/charts/iss`) installed as release `iss`; `HELM_DRIVER=configmap helm --kubeconfig <kubeconfig> -n iss list` (on a k3s server `sudo HELM_DRIVER=configmap helm --kubeconfig /etc/rancher/k3s/k3s.yaml -n iss list`) shows it, and `helm -n cert-manager list` the three cert-manager releases.
 
-### Existing k3s stand from before tags, public mode and Tailscale
-
-In `config.json` remove `@sha256:…` from every entry of `images` and `cert_manager.images` (keep `name:tag`), delete the three `*_chart_sha256` keys in `cert_manager`, `placement` and every `vms.<key>.labels`, and add `"public": {"enabled": false}` from `config.example.json` (`tailscale` is optional) (until then every script stops at the config check and names the key), then:
-
-```bash
-./scripts/bootstrap.sh
-./scripts/tf.sh plan
-./scripts/tf.sh apply
-./scripts/ansible.sh site.yml
-```
-
-`bootstrap.sh` creates the empty `TAILSCALE_AUTH_KEY` secret (used only if you turn Tailscale on). `plan` shows the registry updated in place to refuse overwriting tags; nothing else. `site.yml` sets the soft taint on the servers, switches the charts to `repo` + `version` (the Helm controller upgrades them in place, nothing is reinstalled) and redeploys the app without node affinity; node labels set earlier by `app.yml` stay on the nodes and are harmless (`kubectl label node <name> <key>-` removes one).
-
-The four "Existing stand" subsections below move older Compose stands forward. A k3s stand is always built on a new project and does not need them.
-
-### Existing stand with `.env` files on the VMs
-
-```bash
-./scripts/bootstrap.sh
-./scripts/tf.sh apply
-./scripts/ansible.sh deploy.yml
-```
-
-`bootstrap.sh` lets `terraform` grant `roles/secretmanager.secretAccessor`; `apply` gives each app VM read access to its own secrets (no VM restarts when every app VM already has a service account); `deploy.yml` installs `iss-run`, removes `/opt/iss/.env` and `/opt/iss/secrets`, and recreates only the containers whose configuration changed (the certbot containers on `iss-ui` once). If `apply` was skipped, the deploy stops with `secrets not readable on …` before it touches any container.
-
-### Existing stand from before the Ops Agent
-
-Add `"monitoring": {"ops_agent": true}` to `config.json`, then:
-
-```bash
-./scripts/bootstrap.sh
-./scripts/tf.sh init
-./scripts/tf.sh plan
-./scripts/tf.sh apply
-./scripts/ansible.sh site.yml
-```
-
-`bootstrap.sh` enables the Logging and Monitoring APIs and lets `terraform` grant the log and metric writer roles. `init` is needed for a new Terraform module. `plan` shows the moved IAM grants, a service account per VM, VMs updated in place (each stops and starts once to get its account) and a label on Cloud SQL; with a backend that does not need `iss-db` it also destroys `iss-db`. Then recreate the containers once (see `docs/monitoring.md`, step 1).
-
-### Existing stand deployed with `deploy.sh`
-
-```bash
-./scripts/bootstrap.sh
-./scripts/tf.sh plan
-./scripts/tf.sh apply
-./scripts/ansible.sh site.yml
-```
-
-First edit `config.json` like `config.example.json`: move `cloudsql.database_name` and `cloudsql.pgmq_version` into a new `postgres` section, add `postgres.pg_cron_version`, `app.POSTGRES_BACKEND: "cloudsql"` and `POSTGRES_PORT` in the firewall rules `history → db` and `fetcher → db`. Add `"$schema": "./config.schema.json"` at the top for editor hints. Every script checks the file first and names each key that is still wrong. `bootstrap.sh` creates the new `POSTGRES_HISTORY_PASSWORD` secret. `plan` must show only moved resources and nothing destroyed except `terraform_data.config_check` (a check without a real resource, now replaced by the schema).
-
-### Existing stand created before Ansible
-
-```bash
-./scripts/tf.sh apply -replace='module.vm["jump"].google_compute_instance.this'
-ssh-keygen -f ~/.ssh/iss_gcp/known_hosts -R "[<bastion IP>]:<ssh_port>"
-./scripts/ansible.sh site.yml
-```
-
-The bastion needs the new cloud-init (its sshd must accept `iss-admin`); the other VMs only get labels in place. Docker and fail2ban installed earlier by cloud-init are kept.
-
-Recovery without the bastion: `./scripts/tf.sh output -raw iap_ssh` prints the command, e.g. `gcloud compute ssh iss-db --project <id> --zone changeme --tunnel-through-iap`; for the bastion add `--ssh-flag=-p<ssh_port>`.
-
-## 6. App in k3s
-
-```bash
-./scripts/ansible.sh app.yml
-./scripts/k3s-tunnel.sh
-KUBECONFIG=~/.kube/iss-k3s.yaml kubectl -n iss get pods
-```
-
-`app.yml` runs on the first server; `site.yml` runs it last. The app is a Helm chart (`ansible/collections/ansible_collections/iss/tracker/roles/app_k3s/files/charts/iss`) installed as release `iss`; on a server `sudo HELM_DRIVER=configmap helm --kubeconfig /etc/rancher/k3s/k3s.yaml -n iss list` shows it, and `helm -n cert-manager list` the three cert-manager releases. A stand from before the chart is recreated (`./scripts/tf.sh destroy`, `./scripts/tf.sh apply`, `./scripts/ansible.sh site.yml`), not migrated.
-
-- Images: `ui`, `history`, `fetcher` and `iss-secrets` are built locally from `services/` and pushed to `<region>-docker.pkg.dev/<project>/iss` with a tag equal to their content hash, only when that tag is missing. Manifests name them by that tag. The repository is private: only the node service accounts can read it (`artifactregistry.reader` on this repository, nothing else) and only `terraform` can write. The kubelet asks the credential provider `auth-provider-gcp` for a token of the node's service account for every `*-docker.pkg.dev` image; nothing about the registry is stored in the cluster. Foreign images (`images` and `cert_manager.images`) are copied by tag into `…/iss/mirror/<name>:<tag>` (`docker buildx imagetools create`, only when that tag is missing there; the repository refuses to overwrite a tag), so every pod, cert-manager's included, pulls from the private registry. k3s's own system images (CoreDNS, pause, local-path, metrics-server, the Helm job) still come from their public sources.
-- Workload identity: each pod has its own Kubernetes service account (`history`, `fetcher`, `ui`, `certbot`, `cloudflared`, `dbadmin`) and a projected token for the audience of the GCP provider `k3s-oidc` in the pool `<prefix>-k3s-<4 hex>`. Google exchanges it for a token of the GCP service account `<prefix>-wl-<name>`. That is the only way a pod gets GCP access: the nodes' own accounts have no Cloud SQL or secret roles. GCP cannot reach the API server, so `app.yml` uploads the cluster's signing keys (JWKS) to the provider when they changed (after a recreated cluster); the pods carry a hash of the keys, so the release upgrade restarts them.
+- Images: `ui`, `history`, `fetcher` and `iss-secrets` are built locally from `services/` and pushed to `<GCP region name>-docker.pkg.dev/<project>/iss` with a tag equal to their content hash, only when that tag is missing. Manifests name them by that tag. The repository is private: only the node service accounts and, on AKS and EKS, `<prefix>-wl-registry` can read it (`artifactregistry.reader` on this repository, nothing else) and only `terraform` can write. GKE nodes pull with their own service account, AKS and EKS with the short-lived token in Secret `gar-pull`. On k3s the kubelet asks `iss-registry-auth` for a token of the node's GCP service account for every `*.pkg.dev` image, and nothing about the registry is stored in the cluster. Foreign images (`images` and `cert_manager.images`) are copied by tag into `…/iss/mirror/<name>:<tag>` (`docker buildx imagetools create`, only when that tag is missing there; the repository refuses to overwrite a tag), so every pod, cert-manager's included, pulls from the private registry; only the `registry-token` CronJob takes `images.gcloud` from its public source, because it creates the pull token. The system images of the cluster itself come from their public sources.
+- Workload identity: each pod has its own Kubernetes service account (`history`, `fetcher`, `ui`, `certbot`, `cloudflared`, `dbadmin`) and a projected token for the audience of the GCP provider (`k3s-oidc` or `cluster-oidc-<4 hex>`) in the pool `<prefix>-k3s-<4 hex>`. Google exchanges it for a token of the GCP service account `<prefix>-wl-<name>`. That is the only way a pod gets GCP access: the nodes' own accounts have no Cloud SQL or secret roles. GCP cannot reach the API server of k3s, so `app.yml` uploads the cluster's signing keys (JWKS) to the provider when they changed (after a recreated cluster); the pods carry a hash of the keys, so the release upgrade restarts them.
 - Grants: `history` and `fetcher` log into Cloud SQL as IAM users; `cloudflared` reads `CF_TUNNEL_TOKEN`; `certbot` reads `CLOUDFLARE_API_TOKEN` and reads and writes `LETSENCRYPT_STATE`; `ui` reads `LETSENCRYPT_STATE`; `dbadmin` is a Cloud SQL client only (for the database setup).
-- Secrets: `iss-secrets` (in an init container, or as a sidecar with `--every`) writes each value as a `0400` file into a memory volume of the pod. No `Secret` object, ConfigMap, etcd entry, node disk, environment variable or command line holds an app secret. `kubectl -n iss get secrets` is empty. The one exception is the key of the internal CA (below) in namespace `cert-manager`, next to cert-manager's own webhook certificates and its Helm release records; etcd encrypts every Secret (`secrets-encryption`), and only cert-manager's service accounts and cluster admins can read that namespace.
-- Internal TLS (cert-manager): `app.yml` installs cert-manager, its csi-driver and trust-manager as Helm releases from `https://charts.jetstack.io` with the versions from `cert_manager`; Helm on the server downloads the charts, and the images they run come from the mirror. A self-signed `ClusterIssuer` signs one CA (`Certificate iss-ca`, ECDSA P-256, 10 years); `ClusterIssuer iss-ca` signs with it. The `history` pod gets its certificate from the csi-driver: the key is created on the node inside the pod's volume, in memory, and never becomes a Secret; it is valid for a day and renewed automatically, and `history` loads the new pair without a restart. trust-manager copies the CA certificate (not the key) into ConfigMap `iss-ca` of every namespace labelled `iss/trust=true` (`iss`, `cert-manager`). nginx in `ui` connects to `https://history.iss.svc.cluster.local:<HISTORY_PORT>` and checks the certificate against that CA; a pod with another certificate gets 502. When the CA changes, `ui` is restarted (annotation `iss/ca-hash`). `kubectl get certificate -A` and `kubectl -n cert-manager get pods` show the state.
-- Placement: no affinity anywhere; the soft taint on the servers (section 3) sends pods to the agents first. The csi-driver runs on every node and keeps the issued keys in `/run/cert-manager-csi-driver` (tmpfs, never on disk).
-- Database: each `app.yml` starts a short-lived `dbadmin` pod with the Cloud SQL Auth Proxy, forwards it to `127.0.0.1` on the server and runs the same setup as the Compose app (the `postgres` password through the Cloud SQL Admin API if needed, pgmq as a script, hstore, pg_cron, grants, jobs), then deletes the pod. `history` and `fetcher` reach Cloud SQL through a proxy sidecar on `127.0.0.1` with IAM login and no password.
-- Network: the namespace allows only the `restricted` pod security level (non-root, read-only root file system, no capabilities). Network policies drop all ingress except cloudflared → `ui` on 443 (Traefik → `ui` in public mode) and `ui` → `history`; egress is open. A CoreDNS rule resolves `iss.<zone>` inside the cluster to the `ui` Service, so cloudflared connects to `https://iss.<zone>:443` exactly as before.
+- Secrets: `iss-secrets` (in an init container, or as a sidecar with `--every`) writes each value as a `0400` file into a memory volume of the pod. No `Secret` object, ConfigMap, etcd entry, node disk, environment variable or command line holds an app secret. On GKE and k3s `kubectl -n iss get secrets` is empty; on AKS and EKS it shows only `gar-pull`. The other exception is the key of the internal CA (below) in namespace `cert-manager`, next to cert-manager's own webhook certificates and its Helm release records; on k3s etcd encrypts every Secret (`secrets-encryption`), and only cert-manager's service accounts and cluster admins can read that namespace.
+- Internal TLS (cert-manager): `app.yml` installs cert-manager, its csi-driver and trust-manager as Helm releases from `https://charts.jetstack.io` with the versions from `cert_manager`, and the images they run come from the mirror. A self-signed `ClusterIssuer` signs one CA (`Certificate iss-ca`, ECDSA P-256, 10 years); `ClusterIssuer iss-ca` signs with it. The `history` pod gets its certificate from the csi-driver: the key is created on the node inside the pod's volume, in memory, and never becomes a Secret; it is valid for a day and renewed automatically, and `history` loads the new pair without a restart. trust-manager copies the CA certificate (not the key) into ConfigMap `iss-ca` of every namespace labelled `iss/trust=true` (`iss`, `cert-manager`). nginx in `ui` connects to `https://history.iss.svc.cluster.local:<HISTORY_PORT>` and checks the certificate against that CA; a pod with another certificate gets 502. When the CA changes, `ui` is restarted (annotation `iss/ca-hash`). `kubectl get certificate -A` and `kubectl -n cert-manager get pods` show the state.
+- Placement: no affinity anywhere; on k3s the soft taint `node-role.kubernetes.io/control-plane:PreferNoSchedule` on the servers sends pods to the agents first. The csi-driver runs on every node and keeps the issued keys in `/run/cert-manager-csi-driver` (tmpfs, never on disk).
+- Database: each `app.yml` starts a short-lived `dbadmin` pod with the Cloud SQL Auth Proxy, forwards it to `127.0.0.1` on the host that runs `app.yml` and runs the setup (the `postgres` password through the Cloud SQL Admin API if needed, pgmq as a script, hstore, pg_cron, grants, jobs), then deletes the pod. `history` and `fetcher` reach Cloud SQL through a proxy sidecar on `127.0.0.1` with IAM login and no password.
+- Network: the namespace allows only the `restricted` pod security level (non-root, read-only root file system, no capabilities). Network policies drop all ingress except cloudflared → `ui` on 443 (Traefik → `ui` in public mode) and `ui` → `history`; egress is open. A CoreDNS rule resolves `iss.<zone>` inside the cluster to the `ui` Service, so cloudflared connects to `https://iss.<zone>:443` and checks the certificate by name.
 - Changes: edit `app`, `images`, the chart or the code and run `app.yml`. Objects that are no longer rendered are removed by Helm. A second run reports `changed=0`.
 - Rotating a secret: `./scripts/secret-set.sh NAME`, then `kubectl -n iss rollout restart deployment/<name>` for the pods that read it (above).
 - Cost: the registry stores a few hundred MB (cents per month, the mirror included); cert-manager, trust-manager and Headlamp are free; Workload Identity Federation and the Security Token Service are free; Cloud SQL is the main extra cost: `db-g1-small` with 10 GB SSD (the example) is about 27-30 USD a month while running, `db-f1-micro` about 10 USD.
 
 ## 7. Certificates for the UI
 
-nginx in the `ui` pod listens only on 443 with a Let's Encrypt certificate for `iss.<zone>`. No port is published outside the cluster and the VMs have no external IP; browsers see Cloudflare's certificate, the Let's Encrypt one secures the hop from cloudflared to nginx, and the internal CA of cert-manager (section 6) secures the hop from nginx to `history`. certbot stays for the public name: it already keeps the certificate in Secret Manager across `destroy`, and cert-manager's ACME issuer would store the account key and the certificate in Kubernetes Secrets.
+nginx in the `ui` pod listens only on 443 with a Let's Encrypt certificate for `iss.<zone>`. No port is published outside the cluster and the nodes have no external IP; browsers see Cloudflare's certificate, the Let's Encrypt one secures the hop from cloudflared to nginx, and the internal CA of cert-manager (section 6) secures the hop from nginx to `history`. certbot stays for the public name: it already keeps the certificate in Secret Manager across `destroy`, and cert-manager's ACME issuer would store the account key and the certificate in Kubernetes Secrets.
 
 The `certbot` pod (one replica) restores the certificate from `LETSENCRYPT_STATE` at start, issues one through DNS-01 only when none exists for the current host or the CA changed (`tls.staging`), renews every 12 h, and saves the packed state as a new secret version whenever it changes (the two newest versions are kept). The `ui` pod reads that state at start and every 6 h and reloads nginx. So a new certificate is issued only on renewal, also after `destroy`/`apply`. Let's Encrypt allows 5 identical certificates per week. If certbot cannot issue one, `certbot` stays in its init container and `ui` does not start; `kubectl -n iss logs deployment/certbot -c certbot-init` shows why.
 
@@ -299,52 +273,24 @@ The `certbot` pod (one replica) restores the certificate from `LETSENCRYPT_STATE
 
 Not needed for the tunnel stand; turn it on only when the UI should be reachable from the internet without Cloudflare Access. Nothing then protects the UI with a login.
 
-1. Set `public.enabled: true` (an agent must exist) and run `./scripts/tf.sh apply`: it creates a regional external passthrough load balancer on TCP 443 with a reserved address (`./scripts/tf.sh output -raw public_ip`), the agents as its backends and a firewall rule for 443 from anywhere to the agents. Port 80 stays closed.
+1. Set `public.enabled: true` (an agent must exist) and run `terraform -chdir=infra apply`: it creates a regional external passthrough load balancer on TCP 443 with a reserved address (`terraform -chdir=infra output -raw public_ip`), the agents as its backends and a firewall rule for 443 from anywhere to the agents. Port 80 stays closed.
 2. In Cloudflare DNS, delete the tunnel's `iss.<zone>` record (or the tunnel's public hostname) and add an `A` record `iss.<zone>` → that address, **DNS only** (grey cloud).
-3. `./scripts/ansible.sh app.yml`: creates Secret `cert-manager/cloudflare-api-token` from `CLOUDFLARE_API_TOKEN` (the only app secret in the cluster in this mode, applied on stdin) and `ClusterIssuer letsencrypt` (DNS-01; `tls.staging` picks the CA, its account key is Secret `letsencrypt-account`). Traefik (bundled with k3s) listens on 443 of each agent; an `Ingress` for `iss.<zone>` gets its certificate from that issuer into Secret `iss/ui-public-tls` and passes requests to nginx over TLS checked against the internal CA. `certbot` and `cloudflared` are removed; nginx uses a certificate from the internal CA.
+3. `ansible-playbook ansible/playbooks/app.yml`: creates Secret `cert-manager/cloudflare-api-token` from `CLOUDFLARE_API_TOKEN` (the only app secret in the cluster in this mode, applied on stdin) and `ClusterIssuer letsencrypt` (DNS-01; `tls.staging` picks the CA, its account key is Secret `letsencrypt-account`). Traefik (bundled with k3s) listens on 443 of each agent; an `Ingress` for `iss.<zone>` gets its certificate from that issuer into Secret `iss/ui-public-tls` and passes requests to nginx over TLS checked against the internal CA. `certbot` and `cloudflared` are removed; nginx uses a certificate from the internal CA.
 4. `kubectl -n iss get certificate ui-public-tls` shows `READY True` within a few minutes; then open `https://iss.<zone>`.
 
-The certificate lives only in the cluster: after `destroy`/`apply` cert-manager issues a new one (Let's Encrypt allows 5 identical certificates per week, so use `tls.staging` while experimenting). Back to the tunnel: `public.enabled: false`, `app.yml` (removes the Ingress, the issuer, the token Secret, the account key and the certificate and brings `certbot` and `cloudflared` back), restore the tunnel's DNS record, then `./scripts/tf.sh apply` (deletes the load balancer and its address).
+The certificate lives only in the cluster: after `destroy`/`apply` cert-manager issues a new one (Let's Encrypt allows 5 identical certificates per week, so use `tls.staging` while experimenting). Back to the tunnel: `public.enabled: false`, `app.yml` (removes the Ingress, the issuer, the token Secret, the account key and the certificate and brings `certbot` and `cloudflared` back), restore the tunnel's DNS record, then `terraform -chdir=infra apply` (deletes the load balancer and its address).
 
-## 8. Older app (Docker Compose)
+## 8. Stop
 
-This section describes the Compose deployment of the earlier stand. It is not in `site.yml`, and with k3s there are no Compose VMs for it. `app-compose.yml` and `os-update.yml` in `runbooks/` belong to it too. Its certificate handling is the same as in section 7, done by the `letsencrypt` role around each deploy of `iss-ui`.
-
-```bash
-./scripts/ansible.sh deploy.yml
-./scripts/ansible.sh deploy.yml --limit iss-history
-./scripts/backfill-positions.sh 24
-```
-
-- `deploy.yml` renders and checks the `compose.yaml` of every VM before it changes any of them, then deploys `iss-db`, `iss-history`, `iss-fetcher`, `iss-ui` one by one. Images are built locally and copied to a VM only when they changed; a repeated run changes nothing.
-- No VM holds a file with secret values. `/opt/iss/compose.yaml` has the non-secret values filled in and refers to secrets as `${NAME:?}`; `/opt/iss/secrets.list` names them. `iss-run` reads them from Secret Manager with the VM's service account and starts the command with them in its environment; `iss-compose` is `iss-run docker compose` for `/opt/iss`, and the systemd unit `iss.service` runs `iss-compose up -d` at boot. On a VM use `sudo iss-compose ps`, `sudo iss-compose logs history` and so on, not plain `docker compose`.
-- Rotating a secret: `./scripts/secret-set.sh NAME`, then `sudo systemctl restart iss` on each VM that uses it (`/opt/iss/secrets.list` shows which). `REDIS_PASSWORD`, `CF_TUNNEL_TOKEN` and `CLOUDFLARE_API_TOKEN` take effect with that alone. RabbitMQ and the container-mode Postgres create their admin user only on an empty volume, so a new `RABBITMQ_USER`/`RABBITMQ_PASSWORD` also needs the user changed inside RabbitMQ, and a new `POSTGRES_PASSWORD` needs `deploy.yml` (which sets it).
-- Postgres setup runs with the deploy through the `community.postgresql` modules: on `iss-history` for Cloud SQL (hstore, pgmq, pg_cron; a failed setup starts `history` again with the old schema and stops the run), on `iss-db` for container mode (roles `history`/`fetcher` with their passwords, extensions, pg_cron jobs).
-- After changing `QUEUE_BACKEND` or `SESSION_BACKEND` run `deploy.yml`, unless the change creates or removes `iss-db`; after changing `POSTGRES_BACKEND`, or a change that creates or removes `iss-db`, run `./scripts/tf.sh apply`, then `site.yml`. Containers of the backend you turned off are removed.
-- `backfill-positions.sh` loads past positions into Postgres through `iss-history` in either mode.
-- `https://iss.<zone>`: the UI through Cloudflare Tunnel and Access.
-- `./scripts/docker-stats.sh` shows containers, memory and disk of the app VMs.
-- UI development: `cd services/ui && HISTORY_URL=http://localhost:8081 npm run dev` with `ssh -N -L 8081:127.0.0.1:8080 gcp-iss-history`.
-
-## 9. Stop
-
-Short break, data kept (disks, the bastion IP and Cloud SQL storage are still billed):
+Long break, nothing billed except the state bucket, secrets and the Key Vault's soft-deleted copy:
 
 ```bash
-P=$(jq -r .project.id config.json)
-gcloud compute instances stop iss-jump iss-k3s1 iss-k3s2 iss-k3s3 iss-agent1 --project "$P" --zone changeme
-gcloud sql instances patch "$(./scripts/tf.sh output -raw cloudsql_connection_name | cut -d: -f3)" --activation-policy=NEVER --project "$P"
+terraform -chdir=infra destroy
+rm -f ~/.ssh/iss_gcp/<prefix>.conf ~/.ssh/iss_gcp/<prefix>_known_hosts ~/.kube/<prefix>-{aks,gke,eks,k3s,viewer}.yaml
 ```
 
-The last command is only for `cloudsql`. Start again with `instances start` (all three servers together, so etcd has its quorum) and `--activation-policy=ALWAYS`.
+Remove the routers from the Tailscale admin console. A destroyed Key Vault stays soft-deleted for 90 days; the next `apply` creates one with another suffix.
 
-Long break, nothing billed except the state bucket and secrets (Postgres data is deleted in both modes; the registry is deleted with its images, which the next `app.yml` pushes again; a deleted workload identity pool keeps its name for 30 days, so the new one gets another random suffix):
+## 9. Monitoring
 
-```bash
-./scripts/tf.sh destroy
-rm -f ~/.ssh/iss_gcp/<prefix>.conf ~/.ssh/iss_gcp/<prefix>_known_hosts ~/.kube/<prefix>-k3s.yaml ~/.kube/<prefix>-k3s-ts.yaml
-```
-
-## 10. Monitoring
-
-With `monitoring.ops_agent: true` every VM sends CPU, memory, disk and syslog. `./scripts/tf.sh apply` creates the email channels, the alerts and the dashboard `iss overview` (link: `./scripts/tf.sh output -raw monitoring_dashboard_url`); `destroy` deletes them. Settings, alert list, how to test an alert and the optional uptime check: [docs/monitoring.md](docs/monitoring.md). A stand whose monitoring was made by hand in the console needs the steps in section 9 there once.
+With `monitoring.ops_agent: true` every GCP VM sends CPU, memory, disk and syslog. With `monitoring.cluster: true` a managed cluster is watched by its own cloud: GKE by Cloud Logging and Cloud Monitoring (log-based metrics of the `iss` pods), AKS by Azure Monitor (Log Analytics `<prefix>-logs`, Container Insights for namespace `iss`), EKS by CloudWatch (Container Insights, metric filters, alarms, SNS email; every address must confirm the subscription mail once). `terraform -chdir=infra apply` creates the email channels or action group, the alerts (site 5xx, history unreachable, positions stalled, container errors, node memory/disk/not ready, Cloud SQL) and the dashboards (links: `terraform -chdir=infra output -json monitoring_dashboard_url`); `destroy` deletes them. Settings, alert list, how to test an alert: [docs/monitoring.md](docs/monitoring.md).

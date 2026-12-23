@@ -1,0 +1,15 @@
+[Unit]
+Description=Join the tailnet as the subnet router of this cloud
+Wants=network-online.target
+After=network-online.target tailscaled.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/iss/tailscale.env
+ExecStart=/usr/local/sbin/iss-tailscale-up
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target

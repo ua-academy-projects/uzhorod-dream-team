@@ -2,6 +2,7 @@
 set -euo pipefail
 
 source "$(dirname "$0")/lib.sh"
+as_user
 
 billing_account=""
 while [[ $# -gt 0 ]]; do
@@ -20,7 +21,10 @@ account=$(gcloud config get-value account 2>/dev/null)
 report() { printf '%-8s %s\n' "$1" "$2"; }
 
 PROJECT=$(cfg '.project.id // ""')
-REGION=$(cfg '.project.region')
+read -r REGION _ <<< "$(cloud_location gcp)"
+[[ -n $REGION ]] || die "project.region (or clouds.gcp.place.region) must name a region of clouds.gcp.region"
+TS_SECRET=$(cfg '.tailscale.gcp_secret // "TAILSCALE_AUTH_KEY"')
+SECRETS+=("$TS_SECRET")
 PREFIX=$(cfg '.project.name_prefix')
 if [[ -z $PROJECT ]]; then
   PROJECT="$PREFIX-$(openssl rand -hex 3)"
@@ -49,10 +53,10 @@ else
 fi
 
 gcloud services enable compute.googleapis.com iap.googleapis.com storage.googleapis.com \
-  secretmanager.googleapis.com iam.googleapis.com iamcredentials.googleapis.com \
+  secretmanager.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com \
   cloudresourcemanager.googleapis.com serviceusage.googleapis.com sqladmin.googleapis.com \
   servicenetworking.googleapis.com logging.googleapis.com monitoring.googleapis.com \
-  artifactregistry.googleapis.com sts.googleapis.com --project "$PROJECT" >/dev/null
+  artifactregistry.googleapis.com container.googleapis.com --project "$PROJECT" >/dev/null
 report enabled "APIs"
 
 if gcloud compute networks describe default --project "$PROJECT" >/dev/null 2>&1; then
@@ -106,20 +110,21 @@ retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount
 retry gcloud storage buckets add-iam-policy-binding "$BUCKET" --member="serviceAccount:$SA" \
   --role=roles/storage.objectAdmin
 for role in roles/cloudsql.admin roles/servicenetworking.networksAdmin roles/iam.serviceAccountAdmin roles/monitoring.editor roles/logging.configWriter \
-  roles/artifactregistry.admin roles/iam.workloadIdentityPoolAdmin; do
+  roles/artifactregistry.admin roles/iam.workloadIdentityPoolAdmin roles/container.admin; do
   retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" \
     --role="$role" --condition=None --quiet
 done
 condition=$(mktemp)
 cat > "$condition" <<'EOF'
 title: iss-app-grants-only
-expression: api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(['roles/cloudsql.client', 'roles/cloudsql.instanceUser', 'roles/logging.logWriter', 'roles/monitoring.metricWriter', 'roles/secretmanager.secretAccessor', 'roles/secretmanager.secretVersionAdder', 'roles/secretmanager.secretVersionManager'])
+expression: api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(['roles/cloudsql.client', 'roles/cloudsql.instanceUser', 'roles/logging.logWriter', 'roles/monitoring.metricWriter', 'roles/secretmanager.secretAccessor', 'roles/secretmanager.secretVersionAdder', 'roles/secretmanager.secretVersionManager', 'roles/container.defaultNodeServiceAccount'])
 EOF
 retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" \
   --role=roles/resourcemanager.projectIamAdmin --condition-from-file="$condition" --quiet
 for old in "iss-cloudsql-grants-only|'roles/cloudsql.client', 'roles/cloudsql.instanceUser'" \
   "iss-app-grants-only|'roles/cloudsql.client', 'roles/cloudsql.instanceUser', 'roles/logging.logWriter', 'roles/monitoring.metricWriter'" \
-  "iss-app-grants-only|'roles/cloudsql.client', 'roles/cloudsql.instanceUser', 'roles/logging.logWriter', 'roles/monitoring.metricWriter', 'roles/secretmanager.secretAccessor'"; do
+  "iss-app-grants-only|'roles/cloudsql.client', 'roles/cloudsql.instanceUser', 'roles/logging.logWriter', 'roles/monitoring.metricWriter', 'roles/secretmanager.secretAccessor'" \
+  "iss-app-grants-only|'roles/cloudsql.client', 'roles/cloudsql.instanceUser', 'roles/logging.logWriter', 'roles/monitoring.metricWriter', 'roles/secretmanager.secretAccessor', 'roles/secretmanager.secretVersionAdder', 'roles/secretmanager.secretVersionManager'"; do
   printf "title: %s\nexpression: api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly([%s])\n" \
     "${old%%|*}" "${old#*|}" > "$condition"
   gcloud projects remove-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" \
@@ -205,13 +210,11 @@ missing=()
 for name in CF_TUNNEL_TOKEN CLOUDFLARE_API_TOKEN; do
   secret_has_value "$name" || missing+=("$name")
 done
-if [[ $(cfg '.tailscale.enabled // false') == true ]]; then
-  secret_has_value TAILSCALE_AUTH_KEY || missing+=(TAILSCALE_AUTH_KEY)
-fi
+secret_has_value "$TS_SECRET" || echo "set the Tailscale auth key: ./scripts/tailscale-key-set.sh"
 
 echo
 echo "project: $PROJECT"
 for name in "${missing[@]}"; do
   echo "set $name: ./scripts/secret-set.sh $name"
 done
-echo "next: ./scripts/tf.sh init && ./scripts/tf.sh apply"
+echo "next: direnv allow && terraform -chdir=infra init && terraform -chdir=infra apply"

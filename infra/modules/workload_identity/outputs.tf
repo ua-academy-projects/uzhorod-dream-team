@@ -1,9 +1,22 @@
 output "pool_id" {
-  value = google_iam_workload_identity_pool.this.workload_identity_pool_id
+  value = google_iam_workload_identity_pool.cluster.workload_identity_pool_id
 }
 
 output "provider_name" {
-  value = google_iam_workload_identity_pool_provider.k3s.name
+  value = local.provider.name
+}
+
+output "provider_id" {
+  value = local.provider.workload_identity_pool_provider_id
+}
+
+output "audience" {
+  value = "//iam.googleapis.com/${local.provider.name}"
+}
+
+output "registry_email" {
+  value      = try(google_service_account.workload["registry"].email, null)
+  depends_on = [time_sleep.iam]
 }
 
 output "emails" {
@@ -33,7 +46,7 @@ output "issuer_uri" {
 }
 
 output "subject_mapping" {
-  value = google_iam_workload_identity_pool_provider.k3s.attribute_mapping["google.subject"]
+  value = local.provider.attribute_mapping["google.subject"]
 }
 
 output "jwks_ignored" {

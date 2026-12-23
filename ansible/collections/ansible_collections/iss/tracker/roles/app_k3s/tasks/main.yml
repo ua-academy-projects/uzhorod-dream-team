@@ -9,7 +9,7 @@
 
 - name: Read the JWKS of the cluster (k8s_info reads objects, not raw API paths)
   ansible.builtin.command:
-    argv: [/usr/local/bin/k3s, kubectl, get, --raw, /openid/v1/jwks]
+    argv: "{{ app_k3s_kubectl + ['get', '--raw', '/openid/v1/jwks'] }}"
   register: app_k3s_jwks
   changed_when: false
 
@@ -50,6 +50,27 @@
     definition: "{{ app_k3s_base }}"
     apply: true
 
+- name: Point UI_HOST at the ui Service in the CoreDNS of AKS
+  when: app_k3s_flavor == 'aks'
+  block:
+    - name: Add the rewrite to kube-system/coredns-custom
+      kubernetes.core.k8s:
+        api_version: v1
+        kind: ConfigMap
+        namespace: kube-system
+        name: coredns-custom
+        state: patched
+        definition:
+          data:
+            iss.override: "{{ app_k3s_coredns_override }}"
+      register: app_k3s_coredns
+
+    - name: Restart CoreDNS so it reads the rewrite
+      ansible.builtin.command:
+        argv: "{{ app_k3s_kubectl + ['-n', 'kube-system', 'rollout', 'restart', 'deployment/coredns'] }}"
+      when: app_k3s_coredns is changed
+      changed_when: true
+
 - name: Prepare the database
   ansible.builtin.import_role:
     name: iss.tracker.postgres
@@ -64,21 +85,24 @@
       PGMQ_VERSION: "{{ iss_config.postgres.pgmq_version }}"
     postgres_admin_password: "{{ app_k3s_postgres_password }}"
     postgres_k3s_dbadmin: "{{ app_k3s_dbadmin }}"
-    postgres_dir: /var/lib/iss
+    postgres_dir: "{{ app_k3s_postgres_dir }}"
+    postgres_install_psycopg: "{{ not app_k3s_local }}"
+    postgres_file_owner: "{{ lookup('ansible.builtin.pipe', 'id -un') if app_k3s_local else 'root' }}"
     postgres_k3s_history: {namespace: "{{ app_k3s_namespace }}", name: history}
-    postgres_rerun_hint: ./scripts/ansible.sh app.yml
+    postgres_rerun_hint: ansible-playbook ansible/playbooks/app.yml
   when: not app_k3s_skip_gcp | bool
 
 - name: Copy the chart to the server
   ansible.builtin.import_tasks: chart.yml
+  when: not app_k3s_local
 
 - name: Install or upgrade the iss release
   kubernetes.core.helm:
     name: iss
-    chart_ref: "{{ app_k3s_chart_remote }}"
+    chart_ref: "{{ app_k3s_chart_ref }}"
     release_namespace: "{{ app_k3s_namespace }}"
     release_values: "{{ app_k3s_release_values }}"
-    binary_path: /usr/local/bin/helm
+    binary_path: "{{ app_k3s_helm }}"
     wait: "{{ app_k3s_wait | bool }}"
     wait_timeout: "{{ app_k3s_rollout_timeout }}s"
   environment:

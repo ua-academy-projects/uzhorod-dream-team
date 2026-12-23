@@ -1,0 +1,7 @@
+---
+k8s_credentials_name: "{{ iss_k8s_name }}"
+k8s_credentials_path: "{{ iss_k8s_kubeconfig }}"
+k8s_credentials_argv:
+  gke: [gcloud, container, clusters, get-credentials, "{{ k8s_credentials_name }}", --zone, "{{ iss_zone }}", --project, "{{ iss_config.project.id }}", --internal-ip]
+  aks: [az, aks, get-credentials, -g, "{{ iss_config.project.name_prefix }}-rg", -n, "{{ k8s_credentials_name }}", --admin, --file, "{{ k8s_credentials_path }}", --overwrite-existing]
+  eks: [aws, eks, update-kubeconfig, --name, "{{ k8s_credentials_name }}", --region, "{{ iss_region }}", --profile, "{{ iss_config.clouds.aws.profile | default('') }}", --kubeconfig, "{{ k8s_credentials_path }}"]

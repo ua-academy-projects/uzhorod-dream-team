@@ -27,6 +27,9 @@ spec:
       annotations: {{ toJson (dict "iss.pgmq-version" .Values.pgmqVersion "iss/jwks-hash" .Values.jwksHash) }}
     spec:
       serviceAccountName: history
+{{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toJson . }}
+{{- end }}
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext: {{ toJson .Values.podSecurity }}

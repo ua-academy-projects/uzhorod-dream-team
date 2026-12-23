@@ -1,3 +1,4 @@
+{{- if eq .Values.flavor "k3s" }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -6,3 +7,4 @@ metadata:
   labels: {{ include "iss.labels" . }}
 data:
   iss.override: {{ printf "rewrite name exact %s ui.%s.svc.cluster.local" .Values.uiHost .Release.Namespace | toJson }}
+{{- end }}

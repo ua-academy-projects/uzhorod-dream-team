@@ -15,7 +15,7 @@ argument_specs:
       app_k3s_registry_url:
         type: str
         default: ""
-        description: Registry path used instead of <region>-docker.pkg.dev/<project>/<repository> (tests).
+        description: Registry path used instead of <region>-docker.pkg.dev/<project>/<repository>.
       app_k3s_gcloud:
         type: str
         default: gcloud
@@ -43,7 +43,7 @@ argument_specs:
       app_k3s_registry_url:
         type: str
         default: ""
-        description: Registry path used instead of <region>-docker.pkg.dev/<project>/<repository> (tests).
+        description: Registry path used instead of <region>-docker.pkg.dev/<project>/<repository>.
       app_k3s_gcloud:
         type: str
         default: gcloud
@@ -51,7 +51,7 @@ argument_specs:
       app_k3s_skip_gcp:
         type: bool
         default: false
-        description: Test mode without GCP; the upstream references are used as they are.
+        description: Run without GCP; the upstream references are used as they are.
       app_k3s_mirror_skip:
         type: bool
         default: false

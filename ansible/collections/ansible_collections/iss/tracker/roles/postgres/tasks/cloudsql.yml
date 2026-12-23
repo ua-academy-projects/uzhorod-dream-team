@@ -1,9 +1,0 @@
----
-- name: Start the Cloud SQL proxy
-  ansible.builtin.command:
-    argv: ["{{ postgres_compose }}", up, -d, cloudsql-proxy]
-  register: postgres_proxy_up
-  changed_when: postgres_proxy_up.stderr is search('(Created|Recreated|Started|Removed)')
-
-- name: Set up Cloud SQL through the proxy
-  ansible.builtin.import_tasks: cloudsql_setup.yml

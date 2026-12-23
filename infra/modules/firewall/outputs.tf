@@ -1,17 +1,19 @@
-output "k3s_rules" {
-  value = {
-    for k, r in {
-      nodes            = google_compute_firewall.k3s_nodes
-      api              = google_compute_firewall.k3s_api
-      etcd             = google_compute_firewall.k3s_etcd
-      api_from_bastion = google_compute_firewall.k3s_api_from_bastion
-      api_health_check = google_compute_firewall.k3s_api_health_check
-      } : k => {
-      name          = r.name
-      source_tags   = r.source_tags
-      source_ranges = r.source_ranges
-      target_tags   = r.target_tags
-      allow         = { for a in r.allow : a.protocol => a.ports }
-    }
-  }
+output "gcp" {
+  value = try(module.gcp[0], null)
+}
+
+output "azure" {
+  value = try(module.azure[0], null)
+}
+
+output "aws" {
+  value = try(module.aws[0], null)
+}
+
+output "rules" {
+  value = merge(
+    { for k, r in try(module.gcp[0].rules, {}) : "gcp/${k}" => r },
+    { for k, r in try(module.azure[0].rules, {}) : "azure/${k}" => r },
+    { for k, r in try(module.aws[0].rules, {}) : "aws/${k}" => r },
+  )
 }

@@ -32,6 +32,9 @@ tlsDir: /var/run/tls
 caDir: /etc/iss-ca
 publicIssuer: letsencrypt
 public: false
+flavor: k3s
+imagePullSecrets: []
+uiClusterIP: ""
 prefix: ""
 projectId: ""
 uiHost: ""

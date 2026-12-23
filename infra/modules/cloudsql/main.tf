@@ -2,7 +2,7 @@ resource "random_id" "suffix" {
   byte_length = 2
 }
 
-resource "google_sql_database_instance" "this" {
+resource "google_sql_database_instance" "postgres" {
   name                = "${var.config.project.name_prefix}-pg-${random_id.suffix.hex}"
   region              = var.config.project.region
   database_version    = var.config.cloudsql.version
@@ -48,9 +48,9 @@ resource "google_sql_database_instance" "this" {
   }
 }
 
-resource "google_sql_database" "this" {
+resource "google_sql_database" "app" {
   name            = var.config.postgres.database_name
-  instance        = google_sql_database_instance.this.name
+  instance        = google_sql_database_instance.postgres.name
   deletion_policy = "ABANDON"
 }
 
@@ -58,7 +58,7 @@ resource "google_sql_user" "iam" {
   for_each = var.iam_users
 
   name            = each.value
-  instance        = google_sql_database_instance.this.name
+  instance        = google_sql_database_instance.postgres.name
   type            = "CLOUD_IAM_SERVICE_ACCOUNT"
   deletion_policy = "ABANDON"
 }

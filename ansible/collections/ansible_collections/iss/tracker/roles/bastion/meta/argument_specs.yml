@@ -1,53 +1,32 @@
 ---
 argument_specs:
   main:
-    short_description: Configure the guest agent, sshd, fail2ban, Tailscale and the Ops Agent through a temporary admin key.
+    short_description: Configure sshd, fail2ban (with ssh), check that Tailscale is Running and, in GCP, the guest agent and the Ops Agent.
     description:
-      - Start the play with gather_facts false and become true.
+      - Start the play with gather_facts false and become true; the host is reached over Tailscale as iss-admin.
+      - Never reads the Tailscale auth key; iss-tailscale-up.service logs the bastion in. A bastion that is not Running fails with a hint to its journal.
+      - The Tailscale flags come only from cloud-init; to change routes, tag or hostname recreate the bastion.
     options:
       iss_config:
         type: dict
         required: true
         description: Parsed config.json.
-      bastion_ttl_minutes:
-        type: int
-        default: 15
-        description: Minutes until the temporary key expires.
-      bastion_tailscale_install:
-        type: bool
-        default: true
-        description: Install Tailscale from pkgs.tailscale.com when tailscale.enabled, and remove the package when it is off.
-      bastion_tailscale_key:
-        type: str
-        default: ""
-        description: Auth key instead of the Secret Manager secret TAILSCALE_AUTH_KEY, for tests; read only when Tailscale is not Running.
-  tailscale_install:
-    short_description: Install Tailscale from pkgs.tailscale.com.
-    options: {}
   tailscale:
-    short_description: Bring Tailscale up as the subnet router of k3s.api_ip when tailscale.enabled, otherwise log out and remove it.
+    short_description: Check that Tailscale is Running.
     options:
       iss_config:
         type: dict
         required: true
         description: Parsed config.json.
-      bastion_tailscale_install:
-        type: bool
-        default: true
-        description: Install Tailscale from pkgs.tailscale.com when tailscale.enabled, and remove the package when it is off.
-      bastion_tailscale_key:
-        type: str
-        default: ""
-        description: Auth key instead of the Secret Manager secret TAILSCALE_AUTH_KEY, for tests; read only when Tailscale is not Running.
   os_update:
-    short_description: Upgrade the packages and reboot when needed, through a temporary admin key valid for 30 minutes.
+    short_description: Upgrade the packages and reboot when needed.
     options:
       iss_config:
         type: dict
         required: true
         description: Parsed config.json.
   unban:
-    short_description: Unban an address in the fail2ban sshd jail through a temporary admin key.
+    short_description: Unban an address in the fail2ban sshd jail (bastions with ssh only).
     options:
       iss_config:
         type: dict
@@ -57,14 +36,3 @@ argument_specs:
         type: str
         required: true
         description: Address to unban.
-      bastion_ttl_minutes:
-        type: int
-        default: 15
-        description: Minutes until the temporary key expires.
-  revoke:
-    short_description: Remove a leftover temporary admin key from the instance metadata without connecting.
-    options:
-      iss_config:
-        type: dict
-        required: true
-        description: Parsed config.json.
